@@ -613,7 +613,7 @@ const btnGold: React.CSSProperties = {
   cursor: "pointer",
 };
 
-function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "eyeOff" | "guide" | "guideOff" | "close"; size?: number }) {
+function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "eyeOff" | "guide" | "guideOff" | "close" | "wand" | "undo"; size?: number }) {
   const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
     case "upload":
@@ -630,6 +630,10 @@ function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "e
       return <svg {...p}><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><rect x="8" y="8" width="8" height="8" rx="1" /></svg>;
     case "guideOff":
       return <svg {...p}><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><path d="M3 3l18 18" /></svg>;
+    case "wand":
+      return <svg {...p}><path d="m5 19 9-9" /><path d="m13 6 5 5" /><path d="M16 3v3M14.5 4.5h3M20 10v3M18.5 11.5h3M6 3v2M5 4h2" /></svg>;
+    case "undo":
+      return <svg {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>;
     case "close":
       return <svg {...p}><path d="M6 6l12 12M18 6 6 18" /></svg>;
   }
@@ -672,6 +676,7 @@ export default function DesignPage() {
   const [bgOffX, setBgOffX] = useState(0);
   const [bgOffY, setBgOffY] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [precise, setPrecise] = useState(false);
   const [headerH, setHeaderH] = useState(96);
   const [sheetMax, setSheetMax] = useState(300);
   const headRef = useRef<HTMLDivElement>(null);
@@ -908,7 +913,7 @@ export default function DesignPage() {
     o.getContext("2d")?.putImageData(ov, 0, 0);
     x.drawImage(o, 0, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo, panel, pending, selMode, seedTol, brushR]);
+  }, [photo, precise, pending, selMode, seedTol, brushR]);
 
 
   // サンプル付きプレビュー（ボトル正面を正方形に切り出した普通の画像）
@@ -1254,6 +1259,16 @@ export default function DesignPage() {
             </figure>
             <div ref={anchorRef} aria-hidden style={{ height: 0 }} />
             <div ref={stickyRef} style={{ position: "sticky", top: headerH, zIndex: 20, background: "#0d0d0f", padding: "6px 0" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#d7d1c6", display: "flex", alignItems: "center", gap: 6 }}>
+                  <Icon name="guide" size={18} />ガイド適用
+                </span>
+                <div role="radiogroup" aria-label="ガイド適用" style={{ display: "flex", background: "#1c1c20", borderRadius: 999, padding: 2 }}>
+                  {([[true, "ON"], [false, "OFF"]] as const).map(([v, l]) => (
+                    <button key={l} role="radio" aria-checked={showGuide === v} onClick={() => setShowGuide(v)} style={{ minWidth: 64, minHeight: 36, border: 0, borderRadius: 999, fontWeight: 800, fontSize: 13, cursor: "pointer", background: showGuide === v ? (v ? "#2fa86a" : "#55555d") : "transparent", color: showGuide === v ? "#fff" : "#a9a39a" }}>{l}</button>
+                  ))}
+                </div>
+              </div>
               <div style={{ position: "relative" }}>
               <canvas
                 ref={labelCanvas}
@@ -1301,7 +1316,16 @@ export default function DesignPage() {
                   {photoSrc && (
                     <div style={{ marginTop: 12 }}>
                       <label htmlFor="bgstrength" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
-                        <span>背景透過の強さ</span>
+                        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          背景透過の強さ
+                          <button
+                            type="button"
+                            onClick={() => { setPending(null); setPrecise(true); }}
+                            style={{ minHeight: 36, padding: "0 12px", borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                          >
+                            <Icon name="wand" size={16} />精密モード{ops.length > 0 ? `（${ops.length}）` : ""}
+                          </button>
+                        </span>
                         <span style={{ color: GOLD, fontWeight: 700 }}>{bgStrength === 0 ? "なし" : `${bgStrength}%`}</span>
                       </label>
                       <input
@@ -1337,70 +1361,6 @@ export default function DesignPage() {
                         ガイド（黒枠）からはみ出して表示する（A4全面まで）
                       </label>
                       <button onClick={() => { setZoom(100); setOffX(0); setOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>拡大・位置をリセット</button>
-                    </div>
-                  )}
-                  {photoSrc && (
-                    <div style={{ marginTop: 14, border: "1px solid #2a2a2f", borderRadius: 8, padding: 12 }}>
-                      <div style={{ fontSize: 13, color: "#d7d1c6", fontWeight: 700 }}>透過する箇所を選択</div>
-                      <p style={{ fontSize: 11, color: "#a9a39a", margin: "2px 0 8px" }}>
-                        画像をクリック／タップすると、対象が<b style={{ color: "#ff5a5a" }}>赤</b>く表示されます。確認して「透過する」を押すと反映されます（市松模様＝透過部分）。
-                      </p>
-                      <div role="radiogroup" aria-label="選択方法" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 8 }}>
-                        {([
-                          ["connected", "色で選択（つながった部分）"],
-                          ["global", "色で選択（同じ色すべて）"],
-                          ["brush", "ブラシで選択（円）"],
-                          ["restore", "ブラシで元に戻す"],
-                        ] as const).map(([m, l]) => (
-                          <button key={m} role="radio" aria-checked={selMode === m} onClick={() => { setSelMode(m); setPending(null); }} style={{ minHeight: 44, borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>{l}</button>
-                        ))}
-                      </div>
-                      <div style={{ maxHeight: 420, overflow: "auto", borderRadius: 6 }}>
-                        <canvas
-                          ref={eraseCanvas}
-                          role="img"
-                          aria-label="透過編集用の画像。クリックした箇所を選択します"
-                          onClick={(e) => {
-                            const r = e.currentTarget.getBoundingClientRect();
-                            setPending({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
-                          }}
-                          style={{ display: "block", width: `${eraseZoom}%`, cursor: "crosshair", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
-                        />
-                      </div>
-                      {pendingOp && (
-                        <div role="alertdialog" aria-label="透過の確認" style={{ marginTop: 8, padding: 10, borderRadius: 8, background: "#2a1416", border: "1px solid #ff5a5a" }}>
-                          <div style={{ fontSize: 13, fontWeight: 700 }}>
-                            {selMode === "restore" ? "緑の部分を元に戻しますか？" : "赤くなっている部分を透過しますか？"}
-                          </div>
-                          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                            <button onClick={() => { setOps((a) => [...a, pendingOp]); setPending(null); }} style={{ ...btnGold, flex: 2, minHeight: 44, fontSize: 13 }}>{selMode === "restore" ? "元に戻す" : "透過する"}</button>
-                            <button onClick={() => setPending(null)} style={{ flex: 1, minHeight: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
-                          </div>
-                        </div>
-                      )}
-                      <label htmlFor="eraseZoom" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
-                        <span>編集画像の拡大（細かい箇所用）</span>
-                        <span style={{ color: GOLD, fontWeight: 700 }}>{eraseZoom}%</span>
-                      </label>
-                      <input id="eraseZoom" type="range" min={100} max={400} step={25} value={eraseZoom} onChange={(e) => setEraseZoom(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
-                      {(selMode === "connected" || selMode === "global") ? (
-                        <>
-                          <label htmlFor="seedtol" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
-                            <span>色の近さ（小さいほど細かく選択）</span>
-                            <span style={{ color: GOLD, fontWeight: 700 }}>{seedTol}</span>
-                          </label>
-                          <input id="seedtol" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
-                        </>
-                      ) : (
-                        <>
-                          <label htmlFor="brushr" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
-                            <span>ブラシの大きさ</span>
-                            <span style={{ color: GOLD, fontWeight: 700 }}>{brushR}%</span>
-                          </label>
-                          <input id="brushr" type="range" min={1} max={20} step={1} value={brushR} onChange={(e) => setBrushR(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
-                        </>
-                      )}
-                      <button disabled={ops.length === 0} onClick={() => { setOps([]); setPending(null); }} style={{ width: "100%", minHeight: 44, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", marginTop: 4 }}>選択した透過をすべてリセット（{ops.length}）</button>
                     </div>
                   )}
                   {photoSrc && (
@@ -1645,6 +1605,74 @@ export default function DesignPage() {
               3Dボトルで確認する ›
             </button>
 
+            {precise && photoSrc && (
+              <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px", borderBottom: "1px solid #2a2a2f" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>透過する箇所を選択</div>
+                    <div style={{ fontSize: 11, color: "#a9a39a" }}>タップした範囲が<b style={{ color: "#ff5a5a" }}>赤</b>に。確認して「透過する」（市松＝透過済み）</div>
+                  </div>
+                  <button aria-label="ひとつ戻す" disabled={ops.length === 0} onClick={() => { setOps((a) => a.slice(0, -1)); setPending(null); }} style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><Icon name="undo" /></button>
+                  <button onClick={() => { setPending(null); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
+                </div>
+
+                <div style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", background: "#0a0a0c", display: "flex" }}>
+                  <canvas
+                    ref={eraseCanvas}
+                    role="img"
+                    aria-label="透過編集用の画像。タップした箇所を選択します"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setPending({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+                    }}
+                    style={{ display: "block", width: `${eraseZoom}%`, maxWidth: "none", height: "auto", margin: "auto", cursor: "crosshair", flexShrink: 0, background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
+                  />
+                </div>
+
+                <div style={{ borderTop: "1px solid #2a2a2f", background: "#141418", padding: "8px 12px calc(10px + env(safe-area-inset-bottom))" }}>
+                  {pendingOp ? (
+                    <div role="alertdialog" aria-label="透過の確認" style={{ padding: 10, borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a" }}>
+                      <div style={{ fontSize: 13, fontWeight: 700 }}>{selMode === "restore" ? "緑の部分を元に戻しますか？" : "赤くなっている部分を透過しますか？"}</div>
+                      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                        <button onClick={() => { setOps((a) => [...a, pendingOp]); setPending(null); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>{selMode === "restore" ? "元に戻す" : "透過する"}</button>
+                        <button onClick={() => setPending(null)} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div role="radiogroup" aria-label="選択方法" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+                        {([
+                          ["connected", "つながった色"],
+                          ["global", "同じ色すべて"],
+                          ["brush", "ブラシで消す"],
+                          ["restore", "ブラシで戻す"],
+                        ] as const).map(([m, l]) => (
+                          <button key={m} role="radio" aria-checked={selMode === m} onClick={() => { setSelMode(m); setPending(null); }} style={{ minHeight: 44, padding: "0 2px", borderRadius: 8, fontSize: 11.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>{l}</button>
+                        ))}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                        <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>{selMode === "connected" || selMode === "global" ? "色の近さ" : "ブラシ"}</span>
+                        {selMode === "connected" || selMode === "global" ? (
+                          <input aria-label="色の近さ（小さいほど細かく選択）" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                        ) : (
+                          <input aria-label="ブラシの大きさ" type="range" min={1} max={20} step={1} value={brushR} onChange={(e) => setBrushR(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                        )}
+                        <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{selMode === "connected" || selMode === "global" ? seedTol : `${brushR}%`}</b>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>拡大</span>
+                        <button aria-label="縮小" onClick={() => setEraseZoom((z) => Math.max(100, z - 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>−</button>
+                        <input aria-label="編集画像の拡大" type="range" min={100} max={600} step={25} value={eraseZoom} onChange={(e) => setEraseZoom(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                        <button aria-label="拡大" onClick={() => setEraseZoom((z) => Math.min(600, z + 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>＋</button>
+                        <b style={{ color: GOLD, fontSize: 12, width: 40, textAlign: "right" }}>{eraseZoom}%</b>
+                      </div>
+                      <button disabled={ops.length === 0} onClick={() => { setOps([]); setPending(null); }} style={{ width: "100%", minHeight: 40, marginTop: 2, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>透過をすべてリセット（{ops.length}）</button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
             <nav
               aria-label="編集メニュー"
               style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -1663,15 +1691,6 @@ export default function DesignPage() {
                     </button>
                   );
                 })}
-                <span aria-hidden style={{ width: 1, background: "#2a2a2f", margin: "10px 2px" }} />
-                <button aria-pressed={hideText} onClick={() => setHideText((v) => !v)} style={toolBtn(hideText)}>
-                  <Icon name={hideText ? "eyeOff" : "eye"} />
-                  <span>{hideText ? "文字OFF" : "文字ON"}</span>
-                </button>
-                <button aria-pressed={!showGuide} onClick={() => setShowGuide((v) => !v)} style={toolBtn(!showGuide)}>
-                  <Icon name={showGuide ? "guide" : "guideOff"} />
-                  <span>{showGuide ? "ガイドON" : "ガイドOFF"}</span>
-                </button>
               </div>
             </nav>
           </section>
