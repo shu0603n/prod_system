@@ -685,6 +685,8 @@ export default function DesignPage() {
   const [dragTarget, setDragTarget] = useState<"photo" | "bg">("photo");
   const bgInput = useRef<HTMLInputElement>(null);
   const shownTexts = hideText ? [] : texts;
+  const [hidePhoto, setHidePhoto] = useState(false);
+  const shownPhoto = hidePhoto ? null : photo;
   const maskCanvas = useRef<HTMLCanvasElement>(null);
   const guideCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
@@ -801,11 +803,11 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）
     if (guideCanvas.current)
       drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, maskOutside: !showGuide, layer: "guide" });
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, showGuide, fontTick]);
+  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, showGuide, fontTick]);
 
   useEffect(() => {
     const c = labelCanvas.current;
@@ -859,7 +861,7 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setOps([]); setPending(null); setPhotoSrc(img); };
+    img.onload = () => { setOps([]); setHidePhoto(false); setPending(null); setPhotoSrc(img); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -921,7 +923,7 @@ export default function DesignPage() {
     const c = maskCanvas.current;
     if (!c) return;
     const src = document.createElement("canvas");
-    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
+    drawLabel(src, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     const w = A4_W * PX_PER_MM; // A4横 全体（ガイド無し）
     const h = A4_H * PX_PER_MM;
     c.width = w;
@@ -938,7 +940,7 @@ export default function DesignPage() {
     for (let yy = -w; yy < w * 1.2; yy += 28 * PX_PER_MM)
       for (let xx = -w * 0.5; xx < w * 1.4; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
     ctx.restore();
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
+  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
 
   useEffect(() => {
     renderMask();
@@ -1049,7 +1051,7 @@ export default function DesignPage() {
   const sameSnap = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k]);
   const hist = useRef<{ stack: Snap[]; idx: number } | null>(null);
   if (!hist.current) hist.current = { stack: [snap], idx: 0 };
-  photoRef.current = { zoom, offX, offY, has: !!photo };
+  photoRef.current = { zoom, offX, offY, has: !!shownPhoto };
   bgRef.current = { zoom: bgZoom, offX: bgOffX, offY: bgOffY, has: !!bgImage, target: dragTarget, extend };
   const snapRef = useRef(snap);
   snapRef.current = snap;
@@ -1124,7 +1126,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
+    drawLabel(c, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -1134,7 +1136,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
+  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -1314,6 +1316,12 @@ export default function DesignPage() {
                     写真・ロゴを選択（黒枠内に配置）
                   </button>
                   {photoSrc && (
+                    <label htmlFor="hidephoto" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 8, fontSize: 13, color: "#d7d1c6" }}>
+                      <input id="hidephoto" type="checkbox" checked={hidePhoto} onChange={(e) => setHidePhoto(e.target.checked)} style={{ width: 20, height: 20, accentColor: GOLD }} />
+                      写真・ロゴを表示しない
+                    </label>
+                  )}
+                  {photoSrc && (
                     <div style={{ marginTop: 12 }}>
                       <label htmlFor="bgstrength" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
                         <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -1364,7 +1372,7 @@ export default function DesignPage() {
                     </div>
                   )}
                   {photoSrc && (
-                    <button onClick={() => { setPhotoSrc(null); setOps([]); setPending(null); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                    <button onClick={() => { setPhotoSrc(null); setHidePhoto(false); setOps([]); setPending(null); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                       写真を外す
                     </button>
                   )}
