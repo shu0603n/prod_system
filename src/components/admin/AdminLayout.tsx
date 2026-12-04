@@ -105,6 +105,13 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 }
 `;
 
+export function Brand({ height = 44 }: { height?: number }) {
+  const [ok, setOk] = useState(true);
+  // eslint-disable-next-line @next/next/no-img-element
+  if (ok) return <img src="/brand/logo.png" alt="オリシャンプロダクト" height={height} style={{ height, width: "auto", display: "block" }} onError={() => setOk(false)} />;
+  return <><span className="adm-logo">AI</span>オリシャン</>;
+}
+
 export default function AdminLayout({ title, children, actions, crumb }: { title: string; children: ReactNode; actions?: ReactNode; crumb?: string }) {
   const [open, setOpen] = useState(false);
   const [me, setMe] = useState("A");
@@ -131,7 +138,7 @@ export default function AdminLayout({ title, children, actions, crumb }: { title
       </Head>
       <div className="adm">
         <aside className={`adm-side${open ? " open" : ""}`} aria-label="メニュー">
-          <div className="adm-brand"><span className="adm-logo">AI</span>オリシャン</div>
+          <div className="adm-brand"><Brand /></div>
           <nav className="adm-nav">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} className={`adm-item${pathname === n.href ? " on" : ""}`} onClick={() => setOpen(false)}>
