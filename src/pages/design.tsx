@@ -282,7 +282,7 @@ function drawLabel(
     offY: number;
     texts: TextItem[];
     guides: boolean;
-    layer?: "all" | "noText" | "bg" | "photo" | "guide";
+    layer?: "all" | "noText" | "bg" | "photo" | "guide" | "info";
     bgImage?: CanvasImageSource | null;
     maskOutside?: boolean;
     overflow?: boolean;
@@ -297,7 +297,7 @@ function drawLabel(
   if (!ctx) return;
   const mm = (v: number) => v * PX_PER_MM;
 
-  const guideOnly = layer === "guide";
+  const guideOnly = layer === "guide" || layer === "info";
   if (layer !== "photo" && !guideOnly) {
     drawBackground(ctx, W, H, opts.taste, opts.extend);
     if (opts.bgImage) {
@@ -365,7 +365,17 @@ function drawLabel(
     return;
   }
 
-  // ---- 推奨サイズガイド（写真の上に重ねる）----
+  if (layer === "guide") {
+    if (outlineImg && outlineImg.complete && outlineImg.naturalWidth > 0) ctx.drawImage(outlineImg, 0, 0, W, H);
+    return;
+  }
+  if (layer === "info") {
+    // サイズ表記画像: 黒枠の内側は黒（写真は載せない）
+    ctx.fillStyle = "#111";
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ---- 推奨サイズガイド（サイズ・注意書きの案内）----
   const PINK = "#ff1e9c";
   const K = W / 297; // = PX_PER_MM
   const outlined = (txt: string, x: number, y: number, size: number, fill: string, lw = 1.1, stroke = "#000") => {
@@ -462,10 +472,6 @@ function drawLabel(
   rot("-27mm- 貼り合わせ箇所 模様などズレや欠け生じる恐れ有", W - mm(10), mm(100), 6.2, "#fff", "#8a2fb8", Math.PI / 2);
   void K;
 
-  // 上から重ねるガイド枠（外形・ネック切り欠き・正面枠）
-  if (outlineImg && outlineImg.complete && outlineImg.naturalWidth > 0) {
-    ctx.drawImage(outlineImg, 0, 0, W, H);
-  }
 }
 
 let outlineImg: HTMLImageElement | null = null;
@@ -640,6 +646,7 @@ export default function DesignPage() {
   const shownTexts = hideText ? [] : texts;
   const maskCanvas = useRef<HTMLCanvasElement>(null);
   const guideCanvas = useRef<HTMLCanvasElement>(null);
+  const infoCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
   const patchAt = (idx: number, fn: (t: TextItem) => Partial<TextItem>) =>
@@ -738,9 +745,12 @@ export default function DesignPage() {
   const render = useCallback(() => {
     if (labelCanvas.current)
       drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: false });
-    // ガイドは写真・文字とは別の固定レイヤー（常に画像の上）
+    // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）
     if (guideCanvas.current)
       drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, maskOutside: !showGuide, layer: "guide" });
+    // サイズ表記の案内画像（2Dデザイン編集の下・プレビューの上）
+    if (infoCanvas.current)
+      drawLabel(infoCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: true, layer: "info" });
   }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow, showGuide, fontTick]);
 
   useEffect(() => {
@@ -1134,6 +1144,15 @@ export default function DesignPage() {
 
           {/* ===== 2D ===== */}
           <section hidden={tab !== "2d"}>
+            <figure style={{ margin: "0 0 10px" }}>
+              <canvas
+                ref={infoCanvas}
+                role="img"
+                aria-label="ガイド画像: 全体 A4横 297mm×210mm、黒枠 横130mm×縦155mm、ネックシール・貼り合わせ・底巻き込み箇所の注意"
+                style={{ display: "block", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, borderRadius: 4 }}
+              />
+              <figcaption style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 4 }}>サイズ・注意事項（このガイドに沿ってデザインしてください）</figcaption>
+            </figure>
             <div style={{ position: "relative" }}>
               <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
                 <button onClick={undo} disabled={!canUndo} aria-label="元に戻す（Ctrl+Z）" style={{ flex: 1, minHeight: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: canUndo ? "#f4efe4" : "#666", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>↶ 元に戻す（Ctrl+Z）</button>
