@@ -1275,9 +1275,9 @@ export default function DesignPage() {
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap"
           rel="stylesheet"
         />
-        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
+        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
       </Head>
-      <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
+      <div onContextMenu={(e) => { if ((e.target as HTMLElement).closest("canvas,img")) e.preventDefault(); }} style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
         <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 16px calc(96px + env(safe-area-inset-bottom))" }}>
           <div ref={headRef} hidden={editing} style={{ display: editing ? "none" : "block", position: "sticky", top: 0, zIndex: 40, background: "#0d0d0f", margin: "0 -16px", padding: "calc(8px + env(safe-area-inset-top)) 16px 4px", boxShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
                     <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
@@ -1817,7 +1817,7 @@ export default function DesignPage() {
                           const r = e.currentTarget.getBoundingClientRect();
                           setPending({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
                         }}
-                        style={{ display: "block", width: "100%", height: "auto", touchAction: brushMode ? "none" : selMode === "pan" ? "auto" : "manipulation", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
+                        style={{ display: "block", width: "100%", height: "auto", touchAction: selMode === "pan" ? "auto" : "none", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
                       />
                       <div ref={ringRef} aria-hidden style={{ display: "none", position: "absolute", pointerEvents: "none", borderRadius: "50%", border: `2px solid ${selMode === "restore" ? "#3ddc6b" : "#fff"}`, boxShadow: "0 0 0 1px rgba(0,0,0,.6)" }} />
                     </div>
