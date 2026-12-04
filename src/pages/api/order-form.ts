@@ -55,6 +55,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         bottleType: clip(b.bottleType, 200) || null, neckLabel: clip(b.neckLabel, 200) || null, capLabel: clip(b.capLabel, 200) || null,
         paymentMethod: clip(b.paymentMethod, 200) || null, shippingMethod: clip(b.shippingMethod, 200) || null,
         postalCode: clip(b.postalCode, 20) || null, address: clip(b.address, 2000) || null, storeName: clip(b.storeName, 200) || null,
+        note: clip(b.note, 2000) || null,
         tel, receiptName: clip(b.receiptName, 200) || null, designNumber: clip(b.designNumber, 200) || null,
         led: Boolean(b.led), swarovski: Boolean(b.swarovski), acrylicKeychain: Boolean(b.acrylicKeychain), tablePop: Boolean(b.tablePop),
       },

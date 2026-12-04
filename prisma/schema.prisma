@@ -94,6 +94,7 @@ model Order {
   tel             String?
   personalName    String?
   receiptName     String?
+  note            String? // 備考
   dataUrl         String?
   amount          Int? // 金額（円）
   status       String        @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED

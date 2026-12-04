@@ -11,7 +11,7 @@ const lab: React.CSSProperties = { display: "grid", gap: 6, fontSize: 13, fontWe
 /** 注文フォーム（公開）。LINE のリッチメニューから LIFF で開くと、友達の顧客情報に紐づいて登録される */
 export default function OrderFormPage() {
   const [opts, setOpts] = useState<Opts>({});
-  const [v, setV] = useState<Record<string, string>>({ orderer: "", storeName: "", tel: "", postalCode: "", address: "", bottleType: "", quantity: "1", neckLabel: "", capLabel: "", paymentMethod: "", shippingMethod: "", receiptName: "", designNumber: "", website: "" });
+  const [v, setV] = useState<Record<string, string>>({ orderer: "", storeName: "", tel: "", postalCode: "", address: "", bottleType: "", quantity: "1", neckLabel: "", capLabel: "", paymentMethod: "", shippingMethod: "", receiptName: "", note: "", designNumber: "", website: "" });
   const [opt, setOpt] = useState({ led: false, swarovski: false, acrylicKeychain: false, tablePop: false });
   const [idToken, setIdToken] = useState("");
   const [lineOn, setLineOn] = useState(false);
@@ -105,6 +105,7 @@ export default function OrderFormPage() {
               {select("paymentMethod", "支払い方法", opts.payment_method)}
               {select("shippingMethod", "配送方法", opts.shipping_method)}
               {text("receiptName", "領収書の宛名（必要な場合）")}
+              <label style={lab}>備考<textarea style={{ ...inp, minHeight: 88 }} value={v.note} onChange={(e) => set("note", e.target.value)} placeholder="ご要望・納期など" /></label>
               <input tabIndex={-1} autoComplete="off" aria-hidden style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} value={v.website} onChange={(e) => set("website", e.target.value)} />
               {err && <p role="alert" style={{ margin: 0, color: "#c62d33", fontSize: 14 }}>{err}</p>}
               <button type="submit" disabled={busy} style={{ minHeight: 52, border: 0, borderRadius: 12, background: C.accent, color: "#fff", fontSize: 17, fontWeight: 800, cursor: "pointer", opacity: busy ? 0.6 : 1 }}>{busy ? "送信中…" : "注文を送信する"}</button>

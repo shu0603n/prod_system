@@ -4,7 +4,7 @@ import { deleteObject, viewUrl } from "../../../lib/storage";
 
 const STATUSES = ["NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
 
-const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName"] as const;
+const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "note"] as const;
 const BOOL_FIELDS = ["led", "swarovski", "acrylicKeychain", "tablePop"] as const;
 
 type Body = Record<string, unknown> & { id?: number };
@@ -17,7 +17,7 @@ function toData(b: Body) {
     data.status = b.status;
   }
   if (b.customer !== undefined) data.customerName = String(b.customer).slice(0, 160);
-  for (const k of TEXT_FIELDS) if (b[k] !== undefined) data[k] = String(b[k]).slice(0, k === "address" ? 2000 : 200);
+  for (const k of TEXT_FIELDS) if (b[k] !== undefined) data[k] = String(b[k]).slice(0, k === "address" || k === "note" ? 2000 : 200);
   for (const k of BOOL_FIELDS) if (b[k] !== undefined) data[k] = Boolean(b[k]);
   if (b.customerId !== undefined) data.customerId = b.customerId === null || b.customerId === "" ? null : Number(b.customerId) || null;
   if (b.otherFiles !== undefined) {
@@ -84,6 +84,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             tel: o.tel ?? "",
             personalName: o.personalName ?? "",
             receiptName: o.receiptName ?? "",
+            note: o.note ?? "",
             customerId: o.customerId,
             customerAccount: o.customerRef?.name ?? "",
             files: await Promise.all(o.otherFiles.map(async (e) => ({ entry: e, name: e.slice(e.indexOf("|") + 1), url: await viewUrl(e.slice(0, e.indexOf("|"))) }))),

@@ -32,6 +32,7 @@ export type AdminOrder = {
   tel: string;
   personalName: string;
   receiptName: string;
+  note: string; // 備考
   files: { entry: string; name: string; url: string }[]; // その他ファイル（S3）
 };
 
@@ -87,6 +88,7 @@ export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; k
   { key: "tel", label: "TEL", kind: "text" },
   { key: "personalName", label: "個人名", kind: "text" },
   { key: "receiptName", label: "領収書宛名", kind: "text" },
+  { key: "note", label: "備考", kind: "textarea" },
   { key: "files", label: "その他ファイル", kind: "files" },
 ];
 
@@ -108,7 +110,7 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,
-    paymentMethod: "", shippingMethod: "", amount: null, postalCode: "", address: "", storeName: "", tel: "", personalName: "", receiptName: "",
+    paymentMethod: "", shippingMethod: "", amount: null, postalCode: "", address: "", storeName: "", tel: "", personalName: "", receiptName: "", note: "",
     status: "NEW",
     design: { id: d.id, summary: d.summary, withText: d.withText, noText: d.noText, bgOnly: d.bgOnly, photoOnly: d.photoOnly },
   }));

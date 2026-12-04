@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
 import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
-import { ORDER_COLUMNS, STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
+import { ORDER_COLUMNS, ORDER_OPTIONS, STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
 import { removeDesign } from "../../lib/savedDesigns";
 
 const IMAGES = [
@@ -47,11 +47,54 @@ export default function OrdersPage() {
 
   const inPeriod = useMemo(() => orders.filter((o) => ym === null || ymOf(o) === ym), [orders, ym]);
   const counts = (k: string) => (k === "ALL" ? inPeriod.length : inPeriod.filter((o) => o.status === k).length);
-  const rows = inPeriod.filter(
+  const base = inPeriod.filter(
     (o) =>
       (tab === "ALL" || o.status === tab) &&
       (q === "" || [o.no, o.designNumber, o.customer, o.customerAccount, o.storeName, o.personalName, o.receiptName, o.tel, o.bottleType, o.address, o.design?.summary ?? ""].some((v) => v.toLowerCase().includes(q))),
   );
+
+  // 列ごとの並び替え・絞り込み・ページング
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [showFilter, setShowFilter] = useState(true);
+  const [page, setPage] = useState(1);
+  const [per, setPer] = useState(20);
+  const val = (o: AdminOrder, key: string): string => {
+    switch (key) {
+      case "status": return statusOf(o.status).label;
+      case "customerId": return o.customerAccount;
+      case "files": return o.files.map((f) => f.name).join(" ");
+      case "orderDate": return (o.orderDate || o.createdAt).slice(0, 10);
+      case "qty": return String(o.qty);
+      default: {
+        const v = o[key as keyof AdminOrder];
+        if (typeof v === "boolean") return v ? "○" : "-";
+        return v === null || v === undefined ? "" : String(v);
+      }
+    }
+  };
+  const numeric = new Set(["qty", "amount", "orderCount"]);
+  const filtered = base.filter((o) =>
+    ORDER_COLUMNS.every((c) => {
+      const f = (filters[c.key as string] ?? "").trim().toLowerCase();
+      if (!f) return true;
+      const x = val(o, c.key as string).toLowerCase();
+      return c.kind === "select" || c.kind === "bool" || c.key === "status" ? x === f : x.includes(f);
+    }),
+  );
+  const sorted = sort
+    ? [...filtered].sort((a, b) => {
+        const x = val(a, sort.key), y = val(b, sort.key);
+        const r = numeric.has(sort.key) ? (Number(x) || 0) - (Number(y) || 0) : x.localeCompare(y, "ja");
+        return r * sort.dir;
+      })
+    : filtered;
+  const pages = Math.max(1, Math.ceil(sorted.length / per));
+  const cur = Math.min(page, pages);
+  const rows = sorted.slice((cur - 1) * per, cur * per);
+  useEffect(() => setPage(1), [tab, ym, q, filters, sort, per]);
+  const toggleSort = (key: string) => setSort((p) => (!p || p.key !== key ? { key, dir: 1 } : p.dir === 1 ? { key, dir: -1 } : null));
+  const activeFilters = Object.values(filters).filter((x) => x.trim()).length;
 
   const call = async (method: string, url: string, body?: unknown) => {
     const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -124,10 +167,44 @@ export default function OrdersPage() {
           </button>
         ))}
       </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "8px 0" }}>
+        <button className={`adm-btn sm${showFilter ? " pri" : ""}`} onClick={() => setShowFilter((x) => !x)}>絞り込み{activeFilters ? `（${activeFilters}）` : ""}</button>
+        {(activeFilters > 0 || sort) && <button className="adm-btn sm" onClick={() => { setFilters({}); setSort(null); }}>条件をクリア</button>}
+        <span style={{ fontSize: 13, color: "#4d595e" }}>{sorted.length}件{sorted.length !== base.length ? `（全${base.length}件中）` : ""}</span>
+      </div>
       <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table className="adm-table">
           <thead>
-            <tr>{[...ORDER_COLUMNS.map((c) => c.label), "画像", ""].map((h, i) => <th key={i} scope="col">{h}</th>)}</tr>
+            <tr>
+              {ORDER_COLUMNS.map((c) => {
+                const k = c.key as string;
+                const on = sort?.key === k;
+                return (
+                  <th key={k} scope="col" aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : "none"}>
+                    <button type="button" onClick={() => toggleSort(k)} title="クリックで並び替え" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: "inherit", color: on ? "#3385f0" : "inherit", cursor: "pointer", whiteSpace: "nowrap" }}>
+                      {c.label}<span aria-hidden style={{ marginLeft: 4, fontSize: 10, opacity: on ? 1 : 0.35 }}>{on ? (sort!.dir === 1 ? "▲" : "▼") : "⇅"}</span>
+                    </button>
+                  </th>
+                );
+              })}
+              <th scope="col">画像</th><th />
+            </tr>
+            {showFilter && (
+              <tr>
+                {ORDER_COLUMNS.map((c) => {
+                  const k = c.key as string;
+                  const common = { "aria-label": `${c.label}で絞り込み`, value: filters[k] ?? "", style: { height: 32, minWidth: 80, width: "100%", padding: "0 6px", border: "1px solid #c3d3db", borderRadius: 6, fontSize: 12, background: "#fff", fontWeight: 400 } as React.CSSProperties };
+                  const setF = (x: string) => setFilters((p) => ({ ...p, [k]: x }));
+                  let el: React.ReactNode;
+                  if (k === "status") el = <select {...common} onChange={(e) => setF(e.target.value)}><option value="">すべて</option>{STATUS_LIST.map((x) => <option key={x.key} value={x.label}>{x.label}</option>)}</select>;
+                  else if (c.kind === "bool") el = <select {...common} onChange={(e) => setF(e.target.value)}><option value="">すべて</option><option value="○">○</option><option value="-">-</option></select>;
+                  else if (c.kind === "select") el = <select {...common} onChange={(e) => setF(e.target.value)}><option value="">すべて</option>{((ORDER_OPTIONS as Record<string, readonly string[]>)[k] ?? []).map((x) => <option key={x} value={x}>{x}</option>)}</select>;
+                  else el = <input {...common} placeholder="絞り込み" onChange={(e) => setF(e.target.value)} />;
+                  return <th key={k} style={{ padding: "4px 8px", background: "#f7fafc" }}>{el}</th>;
+                })}
+                <th style={{ background: "#f7fafc" }} /><th style={{ background: "#f7fafc" }} />
+              </tr>
+            )}
           </thead>
           <tbody>
             {rows.map((o) => (
@@ -154,6 +231,19 @@ export default function OrdersPage() {
             )}
           </tbody>
         </table>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 16, padding: "12px 16px", background: "#f7fafc", borderRadius: 12, fontSize: 13 }}>
+        <span>{sorted.length === 0 ? "0件" : `${(cur - 1) * per + 1}–${Math.min(cur * per, sorted.length)} / ${sorted.length}件`}</span>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}>表示件数
+          <select value={per} onChange={(e) => setPer(Number(e.target.value))} style={{ height: 32, border: "1px solid #c3d3db", borderRadius: 6, background: "#fff" }}>{[20, 50, 100].map((n) => <option key={n} value={n}>{n}件</option>)}</select>
+        </label>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <button className="adm-btn sm" disabled={cur <= 1} onClick={() => setPage(1)} aria-label="最初のページ">«</button>
+          <button className="adm-btn sm" disabled={cur <= 1} onClick={() => setPage(cur - 1)} aria-label="前のページ">＜</button>
+          <span style={{ minWidth: 56, textAlign: "center", fontWeight: 700 }}>{cur} / {pages}</span>
+          <button className="adm-btn sm" disabled={cur >= pages} onClick={() => setPage(cur + 1)} aria-label="次のページ">＞</button>
+          <button className="adm-btn sm" disabled={cur >= pages} onClick={() => setPage(pages)} aria-label="最後のページ">»</button>
+        </div>
       </div>
 
       {adding && (
