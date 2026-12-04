@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { loadDesigns, removeDesign, type SavedDesign } from "../../lib/savedDesigns";
-import Head from "next/head";
+import AdminLayout from "../../components/admin/AdminLayout";
 import Link from "next/link";
 
 /** 管理画面（仮）: 各ページへのリンクと注文一覧（サンプルデータ） */
-
-const GOLD = "#e8c36a";
 
 type Param = { key: string; label: string; kind: "text" | "color"; hint: string };
 type LinkItem = { href: string; title: string; desc: string; params?: Param[] };
@@ -24,12 +22,13 @@ const LINKS: LinkItem[] = [
 
 type Status = "新規" | "デザイン確認中" | "製作中" | "発送済み" | "キャンセル";
 
-const STATUS_COLOR: Record<Status, string> = {
-  新規: "#4aa3ff",
-  デザイン確認中: "#e8c36a",
-  製作中: "#ff9f43",
-  発送済み: "#2fc16a",
-  キャンセル: "#8a8a8a",
+// [文字色, 背景色]
+const STATUS_COLOR: Record<Status, [string, string]> = {
+  新規: ["#1c4984", "#eaf3fd"],
+  デザイン確認中: ["#8a5a00", "#fff4d6"],
+  製作中: ["#a14a00", "#ffe9d6"],
+  発送済み: ["#126a3a", "#dff6e8"],
+  キャンセル: ["#4d595e", "#ebf2f5"],
 };
 
 // 仮データ（DB未接続）
@@ -86,10 +85,6 @@ export default function AdminPage() {
       .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const logout = async () => {
-    await fetch("/api/admin/logout", { method: "POST" });
-    window.location.href = "/admin/login";
-  };
   const [dlg, setDlg] = useState<LinkItem | null>(null);
   const [vals, setVals] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
@@ -114,176 +109,161 @@ export default function AdminPage() {
   );
   const total = rows.reduce((s, o) => (o.status === "キャンセル" ? s : s + o.total), 0);
 
-  const card: React.CSSProperties = { background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 12 };
+  const count = (st: Status) => (serverOrders ?? ORDERS).filter((o) => o.status === st).length;
+  const stats: [string, string, string][] = [
+    ["注文数", `${(serverOrders ?? ORDERS).length}件`, "#3385f0"],
+    ["未対応（新規・確認中）", `${count("新規") + count("デザイン確認中")}件`, "#f5a524"],
+    ["保存されたデザイン", `${designs.length}件`, "#7c5cfc"],
+    ["売上（キャンセル除く）", yen(total), "#2fb36a"],
+  ];
+  const stOf = (st: Status) => STATUS_COLOR[st];
 
   return (
-    <>
-      <Head>
-        <title>管理画面</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="robots" content="noindex" />
-      </Head>
-      <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', system-ui, sans-serif" }}>
-        <div style={{ maxWidth: 1040, margin: "0 auto", padding: "20px 16px 48px" }}>
-          <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <h1 style={{ margin: 0, fontSize: 22 }}>管理画面</h1>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 12, color: "#1a1205", background: GOLD, padding: "4px 10px", borderRadius: 999, fontWeight: 700 }}>仮</span>
-              <a href="/admin/users" style={{ minHeight: 44, display: "inline-flex", alignItems: "center", padding: "0 14px", borderRadius: 999, border: "1px solid #3a3a40", color: "#d7d1c6", fontSize: 13, textDecoration: "none" }}>アカウント管理</a>
-              <button onClick={logout} style={{ minHeight: 44, padding: "0 14px", borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer", fontSize: 13 }}>ログアウト</button>
-            </div>
-          </header>
+    <AdminLayout title="ダッシュボード" actions={<span className="adm-chip" style={{ background: "#fff4d6", color: "#8a5a00" }}>仮運用</span>}>
+      <div className="adm-stats">
+        {stats.map(([label, val, c]) => (
+          <div key={label} className="adm-card" style={{ padding: 18, borderTop: `3px solid ${c}` }}>
+            <div style={{ fontSize: 12, color: "#77878f", fontWeight: 700 }}>{label}</div>
+            <div style={{ fontSize: 26, fontWeight: 800, marginTop: 6 }}>{val}</div>
+          </div>
+        ))}
+      </div>
 
-          <section aria-labelledby="links" style={{ marginTop: 20 }}>
-            <h2 id="links" style={{ fontSize: 15, color: GOLD, margin: "0 0 10px" }}>ページへのリンク</h2>
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 10 }}>
-              {LINKS.map((l) => (
-                <li key={l.href}>
-                  {l.params ? (
-                    <button onClick={() => open(l)} style={{ ...card, display: "block", width: "100%", textAlign: "left", font: "inherit", cursor: "pointer", padding: "14px 16px", color: "inherit", minHeight: 88 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{l.title} ⚙</div>
-                      <div style={{ fontSize: 12, color: "#a9a39a", marginTop: 4, lineHeight: 1.5 }}>{l.desc}</div>
-                      <div style={{ fontSize: 11, color: GOLD, marginTop: 6 }}>パラメータ{l.params.length}個を設定して開く</div>
-                    </button>
-                  ) : (
-                    <Link href={l.href} style={{ ...card, display: "block", padding: "14px 16px", color: "inherit", textDecoration: "none", minHeight: 88 }}>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>{l.title} ›</div>
-                      <div style={{ fontSize: 12, color: "#a9a39a", marginTop: 4, lineHeight: 1.5 }}>{l.desc}</div>
-                      <div style={{ fontSize: 11, color: GOLD, marginTop: 6, wordBreak: "break-all" }}>{l.href}</div>
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section aria-labelledby="designs" style={{ marginTop: 28 }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-              <h2 id="designs" style={{ fontSize: 15, color: GOLD, margin: 0 }}>保存されたデザイン{source === "server" ? "（DB・S3）" : "（仮：DB未接続のためこのブラウザ内に保存）"}</h2>
-              <span style={{ fontSize: 12, color: "#a9a39a" }}>{designs.length}件</span>
+      <section id="orders" aria-labelledby="orders-h" style={{ marginTop: 24, scrollMarginTop: 90 }}>
+        <div className="adm-card">
+          <div style={{ padding: 16, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+            <div>
+              <h2 id="orders-h" className="adm-h2">注文一覧{serverOrders ? "" : "（仮データ）"}</h2>
+              <div style={{ fontSize: 12, color: "#77878f", marginTop: 2 }}>{rows.length}件 ／ 合計 {yen(total)}（キャンセル除く）</div>
             </div>
-            {designs.length === 0 && (
-              <p style={{ fontSize: 13, color: "#a9a39a" }}>まだありません。/design の3Dプレビューで「画像を保存」を押すと、ここに登録されます。</p>
-            )}
-            <div style={{ display: "grid", gap: 12, marginTop: 10 }}>
-              {designs.map((d) => (
-                <article key={d.id} style={{ ...card, padding: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 13 }}>
-                    <span><b>{d.id}</b>　{new Date(d.createdAt).toLocaleString("ja-JP")}</span>
-                    <button onClick={async () => {
-                      if (source === "server") await fetch(`/api/admin/designs?id=${encodeURIComponent(d.id)}`, { method: "DELETE" });
-                      else removeDesign(d.id);
-                      reloadDesigns();
-                    }} style={{ background: "none", border: "1px solid #3a3a40", borderRadius: 8, color: "#d7d1c6", minHeight: 36, padding: "0 12px", cursor: "pointer" }}>削除</button>
-                  </div>
-                  <div style={{ fontSize: 12, color: "#a9a39a", margin: "4px 0 10px" }}>文字: {d.summary || "（なし）"}</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 10 }}>
-                    {([["文字付き", d.withText, "jpg"], ["文字なし", d.noText, "jpg"], ["背景のみ", d.bgOnly, "jpg"], ["画像のみ（透過）", d.photoOnly, "png"]] as const).map(([label, src, ext]) => (
-                      <figure key={label} style={{ margin: 0 }}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={src} alt={`${d.id} ${label}`} style={{ width: "100%", display: "block", borderRadius: 6, background: "repeating-conic-gradient(#2a2a2f 0 25%,#1c1c20 0 50%) 0 0/16px 16px" }} />
-                        <figcaption style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, marginTop: 4 }}>
-                          {label}
-                          <a href={src} download={`${d.id}-${label}.${ext}`} style={{ color: GOLD }}>保存</a>
-                        </figcaption>
-                      </figure>
-                    ))}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          <section aria-labelledby="orders" style={{ marginTop: 28 }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-              <h2 id="orders" style={{ fontSize: 15, color: GOLD, margin: 0 }}>注文一覧{serverOrders ? "（DB）" : "（仮データ）"}</h2>
-              <span style={{ fontSize: 12, color: "#a9a39a" }}>{rows.length}件 ／ 合計 {yen(total)}（キャンセル除く）</span>
-            </div>
-
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
-              <label style={{ flex: "1 1 220px" }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", flex: "1 1 320px", justifyContent: "flex-end" }}>
+              <label style={{ flex: "1 1 220px", maxWidth: 360 }}>
                 <span style={{ position: "absolute", left: -9999 }}>検索</span>
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="注文番号・お客様・商品で検索"
-                  style={{ width: "100%", boxSizing: "border-box", height: 44, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 14 }}
-                />
+                <input className="adm-in" value={q} onChange={(e) => setQ(e.target.value)} placeholder="注文番号・お客様・商品で検索" />
               </label>
               <label>
                 <span style={{ position: "absolute", left: -9999 }}>ステータス</span>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as Status | "すべて")}
-                  style={{ height: 44, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 14 }}
-                >
+                <select className="adm-in" value={status} onChange={(e) => setStatus(e.target.value as Status | "すべて")} style={{ width: "auto" }}>
                   {["すべて", ...Object.keys(STATUS_COLOR)].map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>
               </label>
             </div>
-
-            <div style={{ ...card, overflowX: "auto" }}>
-              <table style={{ width: "100%", minWidth: 720, borderCollapse: "collapse", fontSize: 13 }}>
-                <thead>
-                  <tr style={{ textAlign: "left", color: "#a9a39a", fontSize: 12 }}>
-                    {["注文番号", "注文日", "お客様", "商品", "数量", "金額", "ステータス"].map((h) => (
-                      <th key={h} scope="col" style={{ padding: "12px 14px", borderBottom: "1px solid #2a2a2f", whiteSpace: "nowrap" }}>{h}</th>
-                    ))}
+          </div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="adm-table">
+              <thead>
+                <tr>{["注文番号", "注文日", "お客様", "商品", "数量", "金額", "ステータス"].map((h) => <th key={h} scope="col">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {rows.map((o) => (
+                  <tr key={o.id}>
+                    <td style={{ fontWeight: 700 }}>{o.id}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{o.date}</td>
+                    <td>{o.customer}</td>
+                    <td>{o.product}</td>
+                    <td>{o.qty}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{yen(o.total)}</td>
+                    <td><span className="adm-chip" style={{ color: stOf(o.status)[0], background: stOf(o.status)[1] }}>{o.status}</span></td>
                   </tr>
-                </thead>
-                <tbody>
-                  {rows.map((o) => (
-                    <tr key={o.id}>
-                      <td style={{ padding: "12px 14px", borderBottom: "1px solid #222", fontWeight: 700 }}>{o.id}</td>
-                      <td style={{ padding: "12px 14px", borderBottom: "1px solid #222", whiteSpace: "nowrap" }}>{o.date}</td>
-                      <td style={{ padding: "12px 14px", borderBottom: "1px solid #222" }}>{o.customer}</td>
-                      <td style={{ padding: "12px 14px", borderBottom: "1px solid #222" }}>{o.product}</td>
-                      <td style={{ padding: "12px 14px", borderBottom: "1px solid #222" }}>{o.qty}</td>
-                      <td style={{ padding: "12px 14px", borderBottom: "1px solid #222", whiteSpace: "nowrap" }}>{yen(o.total)}</td>
-                      <td style={{ padding: "12px 14px", borderBottom: "1px solid #222" }}>
-                        <span style={{ display: "inline-block", padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, color: "#0d0d0f", background: STATUS_COLOR[o.status], whiteSpace: "nowrap" }}>{o.status}</span>
-                      </td>
-                    </tr>
-                  ))}
-                  {rows.length === 0 && (
-                    <tr><td colSpan={7} style={{ padding: 24, textAlign: "center", color: "#a9a39a" }}>該当する注文がありません</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <p style={{ fontSize: 11, color: "#a9a39a", marginTop: 8 }}>{serverOrders ? "※ DBの注文を表示しています（金額は未集計）。" : "※ サンプルデータです。DBに注文が無い／未接続のため表示しています。"}</p>
-          </section>
+                ))}
+                {rows.length === 0 && (
+                  <tr><td colSpan={7} style={{ padding: 28, textAlign: "center", color: "#77878f" }}>該当する注文がありません</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ padding: "10px 16px", fontSize: 11, color: "#77878f" }}>{serverOrders ? "※ DBの注文を表示しています（金額は未集計）。" : "※ サンプルデータです。DBに注文が無い／未接続のため表示しています。"}</div>
         </div>
+      </section>
 
-        {dlg && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 10 }} onClick={() => setDlg(null)}>
-            <div role="dialog" aria-modal="true" aria-labelledby="dlg-t" onClick={(e) => e.stopPropagation()} style={{ ...card, width: "100%", maxWidth: 460, padding: 20, maxHeight: "90vh", overflowY: "auto" }}>
-              <h2 id="dlg-t" style={{ margin: 0, fontSize: 17 }}>{dlg.title}</h2>
-              <p style={{ fontSize: 12, color: "#a9a39a", margin: "4px 0 14px" }}>設定したい項目だけ入力してください（空欄はデフォルト）。</p>
-              {(dlg.params ?? []).map((p) => (
-                <div key={p.key} style={{ marginBottom: 12 }}>
-                  <label htmlFor={`p-${p.key}`} style={{ fontSize: 13, display: "block" }}>{p.label}</label>
-                  <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                    {p.kind === "color" && (
-                      <input type="color" aria-label={`${p.key} カラーピッカー`} value={/^#[0-9a-f]{6}$/i.test(vals[p.key] ?? "") ? vals[p.key] : "#2e5b45"} onChange={(e) => setVals({ ...vals, [p.key]: e.target.value })} style={{ width: 52, height: 44, padding: 2, background: "#151518", border: "1px solid #3a3a40", borderRadius: 8 }} />
-                    )}
-                    <input id={`p-${p.key}`} value={vals[p.key] ?? ""} placeholder={p.kind === "color" ? "例: #c8a415（未指定）" : p.hint} onChange={(e) => setVals({ ...vals, [p.key]: e.target.value })} style={{ flex: 1, minWidth: 0, height: 44, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 14 }} />
-                  </div>
-                  <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 3 }}>{p.hint}</div>
-                </div>
-              ))}
-              <div style={{ fontSize: 11, color: GOLD, wordBreak: "break-all", background: "#0d0d0f", borderRadius: 8, padding: "8px 10px", margin: "4px 0 14px" }}>{url}</div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <a href={url} style={{ flex: "2 1 140px", height: 46, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 999, background: "linear-gradient(180deg,#f3d68a,#b8862e)", color: "#1a1205", fontWeight: 900, textDecoration: "none", fontSize: 14 }}>この設定で開く ›</a>
-                <button onClick={() => { navigator.clipboard?.writeText(window.location.origin + url); setCopied(true); }} style={{ flex: "1 1 90px", height: 46, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, cursor: "pointer" }}>{copied ? "コピー済" : "URLをコピー"}</button>
-                <button onClick={() => setDlg(null)} style={{ flex: "1 1 70px", height: 46, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>閉じる</button>
+      <section id="designs" aria-labelledby="designs-h" style={{ marginTop: 24, scrollMarginTop: 90 }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          <h2 id="designs-h" className="adm-h2">保存されたデザイン{source === "server" ? "（DB・S3）" : "（仮：DB未接続のためこのブラウザ内に保存）"}</h2>
+          <span style={{ fontSize: 12, color: "#77878f" }}>{designs.length}件</span>
+        </div>
+        {designs.length === 0 && (
+          <div className="adm-card" style={{ padding: 20, color: "#77878f", fontSize: 13 }}>まだありません。/design の3Dプレビューで「注文する」を押すと、ここに登録されます。</div>
+        )}
+        <div style={{ display: "grid", gap: 16 }}>
+          {designs.map((d) => (
+            <article key={d.id} className="adm-card" style={{ padding: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span><b>{d.id}</b>　<span style={{ color: "#77878f", fontSize: 13 }}>{new Date(d.createdAt).toLocaleString("ja-JP")}</span></span>
+                <button className="adm-btn dng" onClick={async () => {
+                  if (source === "server") await fetch(`/api/admin/designs?id=${encodeURIComponent(d.id)}`, { method: "DELETE" });
+                  else removeDesign(d.id);
+                  reloadDesigns();
+                }}>削除</button>
               </div>
+              <div style={{ fontSize: 12, color: "#77878f", margin: "6px 0 12px" }}>文字: {d.summary || "（なし）"}</div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 12 }}>
+                {([["文字付き", d.withText, "jpg"], ["文字なし", d.noText, "jpg"], ["背景のみ", d.bgOnly, "jpg"], ["画像のみ（透過）", d.photoOnly, "png"]] as const).map(([label, src, ext]) => (
+                  <figure key={label} style={{ margin: 0 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={src} alt={`${d.id} ${label}`} style={{ width: "100%", display: "block", borderRadius: 10, border: "1px solid #dbe6eb", background: "repeating-conic-gradient(#eef3f6 0 25%,#fff 0 50%) 0 0/16px 16px" }} />
+                    <figcaption style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, marginTop: 6 }}>
+                      {label}
+                      <a href={src} download={`${d.id}-${label}.${ext}`} style={{ color: "#2b71cc", fontWeight: 700 }}>保存</a>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="links" aria-labelledby="links-h" style={{ marginTop: 24, scrollMarginTop: 90 }}>
+        <h2 id="links-h" className="adm-h2" style={{ marginBottom: 12 }}>ページへのリンク</h2>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>
+          {LINKS.map((l) => (
+            <li key={l.href}>
+              {l.params ? (
+                <button onClick={() => open(l)} className="adm-card" style={{ display: "block", width: "100%", textAlign: "left", font: "inherit", cursor: "pointer", padding: "14px 16px", color: "inherit", minHeight: 96 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{l.title} ⚙</div>
+                  <div style={{ fontSize: 12, color: "#77878f", marginTop: 4, lineHeight: 1.5 }}>{l.desc}</div>
+                  <div style={{ fontSize: 11, color: "#2b71cc", marginTop: 6 }}>パラメータ{l.params.length}個を設定して開く</div>
+                </button>
+              ) : (
+                <Link href={l.href} className="adm-card" style={{ display: "block", padding: "14px 16px", color: "inherit", textDecoration: "none", minHeight: 96 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>{l.title} ›</div>
+                  <div style={{ fontSize: 12, color: "#77878f", marginTop: 4, lineHeight: 1.5 }}>{l.desc}</div>
+                  <div style={{ fontSize: 11, color: "#2b71cc", marginTop: 6, wordBreak: "break-all" }}>{l.href}</div>
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {dlg && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setDlg(null)}>
+          <div className="adm-card" role="dialog" aria-modal="true" aria-labelledby="dlg-t" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, padding: 20, maxHeight: "90vh", overflowY: "auto" }}>
+            <h2 id="dlg-t" className="adm-h2">{dlg.title}</h2>
+            <p style={{ fontSize: 12, color: "#77878f", margin: "4px 0 14px" }}>設定したい項目だけ入力してください（空欄はデフォルト）。</p>
+            {(dlg.params ?? []).map((p) => (
+              <div key={p.key} style={{ marginBottom: 12 }}>
+                <label htmlFor={`p-${p.key}`} style={{ fontSize: 13, display: "block", fontWeight: 600 }}>{p.label}</label>
+                <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                  {p.kind === "color" && (
+                    <input type="color" aria-label={`${p.key} カラーピッカー`} value={/^#[0-9a-f]{6}$/i.test(vals[p.key] ?? "") ? vals[p.key] : "#2e5b45"} onChange={(e) => setVals({ ...vals, [p.key]: e.target.value })} style={{ width: 52, height: 42, padding: 2, background: "#fff", border: "1px solid #dbe6eb", borderRadius: 10 }} />
+                  )}
+                  <input className="adm-in" id={`p-${p.key}`} value={vals[p.key] ?? ""} placeholder={p.kind === "color" ? "例: #c8a415（未指定）" : p.hint} onChange={(e) => setVals({ ...vals, [p.key]: e.target.value })} style={{ flex: 1, minWidth: 0 }} />
+                </div>
+                <div style={{ fontSize: 11, color: "#77878f", marginTop: 3 }}>{p.hint}</div>
+              </div>
+            ))}
+            <div style={{ fontSize: 11, color: "#2b71cc", wordBreak: "break-all", background: "#eaf3fd", borderRadius: 10, padding: "8px 10px", margin: "4px 0 14px" }}>{url}</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <a className="adm-btn pri" href={url} style={{ flex: "2 1 140px", minHeight: 44 }}>この設定で開く ›</a>
+              <button className="adm-btn" onClick={() => { navigator.clipboard?.writeText(window.location.origin + url); setCopied(true); }} style={{ flex: "1 1 90px", minHeight: 44 }}>{copied ? "コピー済" : "URLをコピー"}</button>
+              <button className="adm-btn" onClick={() => setDlg(null)} style={{ flex: "1 1 70px", minHeight: 44 }}>閉じる</button>
             </div>
           </div>
-        )}
-      </div>
-    </>
+        </div>
+      )}
+    </AdminLayout>
   );
 }

@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import Head from "next/head";
-import Link from "next/link";
+import AdminLayout from "../../components/admin/AdminLayout";
 
 type U = { id: number; username: string; email: string | null; createdAt: string; lastLoginAt: string | null };
-
-const GOLD = "#e8c36a";
-const field: React.CSSProperties = { height: 44, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15, boxSizing: "border-box" };
-const btn: React.CSSProperties = { minHeight: 44, padding: "0 14px", borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer", fontSize: 13 };
 
 export default function AdminUsers() {
   const [users, setUsers] = useState<U[]>([]);
@@ -57,41 +52,30 @@ export default function AdminUsers() {
   };
 
   return (
-    <>
-      <Head>
-        <title>管理者アカウント</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="robots" content="noindex" />
-      </Head>
-      <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", padding: 16, fontFamily: "'Noto Sans JP', system-ui, sans-serif" }}>
-        <div style={{ maxWidth: 720, margin: "0 auto" }}>
-          <Link href="/admin" style={{ color: GOLD, fontSize: 13 }}>← 管理画面へ戻る</Link>
-          <h1 style={{ fontSize: 20, margin: "12px 0" }}>管理者アカウント</h1>
-          {msg && <p role="status" style={{ color: GOLD, fontSize: 13 }}>{msg}</p>}
-
-          <div style={{ background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 12, padding: 12 }}>
-            {users.length === 0 && <p style={{ fontSize: 13, color: "#9a958a" }}>DBのアカウントはまだありません（環境変数の ADMIN_USER でログイン中）。下のフォームから追加できます。</p>}
-            {users.map((u) => (
-              <div key={u.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "8px 0", borderBottom: "1px solid #232328" }}>
-                <div style={{ flex: 1, minWidth: 160 }}>
-                  <b>{u.username}</b> {u.username === me && <span style={{ color: GOLD, fontSize: 11 }}>（ログイン中）</span>}
-                  <div style={{ fontSize: 11, color: "#9a958a" }}>メール: {u.email ?? (u.username.includes("@") ? `${u.username}（IDを使用）` : "未設定")}</div>
-                  <div style={{ fontSize: 11, color: "#9a958a" }}>最終ログイン: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("ja-JP") : "—"}</div>
-                </div>
-                <button style={btn} onClick={() => changeEmail(u)}>メール設定</button>
-                <button style={btn} onClick={() => changePw(u)}>パスワード変更</button>
-                <button style={{ ...btn, opacity: u.username === me ? 0.4 : 1 }} disabled={u.username === me} onClick={() => del(u)}>削除</button>
-              </div>
-            ))}
-          </div>
-
-          <form onSubmit={add} style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input style={{ ...field, flex: 1, minWidth: 140 }} placeholder="ID（英数字）" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
-            <input style={{ ...field, flex: 1, minWidth: 140 }} type="password" placeholder="パスワード（10文字以上）" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-            <button type="submit" style={{ ...btn, background: GOLD, color: "#1a1a1a", border: "none", fontWeight: 700 }}>追加</button>
-          </form>
+    <AdminLayout title="アカウント管理">
+      {msg && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16, color: "#2b71cc", background: "#eaf3fd", fontSize: 13 }}>{msg}</div>}
+      <div className="adm-card" style={{ maxWidth: 760 }}>
+        <div style={{ padding: 16, borderBottom: "1px solid #dbe6eb" }}>
+          <h2 className="adm-h2">管理者アカウント</h2>
+          <div style={{ fontSize: 12, color: "#77878f", marginTop: 2 }}>{users.length}件</div>
         </div>
+        {users.length === 0 && <p style={{ fontSize: 13, color: "#77878f", padding: "0 16px" }}>DBのアカウントはまだありません（環境変数の ADMIN_USER でログイン中）。下のフォームから追加できます。</p>}
+        {users.map((u) => (
+          <div key={u.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "12px 16px", borderBottom: "1px solid #edf2f5" }}>
+            <div style={{ flex: 1, minWidth: 160 }}>
+              <b>{u.username}</b> {u.username === me && <span className="adm-chip" style={{ background: "#eaf3fd", color: "#1c4984", marginLeft: 6 }}>ログイン中</span>}
+              <div style={{ fontSize: 11, color: "#77878f", marginTop: 2 }}>最終ログイン: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("ja-JP") : "—"}</div>
+            </div>
+            <button className="adm-btn" onClick={() => changePw(u)}>パスワード変更</button>
+            <button className="adm-btn dng" disabled={u.username === me} onClick={() => del(u)}>削除</button>
+          </div>
+        ))}
+        <form onSubmit={add} style={{ padding: 16, display: "flex", gap: 8, flexWrap: "wrap", background: "#f7fafc", borderRadius: "0 0 16px 16px" }}>
+          <input className="adm-in" style={{ flex: 1, minWidth: 140 }} placeholder="ID（英数字）" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+          <input className="adm-in" style={{ flex: 1, minWidth: 140 }} type="password" placeholder="パスワード（10文字以上）" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <button type="submit" className="adm-btn pri">追加</button>
+        </form>
       </div>
-    </>
+    </AdminLayout>
   );
 }
