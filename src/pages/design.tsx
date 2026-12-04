@@ -43,6 +43,89 @@ const LABELS = [
 type Tab = "2d" | "3d";
 type Panel = "upload" | "ai" | "text";
 
+type Shape = "normal" | "arc" | "arcInv" | "slant" | "skew";
+interface TextItem {
+  text: string;
+  size: number; // mm
+  font: string;
+  color: string;
+  weight: number;
+  shape: Shape;
+  amount: number; // 湾曲: 弧の角度(°) / 斜め: 傾き(°) / 斜体: 傾き(°)
+  x: number; // mm（A4上）
+  y: number; // mm（ベースライン）
+}
+
+const FONTS = [
+  { name: "Noto Serif JP", label: "明朝（Noto Serif）" },
+  { name: "Noto Sans JP", label: "ゴシック（Noto Sans）" },
+  { name: "Shippori Mincho", label: "しっぽり明朝" },
+  { name: "Zen Maru Gothic", label: "丸ゴシック" },
+  { name: "Dela Gothic One", label: "極太ゴシック" },
+  { name: "Yuji Syuku", label: "筆風（Yuji Syuku）" },
+  { name: "Playfair Display", label: "Playfair（英字）" },
+  { name: "Pinyon Script", label: "筆記体（英字）" },
+];
+const SHAPES: { id: Shape; label: string }[] = [
+  { id: "normal", label: "通常" },
+  { id: "arc", label: "湾曲（上に凸）" },
+  { id: "arcInv", label: "湾曲逆（下に凸）" },
+  { id: "slant", label: "斜め（回転）" },
+  { id: "skew", label: "斜体（傾斜）" },
+];
+const INITIAL_TEXTS: TextItem[] = [
+  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 136 },
+  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 156 },
+  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, shape: "normal", amount: 0, x: 148.5, y: 167.5 },
+];
+
+function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
+  if (!t.text) return;
+  const mm = (v: number) => v * PX_PER_MM;
+  const px = mm(t.size);
+  ctx.save();
+  ctx.font = `${t.weight} ${px}px "${t.font}", serif`;
+  ctx.fillStyle = t.color;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  const x = mm(t.x), y = mm(t.y);
+  if (t.shape === "normal") {
+    ctx.fillText(t.text, x, y);
+  } else if (t.shape === "slant") {
+    ctx.translate(x, y);
+    ctx.rotate((t.amount * Math.PI) / 180);
+    ctx.fillText(t.text, 0, 0);
+  } else if (t.shape === "skew") {
+    const k = Math.tan((t.amount * Math.PI) / 180);
+    ctx.transform(1, 0, -k, 1, x + k * 0, y);
+    ctx.fillText(t.text, 0, 0);
+  } else {
+    // 湾曲: 1文字ずつ円弧上に配置
+    const chars = Array.from(t.text);
+    const widths = chars.map((c) => ctx.measureText(c).width);
+    const total = widths.reduce((a, b) => a + b, 0);
+    const arc = (Math.max(1, t.amount) * Math.PI) / 180;
+    const R = total / arc;
+    const up = t.shape === "arc";
+    let acc = -total / 2;
+    chars.forEach((c, i) => {
+      const th = (acc + widths[i] / 2) / R;
+      acc += widths[i];
+      ctx.save();
+      if (up) {
+        ctx.translate(x + R * Math.sin(th), y + R - R * Math.cos(th));
+        ctx.rotate(th);
+      } else {
+        ctx.translate(x + R * Math.sin(th), y - R + R * Math.cos(th));
+        ctx.rotate(-th);
+      }
+      ctx.fillText(c, 0, 0);
+      ctx.restore();
+    });
+  }
+  ctx.restore();
+}
+
 function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number, tasteId: string, extend: boolean) {
   const t = TASTES.find((x) => x.id === tasteId) ?? TASTES[1];
   const g = ctx.createRadialGradient(w * 0.3, h * 0.2, 0, w * 0.5, h * 0.5, w * 0.8);
@@ -83,9 +166,7 @@ function drawLabel(
     zoom: number;
     offX: number;
     offY: number;
-    line1: string;
-    line2: string;
-    line3: string;
+    texts: TextItem[];
     guides: boolean;
   },
 ) {
@@ -134,16 +215,7 @@ function drawLabel(
     ctx.fill();
   }
 
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#f6dc92";
-  ctx.font = `900 ${mm(12)}px "Noto Serif JP", serif`;
-  ctx.fillText(opts.line1, W / 2, mm(136));
-  ctx.fillStyle = "#fff";
-  ctx.font = `900 ${mm(20)}px "Noto Serif JP", serif`;
-  ctx.fillText(opts.line2, W / 2, mm(156));
-  ctx.fillStyle = "#f6dc92";
-  ctx.font = `700 ${mm(8)}px "Noto Serif JP", serif`;
-  ctx.fillText(opts.line3, W / 2, mm(167.5));
+  opts.texts.forEach((t) => drawText(ctx, t));
 
   if (!opts.guides) return;
 
@@ -302,9 +374,11 @@ export default function DesignPage() {
   const [offX, setOffX] = useState(0);
   const [offY, setOffY] = useState(0);
   const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
-  const [line1, setLine1] = useState("Happy Birthday");
-  const [line2, setLine2] = useState("涼介");
-  const [line3, setLine3] = useState("2026.12.24");
+  const [texts, setTexts] = useState<TextItem[]>(INITIAL_TEXTS);
+  const [textIdx, setTextIdx] = useState(0);
+  const [fontTick, setFontTick] = useState(0);
+  const patchText = (patch: Partial<TextItem>) =>
+    setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
   const [threeStarted, setThreeStarted] = useState(false);
   const [threeError, setThreeError] = useState("");
 
@@ -313,8 +387,14 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, line1, line2, line3, guides: true });
-  }, [taste, extend, fit, photo, zoom, offX, offY, line1, line2, line3]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, guides: true });
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, fontTick]);
+
+  // 使用中フォントを読み込み、完了後に再描画
+  useEffect(() => {
+    const fams = Array.from(new Set(texts.map((t) => `${t.weight} 20px "${t.font}"`)));
+    Promise.all(fams.map((f) => document.fonts?.load(f, "Aあ1"))).then(() => setFontTick((n) => n + 1));
+  }, [texts]);
 
   useEffect(() => {
     render();
@@ -363,7 +443,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, line1, line2, line3, guides: false });
+    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -373,7 +453,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, photo, zoom, offX, offY, line1, line2, line3]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -424,7 +504,7 @@ export default function DesignPage() {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@700;900&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&family=Shippori+Mincho:wght@400;700;800&family=Zen+Maru+Gothic:wght@400;700;900&family=Dela+Gothic+One&family=Yuji+Syuku&family=Playfair+Display:wght@400;700;900&family=Pinyon+Script&display=swap"
           rel="stylesheet"
         />
         <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}`}</style>
@@ -554,22 +634,83 @@ export default function DesignPage() {
                 </div>
               )}
               {panel === "text" && (
-                <div style={{ display: "grid", gap: 8 }}>
-                  {[
-                    ["l1", "1行目", line1, setLine1],
-                    ["l2", "お名前", line2, setLine2],
-                    ["l3", "日付", line3, setLine3],
-                  ].map(([id, label, val, set]) => (
-                    <label key={id as string} htmlFor={id as string} style={{ fontSize: 12, color: "#d7d1c6" }}>
-                      {label as string}
-                      <input
-                        id={id as string}
-                        value={val as string}
-                        onChange={(e) => (set as (v: string) => void)(e.target.value)}
-                        style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }}
-                      />
-                    </label>
-                  ))}
+                <div>
+                  <div role="tablist" style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+                    {texts.map((t, i) => (
+                      <button
+                        key={i}
+                        role="tab"
+                        aria-selected={textIdx === i}
+                        onClick={() => setTextIdx(i)}
+                        style={{ flex: 1, minHeight: 44, borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer", border: `1px solid ${textIdx === i ? GOLD : "#3a3a40"}`, background: textIdx === i ? GOLD : "#151518", color: textIdx === i ? "#1a1205" : "#d7d1c6" }}
+                      >
+                        文字{i + 1}
+                      </button>
+                    ))}
+                  </div>
+                  {(() => {
+                    const t = texts[textIdx];
+                    const fieldStyle: React.CSSProperties = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "0 12px", height: 44, fontSize: 14, color: "#f4efe4", background: "#151518" };
+                    const lab: React.CSSProperties = { fontSize: 12, color: "#d7d1c6", display: "block" };
+                    const Range = ({ id, label, value, min, max, unit, onChange }: { id: string; label: string; value: number; min: number; max: number; unit: string; onChange: (v: number) => void }) => (
+                      <div style={{ marginTop: 6 }}>
+                        <label htmlFor={id} style={{ ...lab, display: "flex", justifyContent: "space-between" }}>
+                          <span>{label}</span><span style={{ color: GOLD, fontWeight: 700 }}>{value}{unit}</span>
+                        </label>
+                        <input id={id} type="range" min={min} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                      </div>
+                    );
+                    return (
+                      <div>
+                        <label htmlFor="t-text" style={lab}>
+                          文字{textIdx + 1}の内容
+                          <input id="t-text" value={t.text} onChange={(e) => patchText({ text: e.target.value })} style={fieldStyle} />
+                        </label>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
+                          <label htmlFor="t-font" style={lab}>
+                            フォント
+                            <select id="t-font" value={t.font} onChange={(e) => patchText({ font: e.target.value })} style={fieldStyle}>
+                              {FONTS.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
+                            </select>
+                          </label>
+                          <label htmlFor="t-weight" style={lab}>
+                            太さ
+                            <select id="t-weight" value={t.weight} onChange={(e) => patchText({ weight: Number(e.target.value) })} style={fieldStyle}>
+                              <option value={400}>細め</option>
+                              <option value={700}>標準（太字）</option>
+                              <option value={900}>極太</option>
+                            </select>
+                          </label>
+                          <label htmlFor="t-color" style={lab}>
+                            色
+                            <input id="t-color" type="color" value={t.color} onChange={(e) => patchText({ color: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
+                          </label>
+                          <label htmlFor="t-shape" style={lab}>
+                            形
+                            <select
+                              id="t-shape"
+                              value={t.shape}
+                              onChange={(e) => {
+                                const shape = e.target.value as Shape;
+                                patchText({ shape, amount: shape === "arc" || shape === "arcInv" ? 90 : shape === "normal" ? 0 : -10 });
+                              }}
+                              style={fieldStyle}
+                            >
+                              {SHAPES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                            </select>
+                          </label>
+                        </div>
+                        {Range({ id: "t-size", label: "サイズ", value: t.size, min: 3, max: 50, unit: "mm", onChange: (v) => patchText({ size: v }) })}
+                        {(t.shape === "arc" || t.shape === "arcInv") &&
+                          Range({ id: "t-amount", label: "湾曲の強さ（弧の角度）", value: t.amount, min: 10, max: 270, unit: "°", onChange: (v) => patchText({ amount: v }) })}
+                        {(t.shape === "slant" || t.shape === "skew") &&
+                          Range({ id: "t-amount", label: t.shape === "slant" ? "傾き（回転）" : "傾き（斜体）", value: t.amount, min: -45, max: 45, unit: "°", onChange: (v) => patchText({ amount: v }) })}
+                        {Range({ id: "t-x", label: "位置 左右（A4左端から）", value: Math.round(t.x), min: 0, max: A4_W, unit: "mm", onChange: (v) => patchText({ x: v }) })}
+                        {Range({ id: "t-y", label: "位置 上下（A4上端から）", value: Math.round(t.y), min: 0, max: A4_H, unit: "mm", onChange: (v) => patchText({ y: v }) })}
+                        <p style={{ fontSize: 11, color: "#a9a39a", margin: "4px 0 0" }}>※ 黒枠（横130×縦155mm）の内側に収めてください。</p>
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
