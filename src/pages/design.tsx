@@ -672,11 +672,11 @@ export default function DesignPage() {
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
   const [bgStrength, setBgStrength] = useState(0);
   const [ops, setOps] = useState<Op[]>([]);
-  const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
+  const [pend, setPend] = useState<Op[]>([]); // 確認待ちの透過操作（連続タップ・ペンの軌跡を溜める）
   const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore" | "pan">("brush");
   const [seedTol, setSeedTol] = useState(40);
   const [brushR, setBrushR] = useState(4); // 画像幅に対する%
-  const strokeRef = useRef<{ pts: number[]; erase: boolean; lx: number; ly: number } | null>(null);
+  const strokeRef = useRef<{ pts: number[]; cp: number[]; erase: boolean; snap: HTMLCanvasElement } | null>(null);
   const ringRef = useRef<HTMLDivElement>(null);
   const [eraseZoom, setEraseZoom] = useState(100);
   const [histTick, setHistTick] = useState(0);
@@ -904,7 +904,7 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setOps([]); setBgStrength(0); setHidePhoto(false); setPending(null); setPhotoSrc(img); };
+    img.onload = () => { setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoSrc(img); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -919,11 +919,6 @@ export default function DesignPage() {
   }, [photoSrc, bgStrength, ops]);
 
   // 確認待ちの透過操作（現在のモード・範囲設定から組み立てる）
-  const pendingOp: Op | null =
-    pending && (selMode === "connected" || selMode === "global")
-      ? { kind: "color", x: pending.x, y: pending.y, tol: seedTol, global: selMode === "global" }
-      : null;
-
   // 精密モードに出す範囲 = プレビュー（ラベル）上で実際に見えている写真の範囲（写真座標 0-1）
   const view = (() => {
     const full = { vx: 0, vy: 0, vw: 1, vh: 1 };
@@ -955,7 +950,7 @@ export default function DesignPage() {
     if (!x) return;
     x.clearRect(0, 0, cw, ch);
     x.drawImage(photo, sx, sy, cw, ch, 0, 0, cw, ch);
-    if (!pendingOp || !photoSrc) return;
+    if (pend.length === 0 || !photoSrc) return;
     // 全体（写真サイズ）で選択範囲を計算し、見えている範囲だけ重ねる
     const fc = document.createElement("canvas");
     fc.width = pw;
@@ -972,7 +967,7 @@ export default function DesignPage() {
     tx.drawImage(photoSrc, 0, 0, pw, ph);
     const base = tx.getImageData(0, 0, pw, ph).data;
     const next = new Uint8ClampedArray(cur.data);
-    applyOp(next, base, pw, ph, pendingOp);
+    pend.forEach((o) => applyOp(next, base, pw, ph, o));
     const ov = fx.createImageData(pw, ph);
     for (let k = 0; k < pw * ph; k++) {
       const da = next[k * 4 + 3] - cur.data[k * 4 + 3];
@@ -985,7 +980,7 @@ export default function DesignPage() {
     o.getContext("2d")?.putImageData(ov, 0, 0);
     x.drawImage(o, sx, sy, cw, ch, 0, 0, cw, ch);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo, precise, pending, selMode, seedTol]);
+  }, [photo, precise, pend]);
 
 
   // フォント選択中のライブプレビュー
@@ -1123,7 +1118,7 @@ export default function DesignPage() {
   const applySnap = (sn: Snap) => {
     setTexts(sn.texts); setOps(sn.ops); setBgStrength(sn.bgStrength); setZoom(sn.zoom); setOffX(sn.offX); setOffY(sn.offY);
     setTaste(sn.taste); setExtend(sn.extend); setFit(sn.fit); setBgImage(sn.bgImage); setPhotoSrc(sn.photoSrc); setOverflow(sn.overflow); setBgZoom(sn.bgZoom); setBgOffX(sn.bgOffX); setBgOffY(sn.bgOffY);
-    setPending(null);
+    setPend([]);
     setHistTick((n) => n + 1);
   };
   const undo = () => {
@@ -1436,7 +1431,7 @@ export default function DesignPage() {
                           背景透過の強さ
                           <button
                             type="button"
-                            onClick={() => { setPending(null); setPrecise(true); }}
+                            onClick={() => { setPend([]); setPrecise(true); }}
                             style={{ minHeight: 36, padding: "0 12px", borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
                           >
                             <Icon name="wand" size={16} />精密モード{ops.length > 0 ? `（${ops.length}）` : ""}
@@ -1480,7 +1475,7 @@ export default function DesignPage() {
                     </div>
                   )}
                   {photoSrc && (
-                    <button onClick={() => { setPhotoSrc(null); setHidePhoto(false); setOps([]); setPending(null); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                    <button onClick={() => { setPhotoSrc(null); setHidePhoto(false); setOps([]); setPend([]); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                       写真を外す
                     </button>
                   )}
@@ -1770,31 +1765,21 @@ export default function DesignPage() {
                 ring.style.left = `${e.clientX - r.left - d / 2}px`;
                 ring.style.top = `${e.clientY - r.top - d / 2}px`;
               };
-              // 表示中のキャンバスへ即時に描く（確定は離したときに ops へ）
-              const dab = (c: HTMLCanvasElement, ax: number, ay: number, bx: number, by: number, erase: boolean) => {
+              // ペンの軌跡を赤（戻すときは緑）で重ねて表示（削除は「削除する」を押したとき）
+              const paintStroke = (c: HTMLCanvasElement, st: NonNullable<typeof strokeRef.current>) => {
                 const ctx = c.getContext("2d");
                 if (!ctx) return;
-                const R = (brushR / 100) * (photo?.width ?? c.width); // 写真ピクセル基準（表示は切り出し範囲なので同スケール）
+                ctx.drawImage(st.snap, 0, 0);
                 ctx.save();
-                if (erase) {
-                  ctx.globalCompositeOperation = "destination-out";
-                  ctx.lineCap = "round";
-                  ctx.lineWidth = R * 2;
-                  ctx.beginPath();
-                  ctx.moveTo(ax * c.width, ay * c.height);
-                  ctx.lineTo(bx * c.width, by * c.height);
-                  ctx.stroke();
-                } else {
-                  const path = new Path2D();
-                  const n = Math.max(1, Math.ceil(Math.hypot((bx - ax) * c.width, (by - ay) * c.height) / Math.max(1, R / 2)));
-                  for (let k = 0; k <= n; k++) {
-                    const x = (ax + ((bx - ax) * k) / n) * c.width, y = (ay + ((by - ay) * k) / n) * c.height;
-                    path.moveTo(x + R, y);
-                    path.arc(x, y, R, 0, Math.PI * 2);
-                  }
-                  ctx.clip(path);
-                  if (photoSrc && photo) ctx.drawImage(photoSrc, -Math.round(viewRef.current.vx * photo.width), -Math.round(viewRef.current.vy * photo.height), photo.width, photo.height);
-                }
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.lineWidth = (brushR / 100) * (photo?.width ?? c.width) * 2;
+                ctx.strokeStyle = st.erase ? "rgba(255,30,30,.84)" : "rgba(40,220,90,.84)";
+                ctx.beginPath();
+                ctx.moveTo(st.cp[0] * c.width, st.cp[1] * c.height);
+                for (let i = 2; i < st.cp.length; i += 2) ctx.lineTo(st.cp[i] * c.width, st.cp[i + 1] * c.height);
+                if (st.cp.length === 2) ctx.lineTo(st.cp[0] * c.width + 0.01, st.cp[1] * c.height);
+                ctx.stroke();
                 ctx.restore();
               };
               const tools = [
@@ -1810,11 +1795,11 @@ export default function DesignPage() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>精密モード</div>
                       <div style={{ fontSize: 11, color: "#a9a39a" }}>
-                        {brushMode ? (selMode === "brush" ? "なぞった所が透明になります" : "なぞった所が元に戻ります") : colorMode ? "タップした色の範囲を選択（赤）→ 確認して透過" : "ドラッグで画像を動かして位置を合わせます"}
+                        {brushMode ? (selMode === "brush" ? "なぞった所が赤くなります。「削除する」で透明に" : "なぞった所が緑に。「元に戻す」で復元") : colorMode ? "タップした色の範囲が赤くなります（続けてタップで追加）" : "ドラッグで画像を動かして位置を合わせます"}
                       </div>
                     </div>
-                    <button aria-label="ひとつ戻す" disabled={ops.length === 0} onClick={() => { setOps((a) => a.slice(0, -1)); setPending(null); }} style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><Icon name="undo" /></button>
-                    <button onClick={() => { setPending(null); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
+                    <button aria-label="ひとつ戻す" disabled={ops.length === 0 && pend.length === 0} onClick={() => { if (pend.length) setPend((a) => a.slice(0, -1)); else setOps((a) => a.slice(0, -1)); }} style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length || pend.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><Icon name="undo" /></button>
+                    <button onClick={() => { setPend([]); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
                   </div>
 
                   <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", touchAction: selMode === "pan" ? "pan-x pan-y" : "none", background: "#0a0a0c", display: "flex" }}>
@@ -1829,8 +1814,12 @@ export default function DesignPage() {
                           const { nx, ny } = cvPos(e);
                           const erase = selMode === "brush";
                           const v = viewRef.current;
-                          strokeRef.current = { pts: [v.vx + nx * v.vw, v.vy + ny * v.vh], erase, lx: nx, ly: ny };
-                          dab(e.currentTarget, nx, ny, nx, ny, erase);
+                          const snap = document.createElement("canvas");
+                          snap.width = e.currentTarget.width;
+                          snap.height = e.currentTarget.height;
+                          snap.getContext("2d")?.drawImage(e.currentTarget, 0, 0);
+                          strokeRef.current = { pts: [v.vx + nx * v.vw, v.vy + ny * v.vh], cp: [nx, ny], erase, snap };
+                          paintStroke(e.currentTarget, strokeRef.current);
                           moveRing(e);
                         }}
                         onPointerMove={(e) => {
@@ -1838,16 +1827,15 @@ export default function DesignPage() {
                           const st = strokeRef.current;
                           if (!st) return;
                           const { nx, ny } = cvPos(e);
-                          dab(e.currentTarget, st.lx, st.ly, nx, ny, st.erase);
                           const v = viewRef.current;
                           st.pts.push(v.vx + nx * v.vw, v.vy + ny * v.vh);
-                          st.lx = nx;
-                          st.ly = ny;
+                          st.cp.push(nx, ny);
+                          paintStroke(e.currentTarget, st);
                         }}
                         onPointerUp={() => {
                           const st = strokeRef.current;
                           strokeRef.current = null;
-                          if (st) setOps((a) => [...a, { kind: "stroke", pts: st.pts, r: brushR / 100, erase: st.erase }]);
+                          if (st) setPend((a) => [...a, { kind: "stroke", pts: st.pts, r: brushR / 100, erase: st.erase }]);
                         }}
                         onPointerCancel={() => { strokeRef.current = null; }}
                         onPointerLeave={() => { if (ringRef.current && !strokeRef.current) ringRef.current.style.display = "none"; }}
@@ -1855,7 +1843,7 @@ export default function DesignPage() {
                           if (!colorMode) return;
                           const r = e.currentTarget.getBoundingClientRect();
                           const v = viewRef.current;
-                          setPending({ x: v.vx + ((e.clientX - r.left) / r.width) * v.vw, y: v.vy + ((e.clientY - r.top) / r.height) * v.vh });
+                          setPend((a) => [...a, { kind: "color", x: v.vx + ((e.clientX - r.left) / r.width) * v.vw, y: v.vy + ((e.clientY - r.top) / r.height) * v.vh, tol: seedTol, global: selMode === "global" }]);
                         }}
                         style={{ display: "block", width: "100%", height: "auto", touchAction: selMode === "pan" ? "pan-x pan-y" : "none", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
                       />
@@ -1864,16 +1852,20 @@ export default function DesignPage() {
                   </div>
 
                   <div style={{ borderTop: "1px solid #2a2a2f", background: "#141418", padding: "8px 12px calc(10px + env(safe-area-inset-bottom))" }}>
-                    {pendingOp ? (
-                      <div role="alertdialog" aria-label="透過の確認" style={{ padding: 10, borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a" }}>
-                        <div style={{ fontSize: 13, fontWeight: 700 }}>赤くなっている部分を透過しますか？</div>
-                        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                          <button onClick={() => { setOps((a) => [...a, pendingOp]); setPending(null); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>透過する</button>
-                          <button onClick={() => setPending(null)} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+                    {pend.length > 0 && (() => {
+                      const onlyRestore = pend.every((o) => o.kind === "stroke" && !o.erase);
+                      return (
+                        <div role="alertdialog" aria-label="透過の確認" style={{ padding: 10, borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a", marginBottom: 6 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700 }}>{onlyRestore ? "緑の部分を元に戻しますか？" : "赤くなっている部分を削除しますか？"}（{pend.length}か所）</div>
+                          <div style={{ fontSize: 11, color: "#d7a9a9" }}>続けてタップ／なぞると選択範囲を追加できます</div>
+                          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                            <button onClick={() => { setOps((a) => [...a, ...pend]); setPend([]); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>{onlyRestore ? "元に戻す" : "削除する"}</button>
+                            <button onClick={() => setPend([])} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+                          </div>
                         </div>
-                      </div>
-                    ) : (
-                      <>
+                      );
+                    })()}
+                    <>
                         {selMode !== "pan" && (
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                             <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>{colorMode ? "色の近さ" : "ペンの太さ"}</span>
@@ -1893,15 +1885,14 @@ export default function DesignPage() {
                           <b style={{ color: GOLD, fontSize: 12, width: 40, textAlign: "right" }}>{eraseZoom}%</b>
                         </div>
                       </>
-                    )}
                     <div role="radiogroup" aria-label="ツール" style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginTop: 6 }}>
                       {tools.map(([m, l, ic]) => (
-                        <button key={m} role="radio" aria-checked={selMode === m} onClick={() => { setSelMode(m); setPending(null); }} style={{ minHeight: 54, padding: "4px 0", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: 10.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>
+                        <button key={m} role="radio" aria-checked={selMode === m} onClick={() => setSelMode(m)} style={{ minHeight: 54, padding: "4px 0", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: 10.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>
                           <Icon name={ic} size={20} />{l}
                         </button>
                       ))}
                     </div>
-                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPending(null); }} style={{ width: "100%", minHeight: 36, marginTop: 6, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
+                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPend([]); }} style={{ width: "100%", minHeight: 36, marginTop: 6, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
                   </div>
                 </div>
               );
