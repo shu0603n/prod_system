@@ -6,8 +6,8 @@ const GOLD = "#e8c36a";
 
 export default function AdminLogin() {
   const router = useRouter();
-  const [user, setUser] = useState("");
-  const [password, setPassword] = useState("");
+  const [user, setUser] = useState(process.env.NEXT_PUBLIC_ADMIN_PREFILL_USER ?? "");
+  const [password, setPassword] = useState(process.env.NEXT_PUBLIC_ADMIN_PREFILL_PASSWORD ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -48,7 +48,7 @@ export default function AdminLogin() {
             {busy ? "確認中…" : "ログイン"}
           </button>
           <p style={{ fontSize: 11, color: "#a9a39a", margin: "14px 0 0" }}>
-            <span style={{ color: GOLD }}>※</span> ID / パスワードは環境変数 ADMIN_USER / ADMIN_PASSWORD で設定します。
+            <span style={{ color: GOLD }}>※</span> 現在は仮運用のため ID / パスワードを入力済みです（そのままログインを押してください）。
           </p>
         </form>
       </div>
