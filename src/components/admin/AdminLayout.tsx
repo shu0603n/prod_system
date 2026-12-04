@@ -63,6 +63,9 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 .adm-body{padding:32px 40px 56px}
 .adm-burger{display:none;width:40px;height:40px;border-radius:50%;border:0;background:#eaf0f3;cursor:pointer;place-items:center;color:#4d595e}
 .adm-scrim{display:none}
+.adm-bleed{margin:0 -40px;background:#fff;border-bottom:1px solid #d8e2e8}
+.adm-bleed:first-child{margin-top:-32px}
+.adm-pad{padding:36px 40px}
 .adm-card{background:#fff;border:1px solid ${ADM.line};border-radius:12px}
 .adm-btn{min-height:40px;padding:0 18px;border-radius:8px;border:0;background:#eaf0f3;color:#262d30;font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;font-family:inherit}
 .adm-btn:hover{background:#dde7ec}
@@ -101,6 +104,9 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
  .adm-title{font-size:24px}
  .adm-body{padding:16px 12px 40px}
  .adm-stat{border-right:0;border-bottom:1px solid ${ADM.line}}
+ .adm-bleed{margin:0 -12px}
+ .adm-bleed:first-child{margin-top:-16px}
+ .adm-pad{padding:24px 16px}
  .adm-circle.hide-sm{display:none}
 }
 `;
