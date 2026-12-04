@@ -6,11 +6,18 @@ import Link from "next/link";
 
 const GOLD = "#e8c36a";
 
-const LINKS = [
+type Param = { key: string; label: string; kind: "text" | "color"; hint: string };
+type LinkItem = { href: string; title: string; desc: string; params?: Param[] };
+
+const TITLE: Param = { key: "title", label: "title（プレビュー見出し）", kind: "text", hint: "初期値「完成イメージ」" };
+const COLOR: Param = { key: "color", label: "color（アクセント色）", kind: "color", hint: "文字・ボタン・選択枠の色" };
+const BGCOLOR: Param = { key: "bgcolor", label: "bgcolor（背景色）", kind: "color", hint: "ページ背景の色" };
+
+const LINKS: LinkItem[] = [
   { href: "/", title: "見積・注文ページ", desc: "商品選択・オプション・数量から見積もりを作成" },
   { href: "/design", title: "AIオリシャンメーカー", desc: "2Dデザイン編集（A4ガイド・背景透過）と3Dボトルプレビュー" },
-  { href: "/bottle-maker", title: "ボトルメーカー（標準）", desc: "ラベル画像をアップロードして3Dで確認" },
-  { href: "/bottle-maker?type=オリシャンメーカー", title: "ボトルメーカー（オリシャン）", desc: "オリシャン向けボトルメーカー" },
+  { href: "/bottle-maker", title: "ボトルメーカー（標準）", desc: "ラベル画像をアップロードして3Dで確認", params: [TITLE, COLOR, BGCOLOR] },
+  { href: "/bottle-maker?type=オリシャンメーカー", title: "ボトルメーカー（オリシャン）", desc: "オリシャン向けボトルメーカー", params: [TITLE] },
   { href: "/api/products", title: "商品API（JSON）", desc: "商品データの取得エンドポイント" },
 ];
 
@@ -36,7 +43,28 @@ const ORDERS: { id: string; date: string; customer: string; product: string; qty
 
 const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
 
+function buildUrl(href: string, params: Param[], values: Record<string, string>) {
+  const [path, query = ""] = href.split("?");
+  const sp = new URLSearchParams(query);
+  params.forEach((p) => {
+    const v = (values[p.key] ?? "").trim();
+    if (v) sp.set(p.key, p.kind === "color" ? v.replace("#", "") : v);
+  });
+  const qs = sp.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
 export default function AdminPage() {
+  const [dlg, setDlg] = useState<LinkItem | null>(null);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState(false);
+  const open = (l: LinkItem) => {
+    setVals({});
+    setCopied(false);
+    setDlg(l);
+  };
+  const url = dlg ? buildUrl(dlg.href, dlg.params ?? [], vals) : "";
+
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<Status | "すべて">("すべて");
 
@@ -72,11 +100,19 @@ export default function AdminPage() {
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 10 }}>
               {LINKS.map((l) => (
                 <li key={l.href}>
-                  <Link href={l.href} style={{ ...card, display: "block", padding: "14px 16px", color: "inherit", textDecoration: "none", minHeight: 88 }}>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{l.title} ›</div>
-                    <div style={{ fontSize: 12, color: "#a9a39a", marginTop: 4, lineHeight: 1.5 }}>{l.desc}</div>
-                    <div style={{ fontSize: 11, color: GOLD, marginTop: 6, wordBreak: "break-all" }}>{l.href}</div>
-                  </Link>
+                  {l.params ? (
+                    <button onClick={() => open(l)} style={{ ...card, display: "block", width: "100%", textAlign: "left", font: "inherit", cursor: "pointer", padding: "14px 16px", color: "inherit", minHeight: 88 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{l.title} ⚙</div>
+                      <div style={{ fontSize: 12, color: "#a9a39a", marginTop: 4, lineHeight: 1.5 }}>{l.desc}</div>
+                      <div style={{ fontSize: 11, color: GOLD, marginTop: 6 }}>パラメータ{l.params.length}個を設定して開く</div>
+                    </button>
+                  ) : (
+                    <Link href={l.href} style={{ ...card, display: "block", padding: "14px 16px", color: "inherit", textDecoration: "none", minHeight: 88 }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{l.title} ›</div>
+                      <div style={{ fontSize: 12, color: "#a9a39a", marginTop: 4, lineHeight: 1.5 }}>{l.desc}</div>
+                      <div style={{ fontSize: 11, color: GOLD, marginTop: 6, wordBreak: "break-all" }}>{l.href}</div>
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
@@ -144,6 +180,33 @@ export default function AdminPage() {
             <p style={{ fontSize: 11, color: "#a9a39a", marginTop: 8 }}>※ サンプルデータです。データベース・認証は未接続です。</p>
           </section>
         </div>
+
+        {dlg && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 10 }} onClick={() => setDlg(null)}>
+            <div role="dialog" aria-modal="true" aria-labelledby="dlg-t" onClick={(e) => e.stopPropagation()} style={{ ...card, width: "100%", maxWidth: 460, padding: 20, maxHeight: "90vh", overflowY: "auto" }}>
+              <h2 id="dlg-t" style={{ margin: 0, fontSize: 17 }}>{dlg.title}</h2>
+              <p style={{ fontSize: 12, color: "#a9a39a", margin: "4px 0 14px" }}>設定したい項目だけ入力してください（空欄はデフォルト）。</p>
+              {(dlg.params ?? []).map((p) => (
+                <div key={p.key} style={{ marginBottom: 12 }}>
+                  <label htmlFor={`p-${p.key}`} style={{ fontSize: 13, display: "block" }}>{p.label}</label>
+                  <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                    {p.kind === "color" && (
+                      <input type="color" aria-label={`${p.key} カラーピッカー`} value={/^#[0-9a-f]{6}$/i.test(vals[p.key] ?? "") ? vals[p.key] : "#2e5b45"} onChange={(e) => setVals({ ...vals, [p.key]: e.target.value })} style={{ width: 52, height: 44, padding: 2, background: "#151518", border: "1px solid #3a3a40", borderRadius: 8 }} />
+                    )}
+                    <input id={`p-${p.key}`} value={vals[p.key] ?? ""} placeholder={p.kind === "color" ? "例: #c8a415（未指定）" : p.hint} onChange={(e) => setVals({ ...vals, [p.key]: e.target.value })} style={{ flex: 1, minWidth: 0, height: 44, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 14 }} />
+                  </div>
+                  <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 3 }}>{p.hint}</div>
+                </div>
+              ))}
+              <div style={{ fontSize: 11, color: GOLD, wordBreak: "break-all", background: "#0d0d0f", borderRadius: 8, padding: "8px 10px", margin: "4px 0 14px" }}>{url}</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <a href={url} style={{ flex: "2 1 140px", height: 46, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 999, background: "linear-gradient(180deg,#f3d68a,#b8862e)", color: "#1a1205", fontWeight: 900, textDecoration: "none", fontSize: 14 }}>この設定で開く ›</a>
+                <button onClick={() => { navigator.clipboard?.writeText(window.location.origin + url); setCopied(true); }} style={{ flex: "1 1 90px", height: 46, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, cursor: "pointer" }}>{copied ? "コピー済" : "URLをコピー"}</button>
+                <button onClick={() => setDlg(null)} style={{ flex: "1 1 70px", height: 46, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>閉じる</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
