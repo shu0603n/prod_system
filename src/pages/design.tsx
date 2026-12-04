@@ -776,6 +776,7 @@ export default function DesignPage() {
   const [toast, setToast] = useState("");
   const [hideText, setHideText] = useState(false);
   const [showGuide, setShowGuide] = useState(true);
+  const [guideTick, setGuideTick] = useState(0);
   const [overflow, setOverflow] = useState(false);
   const [bgZoom, setBgZoom] = useState(100);
   const [bgOffX, setBgOffX] = useState(0);
@@ -935,7 +936,16 @@ export default function DesignPage() {
         }
       ctx.restore();
     }
-  }, [showGuide, fontTick]);
+  }, [showGuide, fontTick, guideTick]);
+
+  // ガイド画像の読み込みが描画より遅れた場合に、読み込み完了で描き直す
+  useEffect(() => {
+    const img = outlineImg;
+    if (!img || (img.complete && img.naturalWidth > 0)) return;
+    const on = () => setGuideTick((n) => n + 1);
+    img.addEventListener("load", on);
+    return () => img.removeEventListener("load", on);
+  }, []);
 
   useEffect(() => {
     const c = labelCanvas.current;
