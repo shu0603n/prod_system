@@ -13,6 +13,8 @@ let environmentReady = false;
 const OVERLAY_REGION = { x: 169, y: 466, width: 661, height: 502 };
 // ラベル上辺中央の凹み（ネックシール部）。領域左上からの相対px
 const NOTCH = { x1: 188, xm: 331, x2: 476, depth: 28 };
+// A4デザイン上端の切り落とし割合（ネックシール帯の高さ）
+const OVERLAY_CROP_TOP = 0.083;
 const DEFAULT_LABEL_SRC = "/bottle-maker/assets/default-label.jpg";
 
 // マウスコントロール用変数
@@ -725,7 +727,12 @@ async function composeCanvasTexture(baseImg, overlayImg) {
     ctx.clip();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(overlayImg, r.x, r.y, r.width, r.height);
+    // 上端のネックシール帯（縞）はボトルのネックシールの下に隠れるため切り落とし、
+    // ピンクの上辺をラベル上辺に合わせて、ネックシールの丸い凹みとV字の凹みを重ねる
+    const iw = overlayImg.naturalWidth || overlayImg.width;
+    const ih = overlayImg.naturalHeight || overlayImg.height;
+    const cropTop = ih * OVERLAY_CROP_TOP;
+    ctx.drawImage(overlayImg, 0, cropTop, iw, ih - cropTop, r.x, r.y, r.width, r.height);
     ctx.restore();
   }
 
