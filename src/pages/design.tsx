@@ -284,6 +284,7 @@ function drawLabel(
     texts: TextItem[];
     guides: boolean;
     layer?: "all" | "noText" | "bg" | "photo";
+    bgImage?: CanvasImageSource | null;
   },
 ) {
   const layer = opts.layer ?? "all";
@@ -295,7 +296,21 @@ function drawLabel(
   if (!ctx) return;
   const mm = (v: number) => v * PX_PER_MM;
 
-  if (layer !== "photo") drawBackground(ctx, W, H, opts.taste, opts.extend);
+  if (layer !== "photo") {
+    drawBackground(ctx, W, H, opts.taste, opts.extend);
+    if (opts.bgImage) {
+      const bw = (opts.bgImage as HTMLImageElement).width, bh = (opts.bgImage as HTMLImageElement).height;
+      const rx = opts.extend ? 0 : mm(FRONT_X), ry = opts.extend ? 0 : mm(FRONT_Y);
+      const rw = opts.extend ? W : mm(FRONT_W), rh = opts.extend ? H : mm(FRONT_H);
+      const k = Math.max(rw / bw, rh / bh);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rx, ry, rw, rh);
+      ctx.clip();
+      ctx.drawImage(opts.bgImage, rx + (rw - bw * k) / 2, ry + (rh - bh * k) / 2, bw * k, bh * k);
+      ctx.restore();
+    }
+  }
   if (layer === "bg") return;
 
   // ボトル正面エリア（130×155mm）
@@ -315,14 +330,6 @@ function drawLabel(
     ctx.clip();
     ctx.drawImage(opts.photo, fx + (fw - dw) / 2 + (opts.offX / 100) * fw, fy + (fh - dh) / 2 + (opts.offY / 100) * fh, dw, dh);
     ctx.restore();
-    // 文字を読みやすく
-    if (layer !== "photo") {
-    const sh = ctx.createLinearGradient(0, fy + fh * 0.55, 0, fy + fh);
-    sh.addColorStop(0, "rgba(0,0,0,0)");
-    sh.addColorStop(1, "rgba(0,0,0,0.75)");
-    ctx.fillStyle = sh;
-    ctx.fillRect(fx, fy + fh * 0.55, fw, fh * 0.45);
-    }
   } else if (layer !== "photo") {
     ctx.fillStyle = "#3a2d22";
     ctx.beginPath();
@@ -533,6 +540,10 @@ export default function DesignPage() {
   const [seedTol, setSeedTol] = useState(40);
   const [seedGlobal, setSeedGlobal] = useState(false);
   const eraseCanvas = useRef<HTMLCanvasElement>(null);
+  const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
+  const [cands, setCands] = useState<string[]>([]);
+  const [candSel, setCandSel] = useState(-1);
+  const [genState, setGenState] = useState<"idle" | "loading" | "simple" | "ai" | "error">("idle");
   const [zoom, setZoom] = useState(100);
   const [offX, setOffX] = useState(0);
   const [offY, setOffY] = useState(0);
@@ -543,6 +554,7 @@ export default function DesignPage() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [hideText, setHideText] = useState(false);
+  const [showGuide, setShowGuide] = useState(true);
   const shownTexts = hideText ? [] : texts;
   const maskCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
@@ -618,8 +630,8 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, guides: true });
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, fontTick]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, guides: showGuide });
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, showGuide, fontTick]);
 
   useEffect(() => {
     const c = labelCanvas.current;
@@ -690,7 +702,7 @@ export default function DesignPage() {
     const c = maskCanvas.current;
     if (!c) return;
     const src = document.createElement("canvas");
-    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, guides: false });
+    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, guides: false });
     const w = FRONT_W * PX_PER_MM, h = FRONT_H * PX_PER_MM;
     c.width = w;
     c.height = h;
@@ -733,7 +745,7 @@ export default function DesignPage() {
     ctx.strokeStyle = "rgba(232,195,106,.9)";
     ctx.lineWidth = 3;
     ctx.stroke();
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage]);
 
   useEffect(() => {
     renderMask();
@@ -743,7 +755,7 @@ export default function DesignPage() {
   const registerDesign = useCallback(() => {
     const make = (layer: "all" | "noText" | "bg" | "photo") => {
       const big = document.createElement("canvas");
-      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, guides: false, layer });
+      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, guides: false, layer });
       const small = document.createElement("canvas");
       small.width = 594;
       small.height = 420;
@@ -761,7 +773,69 @@ export default function DesignPage() {
     });
     setToast(ok ? "管理者画面に登録しました（文字付き・文字なし・背景のみ・画像のみ）" : "保存容量が不足しているため登録できませんでした");
     window.setTimeout(() => setToast(""), 4000);
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage]);
+
+  // 背景画像の生成（AI API → 未設定なら簡易生成）
+  const generateBg = useCallback(async () => {
+    setGenState("loading");
+    setCands([]);
+    setCandSel(-1);
+    try {
+      const r = await fetch("/api/generate-background", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, taste: TASTES.find((t) => t.id === taste)?.name, n: 3 }),
+      });
+      if (r.ok) {
+        const j = (await r.json()) as { images: string[] };
+        setCands(j.images);
+        setGenState("ai");
+        return;
+      }
+    } catch {
+      /* フォールバックへ */
+    }
+    // 簡易生成: テイスト配色 + プロンプトから擬似乱数でボケ・光を描く
+    let seed = Array.from(prompt).reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) + Date.now() % 1000;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const pal = (TASTES.find((t) => t.id === taste) ?? TASTES[1]).c;
+    const out: string[] = [];
+    for (let v = 0; v < 3; v++) {
+      const c = document.createElement("canvas");
+      c.width = 960;
+      c.height = 680;
+      const x = c.getContext("2d") as CanvasRenderingContext2D;
+      const g = x.createLinearGradient(rnd() * 960, 0, rnd() * 960, 680);
+      g.addColorStop(0, pal[0]);
+      g.addColorStop(0.5, pal[1]);
+      g.addColorStop(1, pal[2]);
+      x.fillStyle = g;
+      x.fillRect(0, 0, 960, 680);
+      const n = 30 + Math.floor(rnd() * 40);
+      for (let i = 0; i < n; i++) {
+        const rr = 10 + rnd() * (v === 1 ? 120 : 70);
+        const px = rnd() * 960, py = rnd() * 680;
+        const rg = x.createRadialGradient(px, py, 0, px, py, rr);
+        const col = [pal[0], pal[1], "#ffffff"][Math.floor(rnd() * 3)];
+        rg.addColorStop(0, col + "cc");
+        rg.addColorStop(1, col + "00");
+        x.fillStyle = rg;
+        x.beginPath();
+        x.arc(px, py, rr, 0, Math.PI * 2);
+        x.fill();
+      }
+      out.push(c.toDataURL("image/jpeg", 0.9));
+    }
+    setCands(out);
+    setGenState("simple");
+  }, [prompt, taste]);
+
+  const selectCand = (i: number) => {
+    setCandSel(i);
+    const img = new Image();
+    img.onload = () => setBgImage(img);
+    img.src = cands[i];
+  };
 
   // 3D: 初回のみ three.js / main.js を読み込む
   const startThree = useCallback(async () => {
@@ -787,7 +861,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, guides: false });
+    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -797,7 +871,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, fontTick]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -879,7 +953,7 @@ export default function DesignPage() {
           {/* ===== 2D ===== */}
           <section hidden={tab !== "2d"}>
             <div style={{ position: "relative" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
                 <button
                   aria-pressed={hideText}
                   onClick={() => setHideText((v) => !v)}
@@ -887,7 +961,14 @@ export default function DesignPage() {
                 >
                   {hideText ? "文字を表示する" : "文字を表示しない"}
                 </button>
-                <span style={{ display: "block", background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
+                <button
+                  aria-pressed={!showGuide}
+                  onClick={() => setShowGuide((v) => !v)}
+                  style={{ minHeight: 44, padding: "0 14px", borderRadius: 999, border: `1px solid ${GOLD}`, background: !showGuide ? GOLD : "none", color: !showGuide ? "#1a1205" : GOLD, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                >
+                  {showGuide ? "ガイドを非表示" : "ガイドを表示"}
+                </button>
+                <span hidden={!showGuide} style={{ display: showGuide ? "block" : "none", background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
                 ガイドラインに自動適合中 ✨
               </span>
               </div>
@@ -1022,6 +1103,34 @@ export default function DesignPage() {
                   </div>
                   <Toggle on={fit} set={setFit} label="正面エリアに自動フィット" />
                   <Toggle on={extend} set={setExtend} label="不要な背景をAIで拡張する" />
+                  <button
+                    onClick={generateBg}
+                    disabled={genState === "loading"}
+                    style={{ ...btnGold, width: "100%", height: 48, fontSize: 14, marginTop: 10, opacity: genState === "loading" ? 0.6 : 1 }}
+                  >
+                    {genState === "loading" ? "生成中…" : "✦ この内容で背景を生成する"}
+                  </button>
+                  {cands.length > 0 && (
+                    <div style={{ marginTop: 10 }}>
+                      <div style={{ fontSize: 12, color: "#d7d1c6", marginBottom: 6 }}>
+                        気に入った背景を選択してください
+                        <span style={{ color: "#a9a39a" }}>{genState === "simple" ? "（簡易生成：AI画像生成は未設定）" : ""}</span>
+                      </div>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
+                        {cands.map((src, i) => (
+                          <button key={i} aria-pressed={candSel === i} onClick={() => selectCand(i)} style={{ padding: 0, borderRadius: 8, overflow: "hidden", cursor: "pointer", background: "none", border: `3px solid ${candSel === i ? GOLD : "transparent"}` }}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={src} alt={`背景候補${i + 1}`} style={{ display: "block", width: "100%", aspectRatio: "3/2", objectFit: "cover" }} />
+                          </button>
+                        ))}
+                      </div>
+                      {bgImage && (
+                        <button onClick={() => { setBgImage(null); setCandSel(-1); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                          生成した背景を外す（テイストの背景に戻す）
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               {panel === "text" && (
