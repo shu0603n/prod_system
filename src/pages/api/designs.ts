@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../../lib/prisma";
 import { deleteObject, putObject } from "../../lib/storage";
 
-const MAX_BYTES = 3 * 1024 * 1024; // 1枚あたり3MBまで
+const MAX_BYTES = 5 * 1024 * 1024; // 1枚あたり5MBまで
 const KINDS = [
   ["withText", "with-text", "withTextKey"],
   ["noText", "no-text", "noTextKey"],
@@ -47,4 +47,4 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 }
 
-export const config = { api: { bodyParser: { sizeLimit: "14mb" } } };
+export const config = { api: { bodyParser: { sizeLimit: "6mb" } } };

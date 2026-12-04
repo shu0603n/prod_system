@@ -1180,22 +1180,28 @@ export default function DesignPage() {
 
   // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
   const registerDesign = useCallback(() => {
-    const make = (layer: "all" | "noText" | "bg" | "photo") => {
+    const make = (layer: "all" | "noText" | "bg" | "photo", width: number) => {
       const big = document.createElement("canvas");
       drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
+      if (width >= big.width) return layer === "photo" ? big.toDataURL("image/png") : big.toDataURL("image/jpeg", 0.92);
       const small = document.createElement("canvas");
-      small.width = 594;
-      small.height = 420;
-      small.getContext("2d")?.drawImage(big, 0, 0, 594, 420);
-      return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.85);
+      small.width = width;
+      small.height = Math.round((big.height * width) / big.width);
+      small.getContext("2d")?.drawImage(big, 0, 0, small.width, small.height);
+      return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.92);
     };
-    const payload = {
-      summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
-      withText: make("all"),
-      noText: make("noText"),
-      bgOnly: make("bg"),
-      photoOnly: make("photo"),
-    };
+    // 文字あり／文字なし／背景のみ／素材のみ の4枚。サーバーの受信上限（約5MB）に収まる最大の解像度で送る
+    let payload = { summary: "", withText: "", noText: "", bgOnly: "", photoOnly: "" };
+    for (const w of [1485, 1100, 800, 594]) {
+      payload = {
+        summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
+        withText: make("all", w),
+        noText: make("noText", w),
+        bgOnly: make("bg", w),
+        photoOnly: make("photo", w),
+      };
+      if (payload.withText.length + payload.noText.length + payload.bgOnly.length + payload.photoOnly.length < 5_000_000) break;
+    }
     (async () => {
       let ok = false;
       let server = false;
