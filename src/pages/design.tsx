@@ -1208,17 +1208,25 @@ export default function DesignPage() {
     };
   }, [sheetOpen, tab]);
 
+  // 編集モード（シートを開いている間）はヘッダーを隠し、プレビューを最上部に固定
+  const editing = sheetOpen && tab === "2d";
+  useEffect(() => {
+    if (!editing) return;
+    const id = requestAnimationFrame(() => {
+      const a = anchorRef.current;
+      if (a) {
+        const top = a.getBoundingClientRect().top + window.scrollY;
+        if (window.scrollY < top) window.scrollTo({ top });
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [editing]);
+
   const openSheet = (p: Panel) => {
     if (sheetOpen && panel === p) setSheetOpen(false);
     else {
       setPanel(p);
       setSheetOpen(true);
-      // プレビューがヘッダー直下に来るまでスクロール（シートで隠れないように）
-      const a = anchorRef.current;
-      if (a) {
-        const top = a.getBoundingClientRect().top + window.scrollY - headerH;
-        if (window.scrollY < top) window.scrollTo({ top });
-      }
     }
   };
 
@@ -1236,7 +1244,7 @@ export default function DesignPage() {
       </Head>
       <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
         <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 16px calc(96px + env(safe-area-inset-bottom))" }}>
-          <div ref={headRef} style={{ position: "sticky", top: 0, zIndex: 40, background: "#0d0d0f", margin: "0 -16px", padding: "calc(8px + env(safe-area-inset-top)) 16px 4px", boxShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
+          <div ref={headRef} hidden={editing} style={{ display: editing ? "none" : "block", position: "sticky", top: 0, zIndex: 40, background: "#0d0d0f", margin: "0 -16px", padding: "calc(8px + env(safe-area-inset-top)) 16px 4px", boxShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
                     <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>AIオリシャンメーカー</h1>
             <button
@@ -1269,7 +1277,7 @@ export default function DesignPage() {
               <figcaption style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 4 }}>サイズ・注意事項（このガイドに沿ってデザインしてください）</figcaption>
             </figure>
             <div ref={anchorRef} aria-hidden style={{ height: 0 }} />
-            <div ref={stickyRef} style={{ position: "sticky", top: headerH, zIndex: 20, background: "#0d0d0f", padding: "6px 0" }}>
+            <div ref={stickyRef} style={{ position: "sticky", top: headerH, zIndex: 20, background: "#0d0d0f", padding: `calc(6px + ${editing ? "env(safe-area-inset-top)" : "0px"}) 0 6px` }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#d7d1c6", display: "flex", alignItems: "center", gap: 6 }}>
                   <Icon name="guide" size={18} />ガイド適用
