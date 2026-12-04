@@ -231,7 +231,12 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
   ctx.restore();
 }
 
-function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number, tasteId: string, extend: boolean) {
+function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number, tasteId: string, extend: boolean, color?: string | null) {
+  if (color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
   const t = TASTES.find((x) => x.id === tasteId) ?? TASTES[1];
   const g = ctx.createRadialGradient(w * 0.3, h * 0.2, 0, w * 0.5, h * 0.5, w * 0.8);
   g.addColorStop(0, t.c[0]);
@@ -280,6 +285,7 @@ function drawLabel(
     bgZoom?: number;
     bgOffX?: number;
     bgOffY?: number;
+    bgColor?: string | null;
   },
 ) {
   const layer = opts.layer ?? "all";
@@ -293,7 +299,7 @@ function drawLabel(
 
   const guideOnly = layer === "guide" || layer === "info";
   if (layer !== "photo" && !guideOnly) {
-    drawBackground(ctx, W, H, opts.taste, opts.extend);
+    drawBackground(ctx, W, H, opts.taste, opts.extend, opts.bgColor);
     if (opts.bgImage) {
       const bw = (opts.bgImage as HTMLImageElement).width, bh = (opts.bgImage as HTMLImageElement).height;
       const rx = opts.extend ? 0 : mm(FRONT_X), ry = opts.extend ? 0 : mm(FRONT_Y);
@@ -774,6 +780,7 @@ export default function DesignPage() {
   const [bgZoom, setBgZoom] = useState(100);
   const [bgOffX, setBgOffX] = useState(0);
   const [bgOffY, setBgOffY] = useState(0);
+  const [bgColor, setBgColor] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
@@ -903,8 +910,8 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
-  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
+  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
 
   // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）。内容が変わるのは ON/OFF のときだけ
   useEffect(() => {
@@ -1063,9 +1070,9 @@ export default function DesignPage() {
   // フォント選択中のライブプレビュー
   useEffect(() => {
     if (!fontPicker || !fontPrev.current) return;
-    drawLabel(fontPrev.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
+    drawLabel(fontPrev.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontPicker, taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
+  }, [fontPicker, taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
 
   // 背景画像の生成（AI API → 未設定なら簡易生成）
   const generateBg = useCallback(async () => {
@@ -1133,7 +1140,7 @@ export default function DesignPage() {
   const registerDesign = useCallback(() => {
     const make = (layer: "all" | "noText" | "bg" | "photo") => {
       const big = document.createElement("canvas");
-      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false, layer });
+      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
       const small = document.createElement("canvas");
       small.width = 594;
       small.height = 420;
@@ -1164,10 +1171,10 @@ export default function DesignPage() {
       setToast(ok ? `管理者画面に登録しました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
       window.setTimeout(() => setToast(""), 4000);
     })();
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow]);
 
   // ---- 元に戻す / やり直す（Ctrl+Z / Ctrl+Y）----
-  const snap = { texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow, bgZoom, bgOffX, bgOffY };
+  const snap = { texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow, bgZoom, bgOffX, bgOffY, bgColor };
   type Snap = typeof snap;
   const sameSnap = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k]);
   const hist = useRef<{ stack: Snap[]; idx: number } | null>(null);
@@ -1194,7 +1201,7 @@ export default function DesignPage() {
   }, [texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow, bgZoom, bgOffX, bgOffY]);
   const applySnap = (sn: Snap) => {
     setTexts(sn.texts); setOps(sn.ops); setBgStrength(sn.bgStrength); setZoom(sn.zoom); setOffX(sn.offX); setOffY(sn.offY);
-    setTaste(sn.taste); setExtend(sn.extend); setFit(sn.fit); setBgImage(sn.bgImage); setPhotoSrc(sn.photoSrc); setOverflow(sn.overflow); setBgZoom(sn.bgZoom); setBgOffX(sn.bgOffX); setBgOffY(sn.bgOffY);
+    setTaste(sn.taste); setExtend(sn.extend); setFit(sn.fit); setBgImage(sn.bgImage); setPhotoSrc(sn.photoSrc); setOverflow(sn.overflow); setBgZoom(sn.bgZoom); setBgOffX(sn.bgOffX); setBgOffY(sn.bgOffY); setBgColor(sn.bgColor);
     setPend([]);
     setHistTick((n) => n + 1);
   };
@@ -1249,7 +1256,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
+    drawLabel(c, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -1259,7 +1266,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
+  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -1589,6 +1596,13 @@ export default function DesignPage() {
                       </button>
                     ))}
                   </div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "10px 0 4px" }}>背景色</div>
+                  <ColorField id="bg-color" value={bgColor ?? "#1a1a2e"} onChange={(c) => setBgColor(c)} />
+                  {bgColor && (
+                    <button onClick={() => setBgColor(null)} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                      背景色をやめる（テイストの背景に戻す）
+                    </button>
+                  )}
                   <Toggle on={fit} set={setFit} label="正面エリアに自動フィット" />
                   <Toggle on={extend} set={setExtend} label="不要な背景をAIで拡張する" />
                   <button
