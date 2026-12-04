@@ -33,28 +33,38 @@ input[type=range]{width:100%;accent-color:#e8c36a}
 
 <sc-if value="{{is2d}}" hint-placeholder-val="{{ true }}">
 <div style="flex:1;display:flex;flex-direction:column;min-height:0">
-<div style="margin:0 16px;position:relative;height:262px;border-radius:6px;background:repeating-linear-gradient(135deg,#6e3050 0 3px,#a85a82 3px 6px);padding:8px 56px 20px;box-sizing:border-box">
-<div style="position:absolute;top:-8px;right:0;background:#2fa86a;color:#fff;font-size:10px;font-weight:700;padding:4px 8px;border-radius:6px">ガイドラインに自動適合中 ✨</div>
-<div style="position:absolute;left:0;top:0;bottom:0;width:50px;display:flex;align-items:center;justify-content:center"><div style="writing-mode:vertical-rl;font-size:10px;font-weight:700;color:#fff;white-space:nowrap">27mm貼り合わせ (文字不可)</div></div>
-<div style="position:absolute;right:0;top:0;bottom:0;width:50px;display:flex;align-items:center;justify-content:center"><div style="writing-mode:vertical-rl;font-size:10px;font-weight:700;color:#fff;white-space:nowrap">27mm貼り合わせ (文字不可)</div></div>
-<div style="height:100%;overflow:hidden;position:relative;background:radial-gradient(circle at 20% 15%,#f0cf79 0,#9a6a1c 40%,#2a1a06 100%)">
-<svg viewBox="0 0 200 220" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0" aria-hidden="true">
-<circle cx="20" cy="170" r="34" fill="#d9a441" opacity=".85"/><circle cx="20" cy="170" r="18" fill="#8a5a14" opacity=".6"/>
-<circle cx="182" cy="180" r="30" fill="#d9a441" opacity=".85"/><circle cx="182" cy="180" r="15" fill="#8a5a14" opacity=".6"/>
-<circle cx="30" cy="40" r="10" fill="#f6dc92" opacity=".5"/><circle cx="175" cy="50" r="14" fill="#f6dc92" opacity=".5"/>
+<div style="margin:0 16px;position:relative;aspect-ratio:297/210;border-radius:4px;overflow:hidden">
+<div style="position:absolute;top:-1px;right:4px;z-index:2;background:#2fa86a;color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:0 0 6px 6px">ガイドラインに自動適合中 ✨</div>
+<svg viewBox="0 0 297 210" width="100%" height="100%" role="img" aria-label="A4横 297mm×210mm のラベル。元画像の上にガイドを重ねた表示" style="display:block;font-family:'Noto Sans JP',sans-serif;font-weight:700">
+<defs>
+<radialGradient id="bg" cx=".3" cy=".2" r="1"><stop offset="0" stop-color="#f0cf79"/><stop offset=".4" stop-color="#9a6a1c"/><stop offset="1" stop-color="#2a1a06"/></radialGradient>
+<marker id="ar" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto-start-reverse"><path d="M0 0L6 3L0 6z" fill="#fff"/></marker>
+</defs>
+<rect width="297" height="210" fill="url(#bg)"/>
+<circle cx="45" cy="165" r="38" fill="#d9a441" opacity=".85"/><circle cx="45" cy="165" r="20" fill="#8a5a14" opacity=".6"/>
+<circle cx="255" cy="150" r="34" fill="#d9a441" opacity=".85"/><circle cx="255" cy="150" r="17" fill="#8a5a14" opacity=".6"/>
+<circle cx="60" cy="60" r="10" fill="#f6dc92" opacity=".5"/><circle cx="240" cy="70" r="13" fill="#f6dc92" opacity=".5"/>
+<rect x="83.5" y="27.5" width="130" height="155" fill="#14100c" opacity=".92"/>
+<ellipse cx="148.5" cy="80" rx="24" ry="30" fill="#3a2d22"/><path d="M110 130c6-30 76-30 77 0v10H110z" fill="#0a0806"/>
+<text x="148.5" y="147" text-anchor="middle" font-size="12" fill="#f6dc92" font-family="'Noto Serif JP',serif" font-weight="900">Happy Birthday</text>
+<text x="148.5" y="166" text-anchor="middle" font-size="20" fill="#fff" font-family="'Noto Serif JP',serif" font-weight="900">涼介</text>
+<text x="148.5" y="177" text-anchor="middle" font-size="8" fill="#f6dc92" font-family="'Noto Serif JP',serif">2026.12.24</text>
+<g fill="#ff1f9a" opacity=".72"><rect width="297" height="20"/><rect y="200" width="297" height="10"/><rect y="20" width="27" height="180"/><rect x="270" y="20" width="27" height="180"/></g>
+<g fill="#fff" font-size="7" text-anchor="middle"><text x="148.5" y="13">ネックシール箇所(この下の模様等は隠れます)</text>
+<text x="148.5" y="207" font-size="6">ボトル底巻き込み箇所 10mm</text>
+<text transform="translate(18 110) rotate(-90)" font-size="6.5">背景はA4横サイズ全面にお願いします</text>
+<text transform="translate(279 110) rotate(90)" font-size="6.5">背景はA4横サイズ全面にお願いします</text></g>
+<rect x="83.5" y="27.5" width="130" height="155" fill="none" stroke="#000" stroke-width="1.2"/>
+<g fill="#fff" font-size="6" text-anchor="middle"><text x="148.5" y="24">↑ 写真・文字はこのラインまで</text><text x="148.5" y="193">↓ 写真・文字はこのラインまで</text>
+<text x="148.5" y="46" font-size="5.5">黒枠内がボトル正面に表示されます</text>
+<text x="55" y="37" font-size="7">全体 A4横 297×210mm</text></g>
+<path d="M86 110H211" stroke="#fff" stroke-width=".6" marker-start="url(#ar)" marker-end="url(#ar)" opacity=".0"/>
 </svg>
-<div style="position:absolute;left:14px;right:14px;top:0;bottom:0;background:#14100c;box-shadow:0 0 0 1px #e8c36a55">
-<div style="text-align:center;font-size:8px;color:#fff;padding:3px 0 0">正面 (横130mm×縦155mm)</div>
-<svg viewBox="0 0 120 120" width="100%" height="120" aria-label="写真プレースホルダー" role="img" style="display:block"><ellipse cx="60" cy="52" rx="24" ry="30" fill="#3a2d22"/><path d="M26 120c4-34 64-34 68 0z" fill="#0a0806"/></svg>
-<div style="text-align:center;font-family:'Noto Serif JP',serif;font-weight:900;color:#f6dc92;font-size:13px;margin-top:-4px">Happy Birthday</div>
-<div style="text-align:center;font-family:'Noto Serif JP',serif;font-weight:900;color:#fff;font-size:28px;line-height:1.1">涼介</div>
-<div style="text-align:center;font-family:'Noto Serif JP',serif;font-weight:700;color:#f6dc92;font-size:11px">2026.12.24</div>
+<div style="position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:8px;color:#fff;pointer-events:none"></div>
 </div>
-</div>
-<div style="position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#fff">ボトル底巻き込み</div>
-</div>
+<div style="margin:6px 16px 0;font-size:10px;color:#e8c36a;text-align:center;font-weight:700">全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）</div>
 
-<div style="display:flex;margin:10px 16px 0;border-bottom:1px solid #2a2a2f">
+<div style="display:flex;margin:4px 16px 0;border-bottom:1px solid #2a2a2f">
 <button style="flex:1;min-height:52px;background:none;border:0;color:#d7d1c6;font-size:11px;font-weight:700;line-height:1.3">写真・ロゴを<br>アップロード</button>
 <button style="flex:1;min-height:52px;background:none;border:0;border-bottom:3px solid #e8c36a;color:#e8c36a;font-size:12px;font-weight:900">AI背景生成・拡張</button>
 <button style="flex:1;min-height:52px;background:none;border:0;color:#d7d1c6;font-size:11px;font-weight:700">文字を追加</button>
