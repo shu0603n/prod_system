@@ -17,6 +17,7 @@ model Product {
   volume      String
   origin      String
   description String?
+  taste       String?
   createdAt   DateTime     @default(now())
   orders      Order[]
   priceRanges PriceRange[]
@@ -104,4 +105,11 @@ model PasswordReset {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+}
+
+/// パラメータ管理（prod_crm と同じ）。カテゴリごとの選択肢リスト（ボトル種類・キャップシール・配送方法 など）
+model ParameterList {
+  category  String   @id
+  values    Json
+  updatedAt DateTime @default(now())
 }

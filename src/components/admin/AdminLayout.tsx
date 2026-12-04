@@ -8,8 +8,9 @@ import { useRouter } from "next/router";
 
 export const ADM = { primary: "#3385f0", primaryDark: "#2b71cc", primaryLight: "#eaf3fd", bg: "#ffffff", panel: "#f7fafc", line: "#dbe6eb", text: "#1b2124", sub: "#77878f" };
 
-type IconName = "home" | "order" | "link" | "users" | "menu" | "logout" | "search" | "bell" | "close";
+type IconName = "params" | "home" | "order" | "link" | "users" | "menu" | "logout" | "search" | "bell" | "close";
 const PATHS: Record<IconName, string> = {
+  params: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
   home: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   order: "M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -31,6 +32,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 const NAV: { href: string; label: string; icon: IconName }[] = [
   { href: "/admin", label: "ダッシュボード", icon: "home" },
   { href: "/admin/orders", label: "注文管理表", icon: "order" },
+  { href: "/admin/parameters", label: "パラメータ管理", icon: "params" },
   { href: "/admin/links", label: "ページリンク", icon: "link" },
   { href: "/admin/users", label: "アカウント管理", icon: "users" },
 ];
