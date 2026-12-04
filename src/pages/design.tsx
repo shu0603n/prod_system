@@ -1168,7 +1168,7 @@ export default function DesignPage() {
         // DB未接続の間はブラウザ内に仮保存
         ok = addDesign({ id: `D-${Date.now()}`, createdAt: new Date().toISOString(), ...payload });
       }
-      setToast(ok ? `管理者画面に登録しました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
+      setToast(ok ? `ご注文を受け付けました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
       window.setTimeout(() => setToast(""), 4000);
     })();
   }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow]);
@@ -2120,9 +2120,9 @@ export default function DesignPage() {
 
             <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
               <button style={{ flex: 1, height: 50, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }} onClick={() => setTab("2d")}>
-                2Dに戻って編集
+                画像編集に戻る
               </button>
-              <button id="saveBtn" onClick={registerDesign} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>画像を保存</button>
+              <button id="saveBtn" onClick={registerDesign} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>注文する</button>
             </div>
             <button style={{ ...btnGold, width: "100%", height: 44, fontSize: 13, marginTop: 10, background: "#26262b", color: GOLD }} onClick={applyTo3D}>
               2Dの最新デザインを3Dに反映
@@ -2130,9 +2130,11 @@ export default function DesignPage() {
           </section>
 
 
-          <button style={{ ...btnGold, width: "100%", height: 56, fontSize: 17, marginTop: 28 }} onClick={goTo3D}>
-            3Dボトルで確認する ›
-          </button>
+          {tab === "2d" && (
+            <button style={{ ...btnGold, width: "100%", height: 56, fontSize: 17, marginTop: 28 }} onClick={goTo3D}>
+              3Dボトルで確認する ›
+            </button>
+          )}
         </div>
         {toast && (
           <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 20, maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 20, textAlign: "center" }}>{toast}</div>
