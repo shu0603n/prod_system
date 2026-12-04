@@ -132,47 +132,81 @@ function drawLabel(
   ctx.textAlign = "center";
   ctx.fillStyle = "#f6dc92";
   ctx.font = `900 ${mm(12)}px "Noto Serif JP", serif`;
-  ctx.fillText(opts.line1, W / 2, mm(147));
+  ctx.fillText(opts.line1, W / 2, mm(136));
   ctx.fillStyle = "#fff";
   ctx.font = `900 ${mm(20)}px "Noto Serif JP", serif`;
-  ctx.fillText(opts.line2, W / 2, mm(167));
+  ctx.fillText(opts.line2, W / 2, mm(156));
   ctx.fillStyle = "#f6dc92";
   ctx.font = `700 ${mm(8)}px "Noto Serif JP", serif`;
-  ctx.fillText(opts.line3, W / 2, mm(178));
+  ctx.fillText(opts.line3, W / 2, mm(167.5));
 
   if (!opts.guides) return;
 
-  // ---- 推奨サイズガイド（元画像の上に重ねる）----
-  ctx.fillStyle = "rgba(255,31,154,0.72)";
-  ctx.fillRect(0, 0, W, mm(NECK_H));
-  ctx.fillRect(0, H - mm(BOTTOM_H), W, mm(BOTTOM_H));
-  ctx.fillRect(0, mm(NECK_H), mm(SIDE_W), H - mm(NECK_H + BOTTOM_H));
-  ctx.fillRect(W - mm(SIDE_W), mm(NECK_H), mm(SIDE_W), H - mm(NECK_H + BOTTOM_H));
+  // ---- 推奨サイズガイド（元画像の上に重ねる／基準画像と同じ構成）----
+  const PINK = "#ff1493";
+  const outlined = (txt: string, x: number, y: number, size: number, fill: string, lw = 1.1) => {
+    ctx.font = `900 ${mm(size)}px "Noto Sans JP", sans-serif`;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = mm(lw);
+    ctx.strokeStyle = "#000";
+    ctx.strokeText(txt, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(txt, x, y);
+  };
+  const LIME = "#7dff3a";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
 
+  // 不透明のピンク帯（上: ネックシール / 下: 底巻き込み / 左右: 貼り合わせ）
+  ctx.fillStyle = PINK;
+  ctx.fillRect(0, 0, W, mm(NECK_H - 6));
+  ctx.fillRect(0, H - mm(BOTTOM_H), W, mm(BOTTOM_H));
+  ctx.fillRect(0, 0, mm(SIDE_W), H);
+  ctx.fillRect(W - mm(SIDE_W), 0, mm(SIDE_W), H);
+  // ネックシールの型（薄いピンクの白枠タブ）
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.strokeStyle = "rgba(255,255,255,0.9)";
+  ctx.lineWidth = mm(0.6);
+  ctx.beginPath();
+  ctx.moveTo(mm(SIDE_W + 14), 0);
+  ctx.lineTo(mm(SIDE_W + 14), mm(7));
+  ctx.quadraticCurveTo(W / 2 / PX_PER_MM * PX_PER_MM, mm(15), W - mm(SIDE_W + 14), mm(7));
+  ctx.lineTo(W - mm(SIDE_W + 14), 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // 全体サイズ見出し（枠の上）
+  ctx.fillStyle = "rgba(255,20,147,0.55)";
+  ctx.fillRect(mm(SIDE_W), mm(NECK_H - 6), W - mm(SIDE_W * 2), mm(7.5));
+
+  // 黒枠（ボトル正面 130×155mm）
   ctx.strokeStyle = "#000";
   ctx.lineWidth = mm(1.2);
   ctx.strokeRect(fx, fy, fw, fh);
+  // 枠の上下にピンクのラインを敷く
+  ctx.fillStyle = "rgba(255,20,147,0.65)";
+  ctx.fillRect(fx, fy, fw, mm(11));
+  ctx.fillRect(fx, fy + fh - mm(11), fw, mm(11));
 
-  ctx.fillStyle = "#fff";
-  ctx.font = `700 ${mm(7)}px "Noto Sans JP", sans-serif`;
-  ctx.fillText("ネックシール箇所(この下の模様等は隠れます)", W / 2, mm(13));
-  ctx.font = `700 ${mm(6)}px "Noto Sans JP", sans-serif`;
-  ctx.fillText("ボトル底巻き込み箇所 10mm", W / 2, mm(207));
-  ctx.fillText("↑ 写真・文字はこのラインまで", W / 2, fy - mm(3.5));
-  ctx.fillText("↓ 写真・文字はこのラインまで", W / 2, fy + fh + mm(8));
-  ctx.font = `700 ${mm(5.5)}px "Noto Sans JP", sans-serif`;
-  ctx.fillText("黒枠内がボトル正面に表示されます", W / 2, fy + mm(10));
-  ctx.font = `700 ${mm(6.5)}px "Noto Sans JP", sans-serif`;
-  ctx.save();
-  ctx.translate(mm(18), H / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillText("背景はA4横サイズ全面にお願いします", 0, 0);
-  ctx.restore();
-  ctx.save();
-  ctx.translate(W - mm(18), H / 2);
-  ctx.rotate(Math.PI / 2);
-  ctx.fillText("背景はA4横サイズ全面にお願いします", 0, 0);
-  ctx.restore();
+  outlined("ネックシール箇所(この下の模様等は隠れます)", W / 2, mm(9.5), 6.6, LIME);
+  outlined("全体  A4横サイズ / 横 297mm × 縦 210mm", W / 2, mm(24.5), 8.2, "#fff", 1.4);
+  outlined("↑ 写真・文字はこのラインまで", W / 2, fy + mm(8), 6.4, "#fff");
+  outlined("黒枠内がボトル正面に表示されます", W / 2, fy + mm(34), 5.2, "#fff", 1);
+  outlined("← 横130mm × 縦155mm →", W / 2, fy + mm(50), 7, "#fff", 1.2);
+  outlined("↓ 写真・文字はこのラインまで", W / 2, fy + fh - mm(3), 6.4, "#fff");
+  outlined("ボトル底巻き込み箇所(この下の模様等は隠れます)", W / 2, H - mm(2.8), 5.6, LIME, 1);
+  ctx.textAlign = "left";
+  outlined("0mm⌉", mm(1), H - mm(2.8), 5, "#fff", 0.9);
+  ctx.textAlign = "right";
+  outlined("⌊10mm", W - mm(1), H - mm(2.8), 5, "#fff", 0.9);
+
+  // 左右: 背景A4全面の注意書き（縦積み）
+  ctx.textAlign = "center";
+  const note = ["※", "背景は", "A4横", "サイズ", "全面に", "お願い", "します"];
+  [mm(SIDE_W / 2), W - mm(SIDE_W / 2)].forEach((cx) => {
+    note.forEach((t, i) => outlined(t, cx, mm(45 + i * 19), t === "A4横" ? 8.2 : 7.2, "#fff", 1.2));
+  });
 }
 
 function loadScript(src: string): Promise<void> {
@@ -345,7 +379,7 @@ export default function DesignPage() {
           {/* ===== 2D ===== */}
           <section hidden={tab !== "2d"}>
             <div style={{ position: "relative" }}>
-              <span style={{ position: "absolute", top: -9, right: 6, zIndex: 1, background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
+              <span style={{ display: "block", width: "fit-content", margin: "0 0 6px auto", background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
                 ガイドラインに自動適合中 ✨
               </span>
               <canvas
