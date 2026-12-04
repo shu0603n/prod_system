@@ -713,6 +713,31 @@ async function composeCanvasTexture(baseImg, overlayImg) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
 
+  // 展開図左上の白い円 = ボトルの底。ガラスの底（くぼみ）らしい濃い緑のグラデーションで塗る
+  (function paintBottleBottom() {
+    const k = canvas.width / 1024;
+    const cx = 59 * k, cy = 61 * k, R = 49 * k;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, "#102a20");
+    g.addColorStop(0.3, "#1c4533");
+    g.addColorStop(0.55, "#0b1d15");
+    g.addColorStop(0.82, "#2b5a44");
+    g.addColorStop(0.93, "#12291e");
+    g.addColorStop(1, "#06110b");
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    // くぼみの中心の小さな照り
+    const h = ctx.createRadialGradient(cx - R * 0.25, cy - R * 0.25, 0, cx - R * 0.25, cy - R * 0.25, R * 0.35);
+    h.addColorStop(0, "rgba(180,230,200,0.35)");
+    h.addColorStop(1, "rgba(180,230,200,0)");
+    ctx.fillStyle = h;
+    ctx.fill();
+    ctx.restore();
+  })();
+
   if (overlayImg) {
     // A4横(297x210mm)のデザイン全体を、ラベル領域（貼り合わせ箇所・ネックシールの凹みを含む）へ
     // 縦横比そのままではなく領域いっぱいに合わせて貼る。上辺中央の凹みはラベルの外形でクリップ。
