@@ -646,7 +646,6 @@ export default function DesignPage() {
   const shownTexts = hideText ? [] : texts;
   const maskCanvas = useRef<HTMLCanvasElement>(null);
   const guideCanvas = useRef<HTMLCanvasElement>(null);
-  const infoCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
   const patchAt = (idx: number, fn: (t: TextItem) => Partial<TextItem>) =>
@@ -748,9 +747,6 @@ export default function DesignPage() {
     // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）
     if (guideCanvas.current)
       drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, maskOutside: !showGuide, layer: "guide" });
-    // サイズ表記の案内画像（2Dデザイン編集の下・プレビューの上）
-    if (infoCanvas.current)
-      drawLabel(infoCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: true, layer: "info" });
   }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow, showGuide, fontTick]);
 
   useEffect(() => {
@@ -1145,11 +1141,11 @@ export default function DesignPage() {
           {/* ===== 2D ===== */}
           <section hidden={tab !== "2d"}>
             <figure style={{ margin: "0 0 10px" }}>
-              <canvas
-                ref={infoCanvas}
-                role="img"
-                aria-label="ガイド画像: 全体 A4横 297mm×210mm、黒枠 横130mm×縦155mm、ネックシール・貼り合わせ・底巻き込み箇所の注意"
-                style={{ display: "block", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, borderRadius: 4 }}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/design/guide-info.jpg"
+                alt="ガイド画像: 全体 A4横 297mm×210mm、黒枠 横130mm×縦155mm、ネックシール・貼り合わせ・底巻き込み箇所の注意"
+                style={{ display: "block", width: "100%", height: "auto", borderRadius: 4 }}
               />
               <figcaption style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 4 }}>サイズ・注意事項（このガイドに沿ってデザインしてください）</figcaption>
             </figure>
