@@ -673,6 +673,7 @@ export default function DesignPage() {
   const [bgStrength, setBgStrength] = useState(0);
   const [ops, setOps] = useState<Op[]>([]);
   const [redoStack, setRedoStack] = useState<{ op: Op; to: "pend" | "ops" }[]>([]);
+  const [cursorOff, setCursorOff] = useState(80); // タッチ時、ペンの位置を指よりどれだけ上にずらすか(px)
   const [pend, setPend] = useState<Op[]>([]); // 確認待ちの透過操作（連続タップ・ペンの軌跡を溜める）
   const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore" | "pan">("brush");
   const [seedTol, setSeedTol] = useState(40);
@@ -1753,18 +1754,19 @@ export default function DesignPage() {
               const colorMode = selMode === "connected" || selMode === "global";
               const cvPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
                 const r = e.currentTarget.getBoundingClientRect();
-                return { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, r };
+                const oy = e.pointerType === "mouse" ? 0 : cursorOff; // 指の真下は見にくいので少し上にずらす
+                return { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - oy - r.top) / r.height, r, oy };
               };
               const moveRing = (e: React.PointerEvent<HTMLCanvasElement>) => {
                 const ring = ringRef.current;
                 if (!ring) return;
-                const { r } = cvPos(e);
+                const { r, oy } = cvPos(e);
                 const cvw = eraseCanvas.current?.width ?? 1;
                 const d = ((brushR / 100) * (photo?.width ?? cvw) * 2 * r.width) / cvw;
                 ring.style.display = brushMode ? "block" : "none";
                 ring.style.width = ring.style.height = `${d}px`;
                 ring.style.left = `${e.clientX - r.left - d / 2}px`;
-                ring.style.top = `${e.clientY - r.top - d / 2}px`;
+                ring.style.top = `${e.clientY - oy - r.top - d / 2}px`;
               };
               // ペンの軌跡を赤（戻すときは緑）で重ねて表示（削除は「削除する」を押したとき）
               const paintStroke = (c: HTMLCanvasElement, st: NonNullable<typeof strokeRef.current>) => {
@@ -1904,6 +1906,13 @@ export default function DesignPage() {
                               <input aria-label="ペンの太さ" type="range" min={0.5} max={15} step={0.5} value={brushR} onChange={(e) => setBrushR(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
                             )}
                             <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{colorMode ? seedTol : brushR}</b>
+                          </div>
+                        )}
+                        {brushMode && (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ fontSize: 12, color: "#d7d1c6", width: 74, lineHeight: 1.2 }}>指との距離</span>
+                            <input aria-label="ペンの位置を指からどれだけ離すか（0で指の真下）" type="range" min={0} max={160} step={10} value={cursorOff} onChange={(e) => setCursorOff(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                            <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{cursorOff === 0 ? "真下" : cursorOff}</b>
                           </div>
                         )}
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
