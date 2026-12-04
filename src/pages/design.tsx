@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
+import Link from "next/link";
+import { addDesign } from "../lib/savedDesigns";
 
 /**
  * AIオリシャンメーカー（2Dデザイン編集 / 3Dボトルプレビュー）
@@ -64,6 +66,7 @@ interface TextItem {
   shadowDist: number; // mm
   shadowColor: string;
   spacing: number; // mm（字間）
+  visible: boolean;
 }
 const DETAIL_DEFAULT = { opacity: 100, grad: false, color2: "#ffffff", gradAngle: 90, strokeW: 0, strokeColor: "#000000", shadowBlur: 0, shadowDist: 0, shadowColor: "#000000", spacing: 0 };
 
@@ -148,9 +151,9 @@ const SHAPES: { id: Shape; label: string }[] = [
   { id: "skew", label: "斜体（傾斜）" },
 ];
 const INITIAL_TEXTS: TextItem[] = [
-  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 136, ...DETAIL_DEFAULT },
-  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 156, ...DETAIL_DEFAULT },
-  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, shape: "normal", amount: 0, x: 148.5, y: 167.5, ...DETAIL_DEFAULT },
+  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 136, ...DETAIL_DEFAULT, visible: true },
+  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 156, ...DETAIL_DEFAULT, visible: true },
+  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, shape: "normal", amount: 0, x: 148.5, y: 167.5, ...DETAIL_DEFAULT, visible: true },
 ];
 
 function mix(c1: string, c2: string, t: number) {
@@ -160,7 +163,7 @@ function mix(c1: string, c2: string, t: number) {
 }
 
 function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
-  if (!t.text) return;
+  if (!t.text || !t.visible) return;
   const mm = (v: number) => v * PX_PER_MM;
   const px = mm(t.size);
   ctx.save();
@@ -280,8 +283,10 @@ function drawLabel(
     offY: number;
     texts: TextItem[];
     guides: boolean;
+    layer?: "all" | "noText" | "bg" | "photo";
   },
 ) {
+  const layer = opts.layer ?? "all";
   const W = A4_W * PX_PER_MM;
   const H = A4_H * PX_PER_MM;
   canvas.width = W;
@@ -290,11 +295,12 @@ function drawLabel(
   if (!ctx) return;
   const mm = (v: number) => v * PX_PER_MM;
 
-  drawBackground(ctx, W, H, opts.taste, opts.extend);
+  if (layer !== "photo") drawBackground(ctx, W, H, opts.taste, opts.extend);
+  if (layer === "bg") return;
 
   // ボトル正面エリア（130×155mm）
   const fx = mm(FRONT_X), fy = mm(FRONT_Y), fw = mm(FRONT_W), fh = mm(FRONT_H);
-  if (!opts.photo) {
+  if (!opts.photo && layer !== "photo") {
     ctx.fillStyle = "rgba(14,10,6,0.92)";
     ctx.fillRect(fx, fy, fw, fh);
   }
@@ -310,12 +316,14 @@ function drawLabel(
     ctx.drawImage(opts.photo, fx + (fw - dw) / 2 + (opts.offX / 100) * fw, fy + (fh - dh) / 2 + (opts.offY / 100) * fh, dw, dh);
     ctx.restore();
     // 文字を読みやすく
+    if (layer !== "photo") {
     const sh = ctx.createLinearGradient(0, fy + fh * 0.55, 0, fy + fh);
     sh.addColorStop(0, "rgba(0,0,0,0)");
     sh.addColorStop(1, "rgba(0,0,0,0.75)");
     ctx.fillStyle = sh;
     ctx.fillRect(fx, fy + fh * 0.55, fw, fh * 0.45);
-  } else {
+    }
+  } else if (layer !== "photo") {
     ctx.fillStyle = "#3a2d22";
     ctx.beginPath();
     ctx.ellipse(W / 2, mm(80), mm(24), mm(30), 0, 0, Math.PI * 2);
@@ -327,7 +335,8 @@ function drawLabel(
     ctx.fill();
   }
 
-  opts.texts.forEach((t) => drawText(ctx, t));
+  if (layer === "all") opts.texts.forEach((t) => drawText(ctx, t));
+  if (layer === "photo") return;
 
   if (!opts.guides) return;
 
@@ -490,6 +499,10 @@ export default function DesignPage() {
   const [textIdx, setTextIdx] = useState(0);
   const [fontTick, setFontTick] = useState(0);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [toast, setToast] = useState("");
+  const [hideText, setHideText] = useState(false);
+  const shownTexts = hideText ? [] : texts;
+  const maskCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
   const patchAt = (idx: number, fn: (t: TextItem) => Partial<TextItem>) =>
@@ -563,8 +576,8 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, guides: true });
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, fontTick]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, guides: true });
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, fontTick]);
 
   useEffect(() => {
     const c = labelCanvas.current;
@@ -618,6 +631,85 @@ export default function DesignPage() {
     return () => window.clearTimeout(t);
   }, [photoSrc, bgStrength]);
 
+
+  // サンプルマスク付きプレビュー（ボトル正面 130×155mm を切り出し）
+  const renderMask = useCallback(() => {
+    const c = maskCanvas.current;
+    if (!c) return;
+    const src = document.createElement("canvas");
+    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, guides: false });
+    const w = FRONT_W * PX_PER_MM, h = FRONT_H * PX_PER_MM;
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    // ラベル形状（上部が弧を描くサンプルマスク）
+    const r = 14 * PX_PER_MM, arc = 10 * PX_PER_MM;
+    ctx.beginPath();
+    ctx.moveTo(r, arc);
+    ctx.quadraticCurveTo(w / 2, -arc * 0.2, w - r, arc);
+    ctx.quadraticCurveTo(w, arc, w, arc + r);
+    ctx.lineTo(w, h - r);
+    ctx.quadraticCurveTo(w, h, w - r, h);
+    ctx.lineTo(r, h);
+    ctx.quadraticCurveTo(0, h, 0, h - r);
+    ctx.lineTo(0, arc + r);
+    ctx.quadraticCurveTo(0, arc, r, arc);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(src, FRONT_X * PX_PER_MM, FRONT_Y * PX_PER_MM, w, h, 0, 0, w, h);
+    // ボトルの丸みを思わせる陰影
+    const g = ctx.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, "rgba(0,0,0,.45)");
+    g.addColorStop(0.25, "rgba(255,255,255,.12)");
+    g.addColorStop(0.5, "rgba(255,255,255,0)");
+    g.addColorStop(1, "rgba(0,0,0,.5)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // SAMPLE 透かし
+    ctx.fillStyle = "rgba(255,255,255,.16)";
+    ctx.font = `900 ${6 * PX_PER_MM}px "Noto Sans JP", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.rotate(-Math.PI / 6);
+    for (let yy = -h; yy < h * 1.6; yy += 28 * PX_PER_MM)
+      for (let xx = -w; xx < w * 1.6; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
+    ctx.restore();
+    // マスク枠線
+    ctx.strokeStyle = "rgba(232,195,106,.9)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts]);
+
+  useEffect(() => {
+    renderMask();
+  }, [renderMask, fontTick]);
+
+  // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
+  const registerDesign = useCallback(() => {
+    const make = (layer: "all" | "noText" | "bg" | "photo") => {
+      const big = document.createElement("canvas");
+      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, guides: false, layer });
+      const small = document.createElement("canvas");
+      small.width = 594;
+      small.height = 420;
+      small.getContext("2d")?.drawImage(big, 0, 0, 594, 420);
+      return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.85);
+    };
+    const ok = addDesign({
+      id: `D-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
+      withText: make("all"),
+      noText: make("noText"),
+      bgOnly: make("bg"),
+      photoOnly: make("photo"),
+    });
+    setToast(ok ? "管理者画面に登録しました（文字付き・文字なし・背景のみ・画像のみ）" : "保存容量が不足しているため登録できませんでした");
+    window.setTimeout(() => setToast(""), 4000);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts]);
+
   // 3D: 初回のみ three.js / main.js を読み込む
   const startThree = useCallback(async () => {
     if (threeStarted) return;
@@ -642,7 +734,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, guides: false });
+    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -652,7 +744,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, fontTick]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -734,9 +826,18 @@ export default function DesignPage() {
           {/* ===== 2D ===== */}
           <section hidden={tab !== "2d"}>
             <div style={{ position: "relative" }}>
-              <span style={{ display: "block", width: "fit-content", margin: "0 0 6px auto", background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <button
+                  aria-pressed={hideText}
+                  onClick={() => setHideText((v) => !v)}
+                  style={{ minHeight: 44, padding: "0 14px", borderRadius: 999, border: `1px solid ${GOLD}`, background: hideText ? GOLD : "none", color: hideText ? "#1a1205" : GOLD, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                >
+                  {hideText ? "文字を表示する" : "文字を表示しない"}
+                </button>
+                <span style={{ display: "block", background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
                 ガイドラインに自動適合中 ✨
               </span>
+              </div>
               <canvas
                 ref={labelCanvas}
                 role="img"
@@ -872,7 +973,11 @@ export default function DesignPage() {
                           文字{textIdx + 1}の内容
                           <input id="t-text" value={t.text} onChange={(e) => patchText({ text: e.target.value })} style={fieldStyle} />
                         </label>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
+                        <label htmlFor="t-visible" style={{ ...lab, display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 4 }}>
+                          <input id="t-visible" type="checkbox" checked={t.visible} onChange={(e) => patchText({ visible: e.target.checked })} style={{ width: 20, height: 20, accentColor: GOLD }} />
+                          この文字を表示する
+                        </label>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 4 }}>
                           <label htmlFor="t-font" style={lab}>
                             フォント
                             <select id="t-font" value={t.font} onChange={(e) => patchText({ font: e.target.value })} style={fieldStyle}>
@@ -957,7 +1062,7 @@ export default function DesignPage() {
                                 <input id="t-shadowc" type="color" value={t.shadowColor} onChange={(e) => patchText({ shadowColor: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
                               </label>
                             )}
-                            <button onClick={() => patchText({ ...DETAIL_DEFAULT })} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>詳細設定をリセット</button>
+                            <button onClick={() => patchText({ ...DETAIL_DEFAULT, visible: true })} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>詳細設定をリセット</button>
                           </div>
                         )}
                         <p style={{ fontSize: 11, color: "#a9a39a", margin: "4px 0 0" }}>※ 黒枠（横130×縦155mm）の内側に収めてください。</p>
@@ -1012,13 +1117,30 @@ export default function DesignPage() {
               <button style={{ flex: 1, height: 50, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }} onClick={() => setTab("2d")}>
                 2Dに戻って編集
               </button>
-              <button id="saveBtn" style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>画像を保存</button>
+              <button id="saveBtn" onClick={registerDesign} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>画像を保存</button>
             </div>
             <button style={{ ...btnGold, width: "100%", height: 44, fontSize: 13, marginTop: 10, background: "#26262b", color: GOLD }} onClick={applyTo3D}>
               2Dの最新デザインを3Dに反映
             </button>
           </section>
+
+          <section aria-labelledby="pv" style={{ marginTop: 28, borderTop: "1px solid #2a2a2f", paddingTop: 16 }}>
+            <h2 id="pv" style={{ fontSize: 15, color: GOLD, margin: "0 0 8px" }}>プレビュー（サンプルマスク）</h2>
+            <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 10px" }}>ボトル正面（横130×縦155mm）をラベル形状のサンプルマスクで切り抜いた仕上がりイメージです。</p>
+            <canvas
+              ref={maskCanvas}
+              role="img"
+              aria-label="サンプルマスクをかけたラベルのプレビュー"
+              style={{ display: "block", margin: "0 auto", width: "70%", maxWidth: 320, aspectRatio: `${FRONT_W}/${FRONT_H}`, background: "#16161a", borderRadius: 8 }}
+            />
+            <p style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 8 }}>
+              <Link href="/admin" style={{ color: GOLD }}>管理画面で保存したデザインを確認 ›</Link>
+            </p>
+          </section>
         </div>
+        {toast && (
+          <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 20, maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 20, textAlign: "center" }}>{toast}</div>
+        )}
       </div>
     </>
   );

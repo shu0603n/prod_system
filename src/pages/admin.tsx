@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { loadDesigns, removeDesign, type SavedDesign } from "../lib/savedDesigns";
 import Head from "next/head";
 import Link from "next/link";
 
@@ -55,6 +56,8 @@ function buildUrl(href: string, params: Param[], values: Record<string, string>)
 }
 
 export default function AdminPage() {
+  const [designs, setDesigns] = useState<SavedDesign[]>([]);
+  useEffect(() => setDesigns(loadDesigns()), []);
   const [dlg, setDlg] = useState<LinkItem | null>(null);
   const [vals, setVals] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
@@ -116,6 +119,39 @@ export default function AdminPage() {
                 </li>
               ))}
             </ul>
+          </section>
+
+          <section aria-labelledby="designs" style={{ marginTop: 28 }}>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+              <h2 id="designs" style={{ fontSize: 15, color: GOLD, margin: 0 }}>保存されたデザイン（仮：このブラウザ内に保存）</h2>
+              <span style={{ fontSize: 12, color: "#a9a39a" }}>{designs.length}件</span>
+            </div>
+            {designs.length === 0 && (
+              <p style={{ fontSize: 13, color: "#a9a39a" }}>まだありません。/design の3Dプレビューで「画像を保存」を押すと、ここに登録されます。</p>
+            )}
+            <div style={{ display: "grid", gap: 12, marginTop: 10 }}>
+              {designs.map((d) => (
+                <article key={d.id} style={{ ...card, padding: 14 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 13 }}>
+                    <span><b>{d.id}</b>　{new Date(d.createdAt).toLocaleString("ja-JP")}</span>
+                    <button onClick={() => { removeDesign(d.id); setDesigns(loadDesigns()); }} style={{ background: "none", border: "1px solid #3a3a40", borderRadius: 8, color: "#d7d1c6", minHeight: 36, padding: "0 12px", cursor: "pointer" }}>削除</button>
+                  </div>
+                  <div style={{ fontSize: 12, color: "#a9a39a", margin: "4px 0 10px" }}>文字: {d.summary || "（なし）"}</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 10 }}>
+                    {([["文字付き", d.withText, "jpg"], ["文字なし", d.noText, "jpg"], ["背景のみ", d.bgOnly, "jpg"], ["画像のみ（透過）", d.photoOnly, "png"]] as const).map(([label, src, ext]) => (
+                      <figure key={label} style={{ margin: 0 }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={src} alt={`${d.id} ${label}`} style={{ width: "100%", display: "block", borderRadius: 6, background: "repeating-conic-gradient(#2a2a2f 0 25%,#1c1c20 0 50%) 0 0/16px 16px" }} />
+                        <figcaption style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, marginTop: 4 }}>
+                          {label}
+                          <a href={src} download={`${d.id}-${label}.${ext}`} style={{ color: GOLD }}>保存</a>
+                        </figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
           </section>
 
           <section aria-labelledby="orders" style={{ marginTop: 28 }}>
