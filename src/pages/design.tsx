@@ -699,6 +699,8 @@ export default function DesignPage() {
   textsRef.current = texts;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number; photo?: boolean; bg?: boolean; ox?: number; oy?: number } | null>(null);
+  const activeRef = useRef<Panel | null>(null);
+  const textIdxRef = useRef(0);
   const photoRef = useRef({ zoom: 100, offX: 0, offY: 0, has: false });
   const bgRef = useRef({ zoom: 100, offX: 0, offY: 0, has: false, target: "photo" as "photo" | "bg", extend: true });
   const measureCtx = useRef<CanvasRenderingContext2D | null>(null);
@@ -721,38 +723,30 @@ export default function DesignPage() {
     return -1;
   };
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  // 操作できる対象は、開いている設定（アップロード=写真 / 背景 / 文字=選択中の文字1〜3）だけ
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const act = activeRef.current;
+    if (!act) return;
     (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
       const [a, b] = Array.from(pointers.current.values());
       const d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-      if (gesture.current?.photo) {
-        const isBg = !!gesture.current.bg;
-        gesture.current = { idx: -1, mode: "pinch", photo: true, bg: isBg, dx: 0, dy: 0, d0, s0: isBg ? bgRef.current.zoom : photoRef.current.zoom };
-        return;
-      }
-      const idx = gesture.current ? gesture.current.idx : textIdx;
-      gesture.current = { idx, mode: "pinch", dx: 0, dy: 0, d0, s0: textsRef.current[idx].size };
+      if (act === "upload" && photoRef.current.has) gesture.current = { idx: -1, mode: "pinch", photo: true, dx: 0, dy: 0, d0, s0: photoRef.current.zoom };
+      else if (act === "ai" && bgRef.current.has) gesture.current = { idx: -1, mode: "pinch", photo: true, bg: true, dx: 0, dy: 0, d0, s0: bgRef.current.zoom };
+      else if (act === "text") gesture.current = { idx: textIdx, mode: "pinch", dx: 0, dy: 0, d0, s0: textsRef.current[textIdx].size };
+      else gesture.current = null;
       return;
     }
     const m = toMM(e);
-    const idx = hitText(m.x, m.y);
-    if (idx < 0) {
-      // 文字に当たらなければ、選択中の対象（背景 / 写真）をドラッグ
-      if (bgRef.current.target === "bg" && bgRef.current.has) {
-        setPanel("ai");
-        gesture.current = { idx: -1, mode: "drag", photo: true, bg: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: bgRef.current.offX, oy: bgRef.current.offY };
-      } else if (photoRef.current.has) {
-        setPanel("upload");
-        gesture.current = { idx: -1, mode: "drag", photo: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: photoRef.current.offX, oy: photoRef.current.offY };
-      } else gesture.current = null;
-      return;
-    }
-    setTextIdx(idx);
-    setPanel("text");
-    const t = textsRef.current[idx];
-    gesture.current = { idx, mode: "drag", dx: m.x - t.x, dy: m.y - t.y, d0: 0, s0: t.size };
+    if (act === "upload" && photoRef.current.has) {
+      gesture.current = { idx: -1, mode: "drag", photo: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: photoRef.current.offX, oy: photoRef.current.offY };
+    } else if (act === "ai" && bgRef.current.has) {
+      gesture.current = { idx: -1, mode: "drag", photo: true, bg: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: bgRef.current.offX, oy: bgRef.current.offY };
+    } else if (act === "text") {
+      const t = textsRef.current[textIdx];
+      gesture.current = { idx: textIdx, mode: "drag", dx: m.x - t.x, dy: m.y - t.y, d0: 0, s0: t.size };
+    } else gesture.current = null;
   };
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -813,23 +807,18 @@ export default function DesignPage() {
     const c = labelCanvas.current;
     if (!c) return;
     const onWheel = (e: WheelEvent) => {
-      const r = c.getBoundingClientRect();
-      const mx = ((e.clientX - r.left) / r.width) * A4_W, my = ((e.clientY - r.top) / r.height) * A4_H;
-      const idx = hitText(mx, my);
-      if (idx < 0) {
-        if (bgRef.current.target === "bg" && bgRef.current.has) {
-          e.preventDefault();
-          setBgZoom((z) => clamp(z + (e.deltaY < 0 ? 5 : -5), 20, 400));
-          return;
-        }
-        if (!photoRef.current.has) return;
+      const act = activeRef.current;
+      const dir = e.deltaY < 0 ? 1 : -1;
+      if (act === "upload" && photoRef.current.has) {
         e.preventDefault();
-        setZoom((z) => clamp(z + (e.deltaY < 0 ? 5 : -5), 20, 300));
-        return;
+        setZoom((z) => clamp(z + dir * 5, 20, 300));
+      } else if (act === "ai" && bgRef.current.has) {
+        e.preventDefault();
+        setBgZoom((z) => clamp(z + dir * 5, 20, 400));
+      } else if (act === "text") {
+        e.preventDefault();
+        patchAt(textIdxRef.current, (t) => ({ size: clamp(t.size + dir, 3, 50) }));
       }
-      e.preventDefault();
-      setTextIdx(idx);
-      patchAt(idx, (t) => ({ size: clamp(t.size + (e.deltaY < 0 ? 1 : -1), 3, 50) }));
     };
     c.addEventListener("wheel", onWheel, { passive: false });
     return () => c.removeEventListener("wheel", onWheel);
@@ -1052,6 +1041,8 @@ export default function DesignPage() {
   const hist = useRef<{ stack: Snap[]; idx: number } | null>(null);
   if (!hist.current) hist.current = { stack: [snap], idx: 0 };
   photoRef.current = { zoom, offX, offY, has: !!shownPhoto };
+  activeRef.current = sheetOpen ? panel : null;
+  textIdxRef.current = textIdx;
   bgRef.current = { zoom: bgZoom, offX: bgOffX, offY: bgOffY, has: !!bgImage, target: dragTarget, extend };
   const snapRef = useRef(snap);
   snapRef.current = snap;
@@ -1280,7 +1271,7 @@ export default function DesignPage() {
                 onPointerMove={onMove}
                 onPointerUp={onUp}
                 onPointerCancel={onUp}
-                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: "none", cursor: "grab" }}
+                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: sheetOpen ? "none" : "pan-y", cursor: sheetOpen ? "grab" : "default" }}
               />
               <canvas
                 ref={guideCanvas}
@@ -1293,7 +1284,7 @@ export default function DesignPage() {
               全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
             </p>
             <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
-              文字をドラッグで移動 ／ 写真もドラッグで移動 ／ 2本指ピンチ（PCはホイール）で文字・写真のサイズ変更
+              下のメニューで「アップロード／背景／文字1〜3」を選ぶと、選んだものだけをドラッグで移動・2本指ピンチ（PCはホイール）で拡大縮小できます
             </p>
 
             <div
@@ -1451,12 +1442,7 @@ export default function DesignPage() {
                   {bgImage && (
                     <div style={{ marginTop: 10, border: "1px solid #2a2a2f", borderRadius: 8, padding: "8px 12px 10px" }}>
                       <div style={{ fontSize: 13, color: "#d7d1c6", fontWeight: 700 }}>背景画像の調整（移動・拡大縮小）</div>
-                      <div role="radiogroup" aria-label="ドラッグで動かす対象" style={{ display: "flex", gap: 6, margin: "8px 0" }}>
-                        {([["bg", "背景をドラッグ"], ["photo", "写真をドラッグ"]] as const).map(([v, l]) => (
-                          <button key={v} role="radio" aria-checked={dragTarget === v} onClick={() => setDragTarget(v)} style={{ flex: 1, minHeight: 44, borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", border: `1px solid ${dragTarget === v ? GOLD : "#3a3a40"}`, background: dragTarget === v ? GOLD : "#151518", color: dragTarget === v ? "#1a1205" : "#d7d1c6" }}>{l}</button>
-                        ))}
-                      </div>
-                      <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 4px" }}>ラベル上で文字以外をドラッグ／ピンチ（PCはホイール）すると、選んだ対象が動きます。</p>
+                      <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 4px" }}>この設定を開いている間は、背景だけをラベル上でドラッグ／ピンチ（PCはホイール）で動かせます。</p>
                       {[
                         ["bgz", "背景の拡大・縮小", bgZoom, setBgZoom, 20, 400, "%"],
                         ["bgx", "背景の左右の位置", bgOffX, setBgOffX, -200, 200, ""],
