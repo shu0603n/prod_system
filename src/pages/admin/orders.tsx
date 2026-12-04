@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
 import AdminLayout from "../../components/admin/AdminLayout";
-import { STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
+import { ORDER_COLUMNS, STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
 import { removeDesign } from "../../lib/savedDesigns";
 
 const IMAGES = [
@@ -13,13 +13,22 @@ const IMAGES = [
   ["photoOnly", "素材のみ（透過）", "png"],
 ] as const;
 
+const ymOf = (o: AdminOrder) => (o.orderDate || o.createdAt).slice(0, 7);
+const shiftMonth = (ym: string, d: number) => {
+  const [y, m] = ym.split("-").map(Number);
+  const t = new Date(y, m - 1 + d, 1);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`;
+};
+const ymLabel = (ym: string) => `${ym.slice(0, 4)}年${Number(ym.slice(5))}月`;
+const dash = <span style={{ color: "#9caeb8" }}>-</span>;
+
 export default function OrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [source, setSource] = useState<"server" | "local">("server");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<string>("ALL");
-  const [period, setPeriod] = useState<"all" | "month">("all");
+  const [ym, setYm] = useState<string | null>(null); // null = 全て
   const [view, setView] = useState<AdminOrder | null>(null);
   const [msg, setMsg] = useState("");
   const [adding, setAdding] = useState(false);
@@ -36,12 +45,13 @@ export default function OrdersPage() {
     void load();
   }, [load]);
 
-  const inPeriod = useMemo(() => {
-    const ym = new Date().toISOString().slice(0, 7);
-    return orders.filter((o) => period === "all" || o.createdAt.startsWith(ym));
-  }, [orders, period]);
+  const inPeriod = useMemo(() => orders.filter((o) => ym === null || ymOf(o) === ym), [orders, ym]);
   const counts = (k: string) => (k === "ALL" ? inPeriod.length : inPeriod.filter((o) => o.status === k).length);
-  const rows = inPeriod.filter((o) => (tab === "ALL" || o.status === tab) && (q === "" || [o.no, o.customer, o.contact, o.product, o.note, o.design?.summary ?? ""].some((v) => v.toLowerCase().includes(q))));
+  const rows = inPeriod.filter(
+    (o) =>
+      (tab === "ALL" || o.status === tab) &&
+      (q === "" || [o.no, o.designNumber, o.customer, o.storeName, o.personalName, o.receiptName, o.tel, o.bottleType, o.address, o.design?.summary ?? ""].some((v) => v.toLowerCase().includes(q))),
+  );
 
   const call = async (method: string, url: string, body?: unknown) => {
     const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -59,16 +69,29 @@ export default function OrdersPage() {
     }
   };
   const add = async (v: OrderInput) => {
-    const r = await fetch("/api/admin/orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: v.status, customer: v.customer, contact: v.contact, product: v.product, qty: v.qty, amount: v.amount, deliveryDate: v.deliveryDate, note: v.note }),
-    });
+    const r = await fetch("/api/admin/orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v) });
     if (r.ok) {
       setAdding(false);
       setMsg("");
       await load();
     } else setMsg(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "追加できませんでした");
+  };
+
+  const cell = (o: AdminOrder, key: string, kind?: string) => {
+    if (key === "status") {
+      const st = statusOf(o.status);
+      return source === "server" ? (
+        <select aria-label={`${o.no} のステータス`} value={o.status} onChange={(e) => setStatus(o, e.target.value)} style={{ color: st.fg, background: st.bg, border: 0, borderRadius: 999, padding: "5px 10px", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+          {STATUS_LIST.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+        </select>
+      ) : <span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span>;
+    }
+    const v = o[key as keyof AdminOrder];
+    if (kind === "bool") return <b style={{ color: v ? "#126a3a" : "#9caeb8" }}>{v ? "○" : "-"}</b>;
+    if (key === "amount") return v === null ? dash : `¥${Number(v).toLocaleString("ja-JP")}`;
+    if (key === "designNumber") return source === "server" ? <Link href={`/admin/orders/${o.id}`} style={{ color: "inherit", fontWeight: 700 }}>{String(v) || o.no}</Link> : String(v) || o.no;
+    if (key === "orderDate") return String(v || o.createdAt.slice(0, 10)).replace(/-/g, "/");
+    return v === "" || v === null || v === undefined ? dash : String(v);
   };
 
   return (
@@ -78,10 +101,15 @@ export default function OrdersPage() {
       actions={<><span className="adm-chip" style={{ background: "#eaf0f3", color: "#4d595e" }}>{source === "server" ? "DB" : "仮保存（DB未接続）"}</span><button className="adm-btn" onClick={load}>再取得</button>{source === "server" && <button className="adm-btn pri" onClick={() => setAdding(true)}>＋ 手動で追加</button>}</>}
     >
       {msg && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16, background: "#fdeceb", color: "#c62d33" }}>{msg}</div>}
-      <div style={{ display: "flex", justifyContent: "center", marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10, marginBottom: 16 }}>
         <div className="adm-seg" role="group" aria-label="期間">
-          <button className={period === "all" ? "on" : ""} onClick={() => setPeriod("all")}>全て</button>
-          <button className={period === "month" ? "on" : ""} onClick={() => setPeriod("month")}>当月</button>
+          <button className={ym === null ? "on" : ""} onClick={() => setYm(null)}>全て</button>
+        </div>
+        <span aria-hidden style={{ color: "#c3d3db" }}>|</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }} role="group" aria-label="月の切り替え">
+          <button className="adm-btn sm" aria-label="前の月" onClick={() => setYm(shiftMonth(ym ?? new Date().toISOString().slice(0, 7), -1))}>＜</button>
+          <button className={`adm-btn sm${ym !== null ? " pri" : ""}`} style={{ minWidth: 110 }} onClick={() => setYm(new Date().toISOString().slice(0, 7))}>{ymLabel(ym ?? new Date().toISOString().slice(0, 7))}</button>
+          <button className="adm-btn sm" aria-label="次の月" onClick={() => setYm(shiftMonth(ym ?? new Date().toISOString().slice(0, 7), 1))}>＞</button>
         </div>
       </div>
       <div className="adm-tabs" role="tablist">
@@ -94,50 +122,30 @@ export default function OrdersPage() {
       <div style={{ overflowX: "auto", marginTop: 8 }}>
         <table className="adm-table">
           <thead>
-            <tr>{["注文番号", "ステータス", "お名前・店名", "連絡先", "ボトル", "本数", "金額", "納期", "画像", "注文日", ""].map((h) => <th key={h} scope="col">{h}</th>)}</tr>
+            <tr>{[...ORDER_COLUMNS.map((c) => c.label), "画像", ""].map((h, i) => <th key={i} scope="col">{h}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.map((o) => {
-              const st = statusOf(o.status);
-              return (
-                <tr key={o.id}>
-                  <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{source === "server" ? <Link href={`/admin/orders/${o.id}`} style={{ color: "inherit" }}>{o.no}</Link> : o.no}</td>
-                  <td>
-                    {source === "server" ? (
-                      <select
-                        aria-label={`${o.no} のステータス`}
-                        value={o.status}
-                        onChange={(e) => setStatus(o, e.target.value)}
-                        style={{ color: st.fg, background: st.bg, border: 0, borderRadius: 999, padding: "5px 10px", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
-                      >
-                        {STATUS_LIST.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                      </select>
-                    ) : <span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span>}
-                  </td>
-                  <td>{o.customer || <span style={{ color: "#9caeb8" }}>-</span>}</td>
-                  <td>{o.contact || <span style={{ color: "#9caeb8" }}>-</span>}</td>
-                  <td>{o.product || <span style={{ color: "#9caeb8" }}>-</span>}</td>
-                  <td>{o.qty}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>{o.amount === null ? <span style={{ color: "#9caeb8" }}>-</span> : `¥${o.amount.toLocaleString("ja-JP")}`}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>{o.deliveryDate || <span style={{ color: "#9caeb8" }}>-</span>}</td>
-                  <td>
-                    {o.design ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img className="adm-thumb" src={o.design.withText} alt={`${o.no} 文字あり`} title="押すと詳細を表示" onClick={() => (source === "server" ? router.push(`/admin/orders/${o.id}`) : setView(o))} />
-                    ) : <span style={{ color: "#9caeb8" }}>-</span>}
-                  </td>
-                  <td style={{ whiteSpace: "nowrap" }}>{new Date(o.createdAt).toLocaleDateString("ja-JP")}</td>
-                  <td>
-                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                      {source === "server" && <Link href={`/admin/orders/${o.id}`} className="adm-btn sm">編集</Link>}
-                      <button className="adm-btn sm dng" onClick={() => del(o)}>削除</button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
+            {rows.map((o) => (
+              <tr key={o.id}>
+                {ORDER_COLUMNS.map((c) => (
+                  <td key={c.key} style={{ whiteSpace: c.key === "address" ? "normal" : "nowrap", minWidth: c.key === "address" ? 200 : undefined }}>{cell(o, c.key as string, c.kind)}</td>
+                ))}
+                <td>
+                  {o.design ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className="adm-thumb" src={o.design.withText} alt={`${o.no} 文字あり`} title="押すと詳細を表示" onClick={() => (source === "server" ? router.push(`/admin/orders/${o.id}`) : setView(o))} />
+                  ) : dash}
+                </td>
+                <td>
+                  <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                    {source === "server" && <Link href={`/admin/orders/${o.id}`} className="adm-btn sm">編集</Link>}
+                    <button className="adm-btn sm dng" onClick={() => del(o)}>削除</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={11} style={{ padding: 32, textAlign: "center", color: "#77878f" }}>該当する注文がありません（/design の「注文する」を押すと、ここに登録されます）</td></tr>
+              <tr><td colSpan={ORDER_COLUMNS.length + 2} style={{ padding: 32, textAlign: "center", color: "#77878f" }}>該当する注文がありません（/design の「注文する」を押すか、「＋ 手動で追加」で登録できます）</td></tr>
             )}
           </tbody>
         </table>
@@ -145,7 +153,7 @@ export default function OrdersPage() {
 
       {adding && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setAdding(false)}>
-          <div className="adm-card" role="dialog" aria-modal="true" aria-label="注文を手動で追加" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 720, maxHeight: "92vh", overflowY: "auto", padding: 20 }}>
+          <div className="adm-card" role="dialog" aria-modal="true" aria-label="注文を手動で追加" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 820, maxHeight: "92vh", overflowY: "auto", padding: 20 }}>
             <h2 className="adm-h2">注文を手動で追加</h2>
             <OrderForm initial={emptyOrder} submitLabel="追加する" onSubmit={add} onCancel={() => setAdding(false)} />
           </div>

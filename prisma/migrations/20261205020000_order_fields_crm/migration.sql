@@ -1,0 +1,28 @@
+-- 元の注文管理表（prod_crm）の項目に合わせる
+ALTER TABLE "Order"
+  DROP COLUMN "contact",
+  DROP COLUMN "productName",
+  DROP COLUMN "deliveryDate",
+  DROP COLUMN "note",
+  ADD COLUMN "designNumber" TEXT,
+  ADD COLUMN "media" TEXT,
+  ADD COLUMN "orderDate" TIMESTAMP(3),
+  ADD COLUMN "printer" TEXT,
+  ADD COLUMN "printMethod" TEXT,
+  ADD COLUMN "bottleType" TEXT,
+  ADD COLUMN "led" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "swarovski" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "neckLabel" TEXT,
+  ADD COLUMN "capLabel" TEXT,
+  ADD COLUMN "acrylicKeychain" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "tablePop" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "paymentMethod" TEXT,
+  ADD COLUMN "shippingMethod" TEXT,
+  ADD COLUMN "postalCode" TEXT,
+  ADD COLUMN "address" TEXT,
+  ADD COLUMN "storeName" TEXT,
+  ADD COLUMN "tel" TEXT,
+  ADD COLUMN "personalName" TEXT,
+  ADD COLUMN "receiptName" TEXT,
+  ADD COLUMN "dataUrl" TEXT;
+UPDATE "Order" SET "status" = 'NEW' WHERE "status" = 'DESIGN_CHECK';

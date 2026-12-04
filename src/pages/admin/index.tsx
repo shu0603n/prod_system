@@ -18,7 +18,7 @@ export default function Dashboard() {
   const active = orders.filter((o) => o.status !== "CANCELED");
   const stats: [string, string][] = [
     ["注文数", `${orders.length}件`],
-    ["未対応（新規・確認中）", `${orders.filter((o) => o.status === "NEW" || o.status === "DESIGN_CHECK").length}件`],
+    ["未対応（注文）", `${orders.filter((o) => o.status === "NEW").length}件`],
     ["今月の注文", `${orders.filter((o) => o.createdAt.startsWith(ym)).length}件`],
     ["本数の合計（キャンセル除く）", `${active.reduce((s, o) => s + o.qty, 0)}本`],
   ];

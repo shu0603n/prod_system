@@ -56,12 +56,29 @@ model Order {
   productId    Int?
   quantity     Int?
   customerName String?
-  contact      String?   // 連絡先（電話・メール）
-  productName  String?   // 手動登録時のボトル名（自由入力）
-  amount       Int?      // 金額（円）
-  deliveryDate DateTime? // 納期
-  note         String?   // 備考
-  status       String        @default("NEW") // NEW / DESIGN_CHECK / IN_PRODUCTION / SHIPPED / CANCELED
+  designNumber    String? // デザイン番号
+  media           String? // 媒体（LINE / Instagram / 個人）
+  orderDate       DateTime? // 注文日（手入力）
+  printer         String? // 印刷機
+  printMethod     String? // 印刷方式
+  bottleType      String? // ボトル種類
+  led             Boolean @default(false)
+  swarovski       Boolean @default(false)
+  neckLabel       String? // ネックシール
+  capLabel        String? // キャップシール
+  acrylicKeychain Boolean @default(false)
+  tablePop        Boolean @default(false)
+  paymentMethod   String?
+  shippingMethod  String?
+  postalCode      String?
+  address         String?
+  storeName       String?
+  tel             String?
+  personalName    String?
+  receiptName     String?
+  dataUrl         String?
+  amount          Int? // 金額（円）
+  status       String        @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED
   createdAt    DateTime      @default(now())
   product      Product?      @relation(fields: [productId], references: [id])
   options      OrderOption[]

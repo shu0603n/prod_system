@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import AdminLayout from "../../../components/admin/AdminLayout";
-import OrderForm, { type OrderInput } from "../../../components/admin/OrderForm";
+import OrderForm, { toInput, type OrderInput } from "../../../components/admin/OrderForm";
 import { statusOf, type AdminOrder } from "../../../lib/adminOrders";
 import { makeZip } from "../../../lib/zip";
 
@@ -35,7 +35,7 @@ export default function OrderDetail() {
     const r = await fetch("/api/admin/orders", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status: v.status, customer: v.customer, contact: v.contact, product: v.product, qty: v.qty, amount: v.amount, deliveryDate: v.deliveryDate, note: v.note }),
+      body: JSON.stringify({ id, ...v }),
     });
     setMsg(r.ok ? "保存しました" : ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "保存できませんでした");
     if (r.ok) await load();
@@ -86,8 +86,8 @@ export default function OrderDetail() {
               <span style={{ fontSize: 12, color: "#77878f" }}>注文日: {new Date(o.createdAt).toLocaleString("ja-JP")}</span>
             </div>
             <OrderForm
-              key={`${o.id}-${o.status}-${o.customer}-${o.contact}-${o.product}-${o.qty}-${o.amount}-${o.deliveryDate}-${o.note}`}
-              initial={{ status: o.status, customer: o.customer, contact: o.contact, product: o.product, qty: String(o.qty), amount: o.amount === null ? "" : String(o.amount), deliveryDate: o.deliveryDate, note: o.note }}
+              key={JSON.stringify(toInput(o))}
+              initial={toInput(o)}
               submitLabel="保存する"
               onSubmit={save}
             />

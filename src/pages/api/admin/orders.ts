@@ -2,48 +2,31 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
 import { deleteObject, viewUrl } from "../../../lib/storage";
 
-const STATUSES = ["NEW", "DESIGN_CHECK", "IN_PRODUCTION", "SHIPPED", "CANCELED"] as const;
+const STATUSES = ["NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
 
-type Body = {
-  id?: number;
-  status?: string;
-  customer?: string;
-  contact?: string;
-  product?: string;
-  qty?: number | string;
-  amount?: number | string | null;
-  deliveryDate?: string | null;
-  note?: string;
-};
+const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "dataUrl"] as const;
+const BOOL_FIELDS = ["led", "swarovski", "acrylicKeychain", "tablePop"] as const;
+
+type Body = Record<string, unknown> & { id?: number };
 
 /** 画面入力 → DB の値（指定された項目だけ）。不正な値は Error を投げる */
 function toData(b: Body) {
-  const data: {
-    status?: string;
-    customerName?: string;
-    contact?: string;
-    productName?: string;
-    quantity?: number;
-    amount?: number | null;
-    deliveryDate?: Date | null;
-    note?: string;
-  } = {};
+  const data: Record<string, unknown> = {};
   if (b.status !== undefined) {
-    if (!(STATUSES as readonly string[]).includes(b.status)) throw new Error("ステータスが不正です");
+    if (!(STATUSES as readonly string[]).includes(String(b.status))) throw new Error("ステータスが不正です");
     data.status = b.status;
   }
-  if (b.customer !== undefined) data.customerName = String(b.customer).slice(0, 120);
-  if (b.contact !== undefined) data.contact = String(b.contact).slice(0, 200);
-  if (b.product !== undefined) data.productName = String(b.product).slice(0, 200);
-  if (b.note !== undefined) data.note = String(b.note).slice(0, 2000);
+  if (b.customer !== undefined) data.customerName = String(b.customer).slice(0, 160);
+  for (const k of TEXT_FIELDS) if (b[k] !== undefined) data[k] = String(b[k]).slice(0, k === "address" || k === "dataUrl" ? 2000 : 200);
+  for (const k of BOOL_FIELDS) if (b[k] !== undefined) data[k] = Boolean(b[k]);
   if (b.qty !== undefined) data.quantity = Math.max(0, Math.min(100000, Number(b.qty) || 0));
   if (b.amount !== undefined) data.amount = b.amount === null || b.amount === "" ? null : Math.max(0, Math.min(1_000_000_000, Number(b.amount) || 0));
-  if (b.deliveryDate !== undefined) {
-    if (!b.deliveryDate) data.deliveryDate = null;
+  if (b.orderDate !== undefined) {
+    if (!b.orderDate) data.orderDate = null;
     else {
-      const d = new Date(b.deliveryDate);
-      if (Number.isNaN(d.getTime())) throw new Error("納期の日付が正しくありません");
-      data.deliveryDate = d;
+      const d = new Date(String(b.orderDate));
+      if (Number.isNaN(d.getTime())) throw new Error("注文日の日付が正しくありません");
+      data.orderDate = d;
     }
   }
   return data;
@@ -58,8 +41,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         where: id !== undefined ? { id } : undefined,
         orderBy: { createdAt: "desc" },
         take: 500,
-        include: { product: { select: { name: true } }, designs: { orderBy: { createdAt: "desc" }, take: 1 } },
+        include: { designs: { orderBy: { createdAt: "desc" }, take: 1 } },
       });
+      // 発注回数 = 同じアカウント名の注文数
+      const all = await prisma.order.groupBy({ by: ["customerName"], _count: { _all: true } });
+      const counts = new Map(all.map((g) => [g.customerName ?? "", g._count._all]));
       const orders = await Promise.all(
         rows.map(async (o) => {
           const d = o.designs[0];
@@ -67,14 +53,32 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             id: o.id,
             no: `A-${String(o.id).padStart(4, "0")}`,
             createdAt: o.createdAt.toISOString(),
-            customer: o.customerName ?? "",
-            contact: o.contact ?? "",
-            product: o.productName || o.product?.name || "",
-            qty: o.quantity ?? 0,
-            amount: o.amount,
-            deliveryDate: o.deliveryDate ? o.deliveryDate.toISOString().slice(0, 10) : "",
-            note: o.note ?? "",
             status: o.status,
+            designNumber: o.designNumber ?? "",
+            media: o.media ?? "",
+            customer: o.customerName ?? "",
+            orderDate: o.orderDate ? o.orderDate.toISOString().slice(0, 10) : "",
+            orderCount: o.customerName ? counts.get(o.customerName) ?? 1 : 1,
+            printer: o.printer ?? "",
+            printMethod: o.printMethod ?? "",
+            bottleType: o.bottleType ?? "",
+            qty: o.quantity ?? 0,
+            led: o.led,
+            swarovski: o.swarovski,
+            neckLabel: o.neckLabel ?? "",
+            capLabel: o.capLabel ?? "",
+            acrylicKeychain: o.acrylicKeychain,
+            tablePop: o.tablePop,
+            paymentMethod: o.paymentMethod ?? "",
+            shippingMethod: o.shippingMethod ?? "",
+            amount: o.amount,
+            postalCode: o.postalCode ?? "",
+            address: o.address ?? "",
+            storeName: o.storeName ?? "",
+            tel: o.tel ?? "",
+            personalName: o.personalName ?? "",
+            receiptName: o.receiptName ?? "",
+            dataUrl: o.dataUrl ?? "",
             design: d
               ? {
                   id: d.id,
