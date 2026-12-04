@@ -784,6 +784,7 @@ export default function DesignPage() {
   const [bgOffX, setBgOffX] = useState(0);
   const [bgOffY, setBgOffY] = useState(0);
   const [bgColor, setBgColor] = useState<string | null>(null);
+  const [sceneBg, setSceneBg] = useState("#f0f0f0");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
@@ -1338,6 +1339,13 @@ export default function DesignPage() {
     }, 1200);
     return () => window.clearTimeout(t);
   }, [threeStarted, applyTo3D]);
+
+  // 3Dプレビューの背景色
+  useEffect(() => {
+    const w = window as unknown as { setBottleBackground?: (h: string) => void; __bottleBg?: string };
+    w.__bottleBg = sceneBg;
+    w.setBottleBackground?.(sceneBg);
+  }, [sceneBg, threeStarted, tab]);
 
   // 3Dタブ表示のたびに最新の2Dを反映（main.js の初期化完了を待つ）
   useEffect(() => {
@@ -2155,7 +2163,7 @@ export default function DesignPage() {
 
           {/* ===== 3D（/bottle-maker と同じ three.js ボトル）===== */}
           <section hidden={tab !== "3d"}>
-            <div id="bottleContainer" style={{ position: "relative", height: 440, borderRadius: 12, overflow: "hidden", background: "#f0f0f0" }}>
+            <div id="bottleContainer" style={{ position: "relative", height: 440, borderRadius: 12, overflow: "hidden", background: sceneBg }}>
               <canvas id="bottleCanvas" style={{ width: "100%", height: "100%", display: "block" }} />
               <div id="loadingIndicator" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#333", fontSize: 14 }}>
                 {threeError || "読み込み中..."}
@@ -2176,6 +2184,8 @@ export default function DesignPage() {
                   </label>
                 ))}
               </div>
+              <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>背景の色</div>
+              <ColorField id="scene-bg" value={sceneBg} onChange={setSceneBg} />
               <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>ラベルの地色</div>
               <div style={{ display: "flex", gap: 8 }}>
                 {LABELS.map((l) => (
@@ -2194,9 +2204,6 @@ export default function DesignPage() {
               </button>
               <button id="saveBtn" onClick={registerDesign} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>注文する</button>
             </div>
-            <button style={{ ...btnGold, width: "100%", height: 44, fontSize: 13, marginTop: 10, background: "#26262b", color: GOLD }} onClick={applyTo3D}>
-              2Dの最新デザインを3Dに反映
-            </button>
           </section>
 
 

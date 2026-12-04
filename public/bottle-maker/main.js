@@ -9,6 +9,12 @@ let uploadedOverlayImage = null;
 let textureUpdateVersion = 0;
 let environmentReady = false;
 
+// 3Dプレビューの背景色を変更（design.tsx から呼ぶ）
+window.setBottleBackground = function (hex) {
+  if (typeof scene !== "undefined" && scene && window.THREE) scene.background = new THREE.Color(hex);
+  window.__bottleBg = hex;
+};
+
 // UV展開図のオーバーレイ領域（px）
 const OVERLAY_REGION = { x: 169, y: 466, width: 661, height: 502 };
 // ラベル上辺中央の凹み（ネックシール部）。領域左上からの相対px
@@ -78,7 +84,7 @@ function loadHDREnvironment() {
       const envMap = pmremGenerator.fromEquirectangular(hdrTexture).texture;
 
       scene.environment = envMap;
-      scene.background = new THREE.Color(0xf0f0f0);
+      scene.background = new THREE.Color(window.__bottleBg || 0xf0f0f0);
       environmentReady = true;
 
       hdrTexture.dispose();
