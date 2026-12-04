@@ -5,8 +5,12 @@ export type AdminOrder = {
   no: string;
   createdAt: string;
   customer: string;
+  contact: string;
   product: string;
   qty: number;
+  amount: number | null;
+  deliveryDate: string;
+  note: string;
   status: string;
   design: { id: string; summary: string; withText: string; noText: string; bgOnly: string; photoOnly: string } | null;
 };
@@ -34,8 +38,12 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
     customer: "",
+    contact: "",
     product: "",
     qty: 1,
+    amount: null,
+    deliveryDate: "",
+    note: "",
     status: "NEW",
     design: { id: d.id, summary: d.summary, withText: d.withText, noText: d.noText, bgOnly: d.bgOnly, photoOnly: d.photoOnly },
   }));

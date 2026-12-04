@@ -30,6 +30,12 @@ const TASTES = [
   { id: "wa", name: "和風・モダン", c: ["#d9b27a", "#7a2a22", "#1a1410"] },
 ];
 
+// 3Dプレビューの背景色の選択肢
+const SCENE_BGS: [string, string][] = [
+  ["#f0f0f0", "ライトグレー"], ["#ffffff", "ホワイト"], ["#1a1a1f", "ブラック"], ["#ffd9e8", "ピンク"],
+  ["#f3e6c8", "ベージュ"], ["#d8efe3", "ミント"], ["#d9e6fa", "ブルー"], ["#1f2b4d", "ネイビー"],
+];
+
 const CAPS = [
   "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
   "pastelBlue", "yellow", "blue", "orange", "green", "pastelPurple", "bronze",
@@ -281,6 +287,7 @@ function drawLabel(
     layer?: "all" | "noText" | "bg" | "photo" | "guide" | "info";
     bgImage?: CanvasImageSource | null;
     maskOutside?: boolean;
+    blankPhoto?: boolean; // 「表示しない」: 黒塗りや仮の人型も描かず、写真だけを消す
     overflow?: boolean;
     bgZoom?: number;
     bgOffX?: number;
@@ -317,7 +324,7 @@ function drawLabel(
 
   // ボトル正面エリア（130×155mm）
   const fx = mm(FRONT_X), fy = mm(FRONT_Y), fw = mm(FRONT_W), fh = mm(FRONT_H);
-  if (!opts.photo && layer !== "photo" && !guideOnly) {
+  if (!opts.photo && !opts.blankPhoto && layer !== "photo" && !guideOnly) {
     ctx.fillStyle = "rgba(14,10,6,0.92)";
     ctx.fillRect(fx, fy, fw, fh);
   }
@@ -333,7 +340,7 @@ function drawLabel(
     ctx.clip();
     ctx.drawImage(opts.photo, fx + (fw - dw) / 2 + (opts.offX / 100) * fw, fy + (fh - dh) / 2 + (opts.offY / 100) * fh, dw, dh);
     ctx.restore();
-  } else if (layer !== "photo" && !guideOnly) {
+  } else if (!opts.blankPhoto && layer !== "photo" && !guideOnly) {
     ctx.fillStyle = "#3a2d22";
     ctx.beginPath();
     ctx.ellipse(W / 2, mm(80), mm(24), mm(30), 0, 0, Math.PI * 2);
@@ -917,8 +924,8 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
-  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, blankPhoto: hidePhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
 
   // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）。内容が変わるのは ON/OFF のときだけ
   useEffect(() => {
@@ -1116,9 +1123,9 @@ export default function DesignPage() {
   // フォント選択中のライブプレビュー
   useEffect(() => {
     if (!fontPicker || !fontPrev.current) return;
-    drawLabel(fontPrev.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
+    drawLabel(fontPrev.current, { taste, extend, fit, photo: shownPhoto, blankPhoto: hidePhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontPicker, taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
+  }, [fontPicker, taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
 
   // 背景画像の生成（AI API → 未設定なら簡易生成）
   const generateBg = useCallback(async () => {
@@ -1310,7 +1317,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
+    drawLabel(c, { taste, extend, fit, photo: shownPhoto, blankPhoto: hidePhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -1320,7 +1327,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -2189,8 +2196,6 @@ export default function DesignPage() {
                   </label>
                 ))}
               </div>
-              <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>背景の色</div>
-              <ColorField id="scene-bg" value={sceneBg} onChange={setSceneBg} />
               <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>ラベルの地色</div>
               <div style={{ display: "flex", gap: 8 }}>
                 {LABELS.map((l) => (
@@ -2199,6 +2204,12 @@ export default function DesignPage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/bottle-maker/assets/main-image/${l.src}.png`} alt={l.value} width={44} height={44} style={{ borderRadius: "50%", display: "block" }} />
                   </label>
+                ))}
+              </div>
+              <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>背景の色</div>
+              <div role="radiogroup" aria-label="背景の色" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {SCENE_BGS.map(([hex, name]) => (
+                  <button key={hex} role="radio" aria-checked={sceneBg.toLowerCase() === hex} aria-label={name} title={name} onClick={() => setSceneBg(hex)} style={{ width: 44, height: 44, padding: 0, borderRadius: "50%", background: hex, cursor: "pointer", border: `3px solid ${sceneBg.toLowerCase() === hex ? GOLD : "#3a3a40"}`, boxSizing: "border-box" }} />
                 ))}
               </div>
             </div>
