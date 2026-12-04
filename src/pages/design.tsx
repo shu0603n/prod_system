@@ -282,7 +282,7 @@ function drawLabel(
     offY: number;
     texts: TextItem[];
     guides: boolean;
-    layer?: "all" | "noText" | "bg" | "photo";
+    layer?: "all" | "noText" | "bg" | "photo" | "guide";
     bgImage?: CanvasImageSource | null;
     maskOutside?: boolean;
     overflow?: boolean;
@@ -297,7 +297,8 @@ function drawLabel(
   if (!ctx) return;
   const mm = (v: number) => v * PX_PER_MM;
 
-  if (layer !== "photo") {
+  const guideOnly = layer === "guide";
+  if (layer !== "photo" && !guideOnly) {
     drawBackground(ctx, W, H, opts.taste, opts.extend);
     if (opts.bgImage) {
       const bw = (opts.bgImage as HTMLImageElement).width, bh = (opts.bgImage as HTMLImageElement).height;
@@ -316,12 +317,12 @@ function drawLabel(
 
   // ボトル正面エリア（130×155mm）
   const fx = mm(FRONT_X), fy = mm(FRONT_Y), fw = mm(FRONT_W), fh = mm(FRONT_H);
-  if (!opts.photo && layer !== "photo") {
+  if (!opts.photo && layer !== "photo" && !guideOnly) {
     ctx.fillStyle = "rgba(14,10,6,0.92)";
     ctx.fillRect(fx, fy, fw, fh);
   }
 
-  if (opts.photo) {
+  if (opts.photo && !guideOnly) {
     const iw = opts.photo.width, ih = opts.photo.height;
     const s = opts.fit ? Math.max(fw / iw, fh / ih) : Math.min(fw / iw, fh / ih);
     const dw = iw * s * opts.zoom, dh = ih * s * opts.zoom;
@@ -332,7 +333,7 @@ function drawLabel(
     ctx.clip();
     ctx.drawImage(opts.photo, fx + (fw - dw) / 2 + (opts.offX / 100) * fw, fy + (fh - dh) / 2 + (opts.offY / 100) * fh, dw, dh);
     ctx.restore();
-  } else if (layer !== "photo") {
+  } else if (layer !== "photo" && !guideOnly) {
     ctx.fillStyle = "#3a2d22";
     ctx.beginPath();
     ctx.ellipse(W / 2, mm(80), mm(24), mm(30), 0, 0, Math.PI * 2);
@@ -638,6 +639,7 @@ export default function DesignPage() {
   const [overflow, setOverflow] = useState(false);
   const shownTexts = hideText ? [] : texts;
   const maskCanvas = useRef<HTMLCanvasElement>(null);
+  const guideCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
   const patchAt = (idx: number, fn: (t: TextItem) => Partial<TextItem>) =>
@@ -735,7 +737,10 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: showGuide, maskOutside: !showGuide });
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: false });
+    // ガイドは写真・文字とは別の固定レイヤー（常に画像の上）
+    if (guideCanvas.current)
+      drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, maskOutside: !showGuide, layer: "guide" });
   }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow, showGuide, fontTick]);
 
   useEffect(() => {
@@ -1162,6 +1167,11 @@ export default function DesignPage() {
                 onPointerUp={onUp}
                 onPointerCancel={onUp}
                 style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: "none", cursor: "grab" }}
+              />
+              <canvas
+                ref={guideCanvas}
+                aria-hidden="true"
+                style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: `${A4_W}/${A4_H}`, pointerEvents: "none", borderRadius: 4 }}
               />
             </div>
             <p style={{ margin: "6px 0 0", textAlign: "center", fontSize: 11, color: GOLD, fontWeight: 700 }}>
