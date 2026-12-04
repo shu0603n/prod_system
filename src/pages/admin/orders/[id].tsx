@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import AdminLayout from "../../../components/admin/AdminLayout";
 import OrderForm, { type OrderInput } from "../../../components/admin/OrderForm";
 import { statusOf, type AdminOrder } from "../../../lib/adminOrders";
+import { makeZip } from "../../../lib/zip";
 
 const IMAGES = [
   ["withText", "文字あり", "jpg"],
@@ -38,6 +39,26 @@ export default function OrderDetail() {
     });
     setMsg(r.ok ? "保存しました" : ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "保存できませんでした");
     if (r.ok) await load();
+  };
+  const downloadAll = async () => {
+    if (!o?.design) return;
+    const d = o.design;
+    try {
+      const files = await Promise.all(
+        IMAGES.map(async ([k, label, ext]) => {
+          const r = await fetch(d[k]);
+          if (!r.ok) throw new Error(label);
+          return { name: `${o.no}-${label}.${ext}`, data: new Uint8Array(await r.arrayBuffer()) };
+        }),
+      );
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(makeZip(files));
+      a.download = `${o.no}-画像.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch {
+      setMsg("まとめてダウンロードできませんでした。各画像のダウンロードボタンをお使いください");
+    }
   };
   const del = async () => {
     if (!o || !window.confirm(`${o.no} を削除しますか？（画像も削除されます）`)) return;
@@ -87,6 +108,9 @@ export default function OrderDetail() {
                       </figcaption>
                     </figure>
                   ))}
+                </div>
+                <div style={{ display: "flex", justifyContent: "center", marginTop: 20 }}>
+                  <button className="adm-btn pri" onClick={downloadAll} style={{ minWidth: 260 }}>画像をまとめてダウンロード（ZIP）</button>
                 </div>
               </>
             ) : (
