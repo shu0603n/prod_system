@@ -37,10 +37,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: e instanceof Error ? e.message : "bad request" });
   }
   try {
-    const d = await prisma.design.create({
-      data: { id, summary: String((req.body as { summary?: string }).summary ?? "").slice(0, 300), ...(keys as { withTextKey: string; noTextKey: string; bgOnlyKey: string; photoOnlyKey: string }) },
+    const b = req.body as { summary?: string; customerName?: string; quantity?: number };
+    // 「注文する」= 注文を1件作り、4種の画像を紐づける（注文管理表に出る）
+    const order = await prisma.order.create({
+      data: { status: "NEW", customerName: String(b.customerName ?? "").trim().slice(0, 120) || null, quantity: Math.max(1, Math.min(100000, Number(b.quantity) || 1)) },
     });
-    return res.status(201).json({ id: d.id });
+    const d = await prisma.design.create({
+      data: { id, summary: String(b.summary ?? "").slice(0, 300), orderId: order.id, ...(keys as { withTextKey: string; noTextKey: string; bgOnlyKey: string; photoOnlyKey: string }) },
+    });
+    return res.status(201).json({ id: d.id, orderId: order.id });
   } catch {
     await Promise.all(Object.values(keys).map((k) => deleteObject(k).catch(() => undefined)));
     return res.status(503).json({ error: "データベースに接続できません", fallback: true });

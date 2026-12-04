@@ -785,6 +785,9 @@ export default function DesignPage() {
   const [bgOffY, setBgOffY] = useState(0);
   const [bgColor, setBgColor] = useState<string | null>(null);
   const [sceneBg, setSceneBg] = useState("#f0f0f0");
+  const [orderDlg, setOrderDlg] = useState(false);
+  const [orderName, setOrderName] = useState("");
+  const [orderQty, setOrderQty] = useState(1);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
@@ -1180,7 +1183,7 @@ export default function DesignPage() {
   };
 
   // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
-  const registerDesign = useCallback(() => {
+  const registerDesign = useCallback((customerName: string, quantity: number) => {
     const make = (layer: "all" | "noText" | "bg" | "photo", width: number) => {
       const big = document.createElement("canvas");
       drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
@@ -1192,9 +1195,11 @@ export default function DesignPage() {
       return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.92);
     };
     // 文字あり／文字なし／背景のみ／素材のみ の4枚。サーバーの受信上限（約5MB）に収まる最大の解像度で送る
-    let payload = { summary: "", withText: "", noText: "", bgOnly: "", photoOnly: "" };
+    let payload = { summary: "", customerName, quantity, withText: "", noText: "", bgOnly: "", photoOnly: "" };
     for (const w of [1485, 1100, 800, 594]) {
       payload = {
+        customerName,
+        quantity,
         summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
         withText: make("all", w),
         noText: make("noText", w),
@@ -1215,7 +1220,7 @@ export default function DesignPage() {
       }
       if (!ok) {
         // DB未接続の間はブラウザ内に仮保存
-        ok = addDesign({ id: `D-${Date.now()}`, createdAt: new Date().toISOString(), ...payload });
+        ok = addDesign({ id: `D-${Date.now()}`, createdAt: new Date().toISOString(), summary: payload.summary, withText: payload.withText, noText: payload.noText, bgOnly: payload.bgOnly, photoOnly: payload.photoOnly });
       }
       setToast(ok ? `ご注文を受け付けました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
       window.setTimeout(() => setToast(""), 4000);
@@ -2202,7 +2207,7 @@ export default function DesignPage() {
               <button style={{ flex: 1, height: 50, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }} onClick={() => setTab("2d")}>
                 画像編集に戻る
               </button>
-              <button id="saveBtn" onClick={registerDesign} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>注文する</button>
+              <button id="saveBtn" onClick={() => setOrderDlg(true)} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>注文する</button>
             </div>
           </section>
 
@@ -2213,6 +2218,21 @@ export default function DesignPage() {
             </button>
           )}
         </div>
+        {orderDlg && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 120 }} onClick={() => setOrderDlg(false)}>
+            <div role="dialog" aria-modal="true" aria-label="注文内容" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 14, padding: 18 }}>
+              <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>ご注文内容</div>
+              <label htmlFor="o-name" style={{ fontSize: 12, color: "#d7d1c6" }}>お名前・店名</label>
+              <input id="o-name" value={orderName} onChange={(e) => setOrderName(e.target.value)} placeholder="例: Club ROSE" style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 12px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
+              <label htmlFor="o-qty" style={{ fontSize: 12, color: "#d7d1c6" }}>本数</label>
+              <input id="o-qty" type="number" inputMode="numeric" min={1} value={orderQty} onChange={(e) => setOrderQty(Math.max(1, Number(e.target.value) || 1))} style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 16px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={() => setOrderDlg(false)} style={{ flex: 1, height: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>戻る</button>
+                <button onClick={() => { setOrderDlg(false); registerDesign(orderName.trim(), orderQty); }} style={{ ...btnGold, flex: 2, height: 48, fontSize: 15 }}>注文を確定する</button>
+              </div>
+            </div>
+          </div>
+        )}
         {toast && (
           <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 20, maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 20, textAlign: "center" }}>{toast}</div>
         )}

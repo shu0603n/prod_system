@@ -1,98 +1,115 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
 
-/** 管理画面の共通レイアウト（左サイドバー＋上部バー＋コンテンツ）。MUI は使わず素の CSS で実装 */
+/** 管理画面の共通レイアウト（prod_crm と同じ構成: 左サイドバー＋上部バー＋ページ見出し）。MUI は使わず素の CSS */
 
-export const ADM = {
-  primary: "#3385f0",
-  primaryDark: "#2b71cc",
-  primaryLight: "#eaf3fd",
-  bg: "#f7fafc",
-  card: "#ffffff",
-  line: "#dbe6eb",
-  text: "#1b2124",
-  sub: "#77878f",
-  ok: "#2fb36a",
-  warn: "#f5a524",
-  danger: "#e5484d",
-};
+export const ADM = { primary: "#3385f0", primaryDark: "#2b71cc", primaryLight: "#eaf3fd", bg: "#ffffff", panel: "#f7fafc", line: "#dbe6eb", text: "#1b2124", sub: "#77878f" };
 
-type NavItem = { href: string; label: string; icon: "home" | "users" | "link" | "order" | "image" };
-const NAV: NavItem[] = [
-  { href: "/admin", label: "ダッシュボード", icon: "home" },
-  { href: "/admin#orders", label: "注文一覧", icon: "order" },
-  { href: "/admin#designs", label: "保存されたデザイン", icon: "image" },
-  { href: "/admin#links", label: "ページへのリンク", icon: "link" },
-  { href: "/admin/users", label: "アカウント管理", icon: "users" },
-];
-
-const PATHS: Record<NavItem["icon"], string> = {
+type IconName = "home" | "order" | "link" | "users" | "menu" | "logout" | "search" | "bell" | "close";
+const PATHS: Record<IconName, string> = {
   home: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
-  users: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21a8 8 0 0 1 16 0z",
-  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   order: "M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4",
-  image: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8.5 9.5h.01",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  users: "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21a8 8 0 0 1 16 0z",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  logout: "M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4M16 17l5-5-5-5M21 12H9",
+  search: "M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM21 21l-4.3-4.3",
+  bell: "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
+  close: "M6 6l12 12M18 6L6 18",
 };
-
-export function Icon({ name, size = 20 }: { name: NavItem["icon"] | "menu" | "logout" | "close"; size?: number }) {
-  const d = name === "menu" ? "M4 6h16M4 12h16M4 18h16" : name === "logout" ? "M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4M16 17l5-5-5-5M21 12H9" : name === "close" ? "M6 6l12 12M18 6L6 18" : PATHS[name];
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d={d} />
+      <path d={PATHS[name]} />
     </svg>
   );
 }
 
+const NAV: { href: string; label: string; icon: IconName }[] = [
+  { href: "/admin", label: "ダッシュボード", icon: "home" },
+  { href: "/admin/orders", label: "注文管理表", icon: "order" },
+  { href: "/admin/links", label: "ページリンク", icon: "link" },
+  { href: "/admin/users", label: "アカウント管理", icon: "users" },
+];
+
 const CSS = `
-html,body{background:${ADM.bg};margin:0;max-width:100%;overflow-x:clip}
-.adm{min-height:100vh;color:${ADM.text};font-family:'Plus Jakarta Sans','Noto Sans JP',system-ui,sans-serif;font-size:14px}
+html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
+.adm{min-height:100vh;color:${ADM.text};font-family:'Plus Jakarta Sans','Noto Sans JP',system-ui,sans-serif;font-size:14px;background:#fff}
 .adm *{box-sizing:border-box}
-.adm-side{position:fixed;inset:0 auto 0 0;width:280px;background:#fff;border-right:1px solid ${ADM.line};display:flex;flex-direction:column;z-index:50;transition:transform .2s}
-.adm-brand{height:72px;display:flex;align-items:center;gap:10px;padding:0 24px;font-weight:800;font-size:18px;border-bottom:1px solid ${ADM.line}}
-.adm-logo{width:32px;height:32px;border-radius:9px;background:${ADM.primary};color:#fff;display:grid;place-items:center;font-weight:800}
-.adm-nav{padding:16px 12px;display:flex;flex-direction:column;gap:4px;flex:1;overflow-y:auto}
-.adm-cap{font-size:11px;font-weight:700;color:${ADM.sub};letter-spacing:.08em;padding:8px 12px 4px}
-.adm-item{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:10px;color:#4d595e;text-decoration:none;font-weight:600;border:0;background:none;width:100%;font-size:14px;cursor:pointer;text-align:left}
-.adm-item:hover{background:${ADM.bg}}
-.adm-item.on{background:${ADM.primaryLight};color:${ADM.primaryDark}}
-.adm-top{position:sticky;top:0;z-index:30;height:72px;background:rgba(255,255,255,.9);backdrop-filter:blur(8px);border-bottom:1px solid ${ADM.line};display:flex;align-items:center;gap:12px;padding:0 24px;padding-top:env(safe-area-inset-top)}
-.adm-main{margin-left:280px}
-.adm-body{padding:24px;max-width:1280px;margin:0 auto}
-.adm-burger{display:none;width:44px;height:44px;border-radius:10px;border:1px solid ${ADM.line};background:#fff;cursor:pointer;place-items:center;color:#4d595e}
+.adm-side{position:fixed;inset:0 auto 0 0;width:300px;background:#fff;border-right:1px solid ${ADM.line};display:flex;flex-direction:column;z-index:50;transition:transform .2s}
+.adm-brand{height:82px;display:flex;align-items:center;gap:10px;padding:0 32px;font-weight:800;font-size:22px;color:#1b2124}
+.adm-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#3385f0,#7c5cfc);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px}
+.adm-nav{padding:8px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;overflow-y:auto}
+.adm-item{display:flex;align-items:center;gap:12px;min-height:42px;padding:0 14px;border-radius:8px;color:#4d595e;text-decoration:none;font-weight:500;border:0;background:none;width:100%;font-size:14px;cursor:pointer;text-align:left;font-family:inherit}
+.adm-item:hover{background:#f3f7f9}
+.adm-item.on{background:${ADM.primaryLight};color:${ADM.primaryDark};font-weight:700}
+.adm-top{position:sticky;top:0;z-index:30;height:82px;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid ${ADM.line};display:flex;align-items:center;gap:12px;padding:0 40px;padding-top:env(safe-area-inset-top)}
+.adm-search{display:flex;align-items:center;gap:10px;height:40px;width:min(420px,100%);padding:0 16px;border-radius:999px;background:#eaf0f3;color:${ADM.sub}}
+.adm-search input{border:0;background:none;outline:0;font:inherit;color:${ADM.text};width:100%}
+.adm-circle{width:40px;height:40px;border-radius:50%;background:#eaf0f3;color:#4d595e;display:grid;place-items:center;border:0;cursor:pointer;position:relative}
+.adm-avatar{width:40px;height:40px;border-radius:50%;background:${ADM.primary};color:#fff;display:grid;place-items:center;font-weight:700;border:0;cursor:pointer}
+.adm-main{margin-left:300px}
+.adm-head{padding:24px 40px 20px;border-bottom:1px solid ${ADM.line};display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.adm-crumb{font-size:14px;color:${ADM.sub}}
+.adm-crumb a{color:${ADM.primary};text-decoration:none}
+.adm-title{margin:6px 0 0;font-size:32px;font-weight:800;letter-spacing:-.01em}
+.adm-body{padding:32px 40px 56px}
+.adm-burger{display:none;width:40px;height:40px;border-radius:50%;border:0;background:#eaf0f3;cursor:pointer;place-items:center;color:#4d595e}
 .adm-scrim{display:none}
-.adm-card{background:${ADM.card};border:1px solid ${ADM.line};border-radius:16px;box-shadow:0 1px 2px rgba(17,20,23,.04)}
-.adm-btn{min-height:40px;padding:0 16px;border-radius:10px;border:1px solid ${ADM.line};background:#fff;color:#262d30;font-weight:600;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;font-family:inherit}
-.adm-btn:hover{background:${ADM.bg}}
-.adm-btn.pri{background:${ADM.primary};border-color:${ADM.primary};color:#fff}
+.adm-card{background:#fff;border:1px solid ${ADM.line};border-radius:12px}
+.adm-btn{min-height:40px;padding:0 18px;border-radius:8px;border:0;background:#eaf0f3;color:#262d30;font-weight:700;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;font-family:inherit}
+.adm-btn:hover{background:#dde7ec}
+.adm-btn.pri{background:${ADM.primary};color:#fff}
 .adm-btn.pri:hover{background:${ADM.primaryDark}}
-.adm-btn.dng{color:${ADM.danger}}
+.adm-btn.dng{background:#fdeceb;color:#c62d33}
+.adm-btn.sm{min-height:32px;padding:0 12px;font-size:12px}
 .adm-btn:disabled{opacity:.45;cursor:not-allowed}
-.adm-in{height:42px;padding:0 12px;border-radius:10px;border:1px solid ${ADM.line};background:#fff;color:${ADM.text};font-size:14px;font-family:inherit;width:100%}
+.adm-in{height:42px;padding:0 12px;border-radius:8px;border:1px solid #c3d3db;background:#fff;color:${ADM.text};font-size:14px;font-family:inherit;width:100%}
 .adm-in:focus{outline:2px solid ${ADM.primary}33;border-color:${ADM.primary}}
-.adm-h2{font-size:17px;font-weight:800;margin:0}
-.adm-table{width:100%;border-collapse:collapse;min-width:720px}
-.adm-table th{text-align:left;font-size:12px;color:${ADM.sub};font-weight:700;padding:12px 16px;background:${ADM.bg};border-bottom:1px solid ${ADM.line};white-space:nowrap}
-.adm-table td{padding:14px 16px;border-bottom:1px solid #edf2f5}
-.adm-table tr:hover td{background:#fbfdfe}
-.adm-chip{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
-.adm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.adm-h2{font-size:18px;font-weight:800;margin:0}
+.adm-tabs{display:flex;gap:8px;border-bottom:1px solid ${ADM.line};overflow-x:auto}
+.adm-tab{border:0;background:none;padding:12px 10px;font:inherit;font-weight:700;color:${ADM.sub};cursor:pointer;border-bottom:2px solid transparent;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.adm-tab.on{color:${ADM.primary};border-bottom-color:${ADM.primary}}
+.adm-badge{min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:#eaf0f3;font-size:11px;display:inline-grid;place-items:center;color:#4d595e}
+.adm-seg{display:inline-flex;background:#f1f5f7;border-radius:10px;padding:4px}
+.adm-seg button{border:0;background:none;padding:6px 18px;border-radius:8px;font:inherit;font-weight:700;color:${ADM.sub};cursor:pointer}
+.adm-seg button.on{background:#fff;color:${ADM.text};box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.adm-table{width:100%;border-collapse:collapse;min-width:860px}
+.adm-table th{text-align:left;font-size:13px;color:#4d595e;font-weight:600;padding:14px 16px;background:${ADM.panel};border-bottom:1px solid ${ADM.line};white-space:nowrap}
+.adm-table td{padding:12px 16px;border-bottom:1px solid #edf2f5;vertical-align:middle}
+.adm-table tbody tr:hover td{background:#fbfdfe}
+.adm-chip{display:inline-block;padding:3px 12px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.adm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0;border:1px solid ${ADM.line};border-radius:12px;overflow:hidden}
+.adm-stat{padding:24px;border-right:1px solid ${ADM.line}}
+.adm-stat:last-child{border-right:0}
+.adm-thumb{width:56px;height:40px;border-radius:6px;border:1px solid ${ADM.line};object-fit:cover;background:repeating-conic-gradient(#eef3f6 0 25%,#fff 0 50%) 0 0/10px 10px;cursor:zoom-in}
 @media (max-width:900px){
  .adm-side{transform:translateX(-100%)}
  .adm-side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.2)}
  .adm-main{margin-left:0}
  .adm-burger{display:grid}
  .adm-scrim.open{display:block;position:fixed;inset:0;background:rgba(17,20,23,.4);z-index:40}
- .adm-top{padding-left:12px;padding-right:12px}
+ .adm-top{padding:0 12px}
+ .adm-head{padding:16px 16px}
+ .adm-title{font-size:24px}
  .adm-body{padding:16px 12px 40px}
+ .adm-stat{border-right:0;border-bottom:1px solid ${ADM.line}}
+ .adm-circle.hide-sm{display:none}
 }
 `;
 
-export default function AdminLayout({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
+export default function AdminLayout({ title, children, actions, crumb }: { title: string; children: ReactNode; actions?: ReactNode; crumb?: string }) {
   const [open, setOpen] = useState(false);
-  const { pathname } = useRouter();
+  const [me, setMe] = useState("A");
+  const [q, setQ] = useState("");
+  const router = useRouter();
+  const { pathname } = router;
+  useEffect(() => {
+    fetch("/api/admin/users").then((r) => (r.ok ? r.json() : null)).then((j: { me?: string | null } | null) => j?.me && setMe(j.me.slice(0, 1).toUpperCase())).catch(() => undefined);
+  }, []);
   const logout = async () => {
     await fetch("/api/admin/logout", { method: "POST" });
     window.location.href = "/admin/login";
@@ -100,7 +117,7 @@ export default function AdminLayout({ title, children, actions }: { title: strin
   return (
     <>
       <Head>
-        <title>{`${title} | 管理画面`}</title>
+        <title>{`${title} | オリシャン管理`}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="robots" content="noindex" />
         <meta name="theme-color" content="#ffffff" />
@@ -110,25 +127,36 @@ export default function AdminLayout({ title, children, actions }: { title: strin
       </Head>
       <div className="adm">
         <aside className={`adm-side${open ? " open" : ""}`} aria-label="メニュー">
-          <div className="adm-brand"><span className="adm-logo">AI</span>オリシャン管理</div>
+          <div className="adm-brand"><span className="adm-logo">AI</span>オリシャン</div>
           <nav className="adm-nav">
-            <div className="adm-cap">MENU</div>
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className={`adm-item${pathname === n.href.split("#")[0] && (n.href === "/admin" ? pathname === "/admin" : true) && !n.href.includes("#") ? " on" : ""}`} onClick={() => setOpen(false)}>
-                <Icon name={n.icon} />{n.label}
+              <Link key={n.href} href={n.href} className={`adm-item${pathname === n.href ? " on" : ""}`} onClick={() => setOpen(false)}>
+                <Icon name={n.icon} size={18} />{n.label}
               </Link>
             ))}
             <div style={{ flex: 1 }} />
-            <button className="adm-item" onClick={logout}><Icon name="logout" />ログアウト</button>
+            <button className="adm-item" onClick={logout}><Icon name="logout" size={18} />ログアウト</button>
           </nav>
         </aside>
         <div className={`adm-scrim${open ? " open" : ""}`} onClick={() => setOpen(false)} />
         <div className="adm-main">
           <header className="adm-top">
             <button className="adm-burger" aria-label="メニューを開く" onClick={() => setOpen(true)}><Icon name="menu" /></button>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, flex: 1 }}>{title}</h1>
-            {actions}
+            <form className="adm-search" role="search" onSubmit={(e) => { e.preventDefault(); void router.push(`/admin/orders?q=${encodeURIComponent(q)}`); }}>
+              <Icon name="search" size={18} />
+              <input aria-label="注文を検索" placeholder="注文を検索" value={q} onChange={(e) => setQ(e.target.value)} />
+            </form>
+            <div style={{ flex: 1 }} />
+            <button className="adm-circle hide-sm" aria-label="通知"><Icon name="bell" size={18} /></button>
+            <button className="adm-avatar" aria-label="ログアウト" title="ログアウト" onClick={logout}>{me}</button>
           </header>
+          <div className="adm-head">
+            <div>
+              <div className="adm-crumb"><Link href="/admin">Home</Link>{crumb ? ` / ${crumb}` : ""}</div>
+              <h1 className="adm-title">{title}</h1>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>{actions}</div>
+          </div>
           <div className="adm-body">{children}</div>
         </div>
       </div>

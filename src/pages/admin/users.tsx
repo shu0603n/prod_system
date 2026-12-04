@@ -52,7 +52,7 @@ export default function AdminUsers() {
   };
 
   return (
-    <AdminLayout title="アカウント管理">
+    <AdminLayout title="アカウント管理" crumb="アカウント管理">
       {msg && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16, color: "#2b71cc", background: "#eaf3fd", fontSize: 13 }}>{msg}</div>}
       <div className="adm-card" style={{ maxWidth: 760 }}>
         <div style={{ padding: 16, borderBottom: "1px solid #dbe6eb" }}>
