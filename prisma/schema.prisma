@@ -51,11 +51,28 @@ model Option {
   sortId       Int?
 }
 
+/// 顧客（アカウント）。管理者が手動で登録し、注文（注文者は自由入力）と紐づける
+model Customer {
+  id         Int      @id @default(autoincrement())
+  name       String // アカウント名
+  storeName  String?
+  tel        String?
+  postalCode String?
+  address    String?
+  media      String?
+  note       String?
+  createdAt  DateTime @default(now())
+  orders     Order[]
+}
+
 model Order {
   id           Int           @id @default(autoincrement())
   productId    Int?
   quantity     Int?
-  customerName String?
+  customerName String? // 注文者（自由入力）
+  customerId   Int? // 紐づけた顧客（アカウント）
+  customerRef  Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  otherFiles   String[]      @default([]) // その他ファイル（S3キー|元のファイル名）
   designNumber    String? // デザイン番号
   media           String? // 媒体（LINE / Instagram / 個人）
   orderDate       DateTime? // 注文日（手入力）

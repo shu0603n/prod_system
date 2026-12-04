@@ -4,7 +4,7 @@ import { deleteObject, viewUrl } from "../../../lib/storage";
 
 const STATUSES = ["NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
 
-const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "dataUrl"] as const;
+const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName"] as const;
 const BOOL_FIELDS = ["led", "swarovski", "acrylicKeychain", "tablePop"] as const;
 
 type Body = Record<string, unknown> & { id?: number };
@@ -17,8 +17,14 @@ function toData(b: Body) {
     data.status = b.status;
   }
   if (b.customer !== undefined) data.customerName = String(b.customer).slice(0, 160);
-  for (const k of TEXT_FIELDS) if (b[k] !== undefined) data[k] = String(b[k]).slice(0, k === "address" || k === "dataUrl" ? 2000 : 200);
+  for (const k of TEXT_FIELDS) if (b[k] !== undefined) data[k] = String(b[k]).slice(0, k === "address" ? 2000 : 200);
   for (const k of BOOL_FIELDS) if (b[k] !== undefined) data[k] = Boolean(b[k]);
+  if (b.customerId !== undefined) data.customerId = b.customerId === null || b.customerId === "" ? null : Number(b.customerId) || null;
+  if (b.otherFiles !== undefined) {
+    if (!Array.isArray(b.otherFiles)) throw new Error("ファイルの指定が不正です");
+    const list = b.otherFiles.map(String).filter((e) => /^order-files\/[\w\-.]+\|/.test(e));
+    data.otherFiles = list.slice(0, 50);
+  }
   if (b.qty !== undefined) data.quantity = Math.max(0, Math.min(100000, Number(b.qty) || 0));
   if (b.amount !== undefined) data.amount = b.amount === null || b.amount === "" ? null : Math.max(0, Math.min(1_000_000_000, Number(b.amount) || 0));
   if (b.orderDate !== undefined) {
@@ -41,7 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         where: id !== undefined ? { id } : undefined,
         orderBy: { createdAt: "desc" },
         take: 500,
-        include: { designs: { orderBy: { createdAt: "desc" }, take: 1 } },
+        include: { designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true } } },
       });
       // 発注回数 = 同じアカウント名の注文数
       const all = await prisma.order.groupBy({ by: ["customerName"], _count: { _all: true } });
@@ -78,7 +84,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             tel: o.tel ?? "",
             personalName: o.personalName ?? "",
             receiptName: o.receiptName ?? "",
-            dataUrl: o.dataUrl ?? "",
+            customerId: o.customerId,
+            customerAccount: o.customerRef?.name ?? "",
+            files: await Promise.all(o.otherFiles.map(async (e) => ({ entry: e, name: e.slice(e.indexOf("|") + 1), url: await viewUrl(e.slice(0, e.indexOf("|"))) }))),
             design: d
               ? {
                   id: d.id,
@@ -100,7 +108,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     if (req.method === "PATCH") {
       const b = (req.body ?? {}) as Body;
-      await prisma.order.update({ where: { id: Number(b.id) }, data: toData(b) });
+      const data = toData(b);
+      if (Array.isArray(data.otherFiles)) {
+        const prev = await prisma.order.findUnique({ where: { id: Number(b.id) }, select: { otherFiles: true } });
+        const keep = new Set(data.otherFiles as string[]);
+        await Promise.all((prev?.otherFiles ?? []).filter((e) => !keep.has(e)).map((e) => deleteObject(e.slice(0, e.indexOf("|"))).catch(() => undefined)));
+      }
+      await prisma.order.update({ where: { id: Number(b.id) }, data });
       return res.status(200).json({ ok: true });
     }
     if (req.method === "DELETE") {
@@ -108,6 +122,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const ds = await prisma.design.findMany({ where: { orderId: id } });
       await Promise.all(ds.flatMap((d) => [d.withTextKey, d.noTextKey, d.bgOnlyKey, d.photoOnlyKey]).map((k) => deleteObject(k).catch(() => undefined)));
       await prisma.design.deleteMany({ where: { orderId: id } });
+      const of = await prisma.order.findUnique({ where: { id }, select: { otherFiles: true } });
+      await Promise.all((of?.otherFiles ?? []).map((e) => deleteObject(e.slice(0, e.indexOf("|"))).catch(() => undefined)));
       await prisma.order.delete({ where: { id } });
       return res.status(200).json({ ok: true });
     }

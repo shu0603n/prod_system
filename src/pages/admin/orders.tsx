@@ -50,7 +50,7 @@ export default function OrdersPage() {
   const rows = inPeriod.filter(
     (o) =>
       (tab === "ALL" || o.status === tab) &&
-      (q === "" || [o.no, o.designNumber, o.customer, o.storeName, o.personalName, o.receiptName, o.tel, o.bottleType, o.address, o.design?.summary ?? ""].some((v) => v.toLowerCase().includes(q))),
+      (q === "" || [o.no, o.designNumber, o.customer, o.customerAccount, o.storeName, o.personalName, o.receiptName, o.tel, o.bottleType, o.address, o.design?.summary ?? ""].some((v) => v.toLowerCase().includes(q))),
   );
 
   const call = async (method: string, url: string, body?: unknown) => {
@@ -86,6 +86,11 @@ export default function OrdersPage() {
         </select>
       ) : <span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span>;
     }
+    if (kind === "customer") return o.customerId ? <Link href={`/admin/customers/${o.customerId}`} style={{ color: "#3385f0", fontWeight: 700 }}>{o.customerAccount}</Link> : dash;
+    if (kind === "files")
+      return o.files.length ? (
+        <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap" }}>{o.files.map((f) => <a key={f.entry} href={f.url} target="_blank" rel="noreferrer" style={{ color: "#3385f0" }} title={f.name}>{f.name.length > 14 ? `${f.name.slice(0, 13)}…` : f.name}</a>)}</span>
+      ) : dash;
     const v = o[key as keyof AdminOrder];
     if (kind === "bool") return <b style={{ color: v ? "#126a3a" : "#9caeb8" }}>{v ? "○" : "-"}</b>;
     if (key === "amount") return v === null ? dash : `¥${Number(v).toLocaleString("ja-JP")}`;

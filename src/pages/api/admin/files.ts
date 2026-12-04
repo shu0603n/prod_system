@@ -7,7 +7,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const key = safeKey(String(req.query.key ?? ""));
     if (storageDriver() === "s3") return res.redirect(302, await viewUrl(key));
     const buf = await readLocal(key);
-    res.setHeader("Content-Type", key.endsWith(".png") ? "image/png" : "image/jpeg");
+    const ext = key.split(".").pop() ?? "";
+    const types: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf", svg: "image/svg+xml" };
+    res.setHeader("Content-Type", types[ext] ?? "application/octet-stream");
     res.setHeader("Cache-Control", "private, max-age=300");
     return res.status(200).send(buf);
   } catch {

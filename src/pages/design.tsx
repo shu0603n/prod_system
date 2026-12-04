@@ -2233,7 +2233,7 @@ export default function DesignPage() {
           <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 120 }} onClick={() => setOrderDlg(false)}>
             <div role="dialog" aria-modal="true" aria-label="注文内容" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 14, padding: 18 }}>
               <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>ご注文内容</div>
-              <label htmlFor="o-name" style={{ fontSize: 12, color: "#d7d1c6" }}>お名前・店名</label>
+              <label htmlFor="o-name" style={{ fontSize: 12, color: "#d7d1c6" }}>注文者（お名前・店名）</label>
               <input id="o-name" value={orderName} onChange={(e) => setOrderName(e.target.value)} placeholder="例: Club ROSE" style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 12px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
               <label htmlFor="o-qty" style={{ fontSize: 12, color: "#d7d1c6" }}>本数</label>
               <input id="o-qty" type="number" inputMode="numeric" min={1} value={orderQty} onChange={(e) => setOrderQty(Math.max(1, Number(e.target.value) || 1))} style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 16px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />

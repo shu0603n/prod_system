@@ -8,7 +8,9 @@ export type AdminOrder = {
   design: { id: string; summary: string; withText: string; noText: string; bgOnly: string; photoOnly: string } | null;
   designNumber: string;
   media: string;
-  customer: string; // アカウント名
+  customer: string; // 注文者（自由入力）
+  customerId: number | null; // 紐づけた顧客（アカウント）
+  customerAccount: string; // 紐づけた顧客のアカウント名
   orderDate: string; // yyyy-mm-dd（未入力なら空）
   orderCount: number; // 発注回数（同じアカウント名の注文数）
   printer: string;
@@ -30,7 +32,7 @@ export type AdminOrder = {
   tel: string;
   personalName: string;
   receiptName: string;
-  dataUrl: string;
+  files: { entry: string; name: string; url: string }[]; // その他ファイル（S3）
 };
 
 /** 元の注文管理表（prod_crm）と同じステータスの流れ */
@@ -58,11 +60,12 @@ export const ORDER_OPTIONS = {
 } as const;
 
 /** 注文管理表の列（元の表と同じ順番） */
-export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; kind?: "select" | "bool" | "text" | "number" | "date" | "readonly" | "textarea" }[] = [
+export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; kind?: "select" | "customer" | "files" | "bool" | "text" | "number" | "date" | "readonly" | "textarea" }[] = [
   { key: "designNumber", label: "デザイン番号", kind: "text" },
   { key: "status", label: "ステータス" },
   { key: "media", label: "媒体", kind: "select" },
-  { key: "customer", label: "アカウント名", kind: "text" },
+  { key: "customer", label: "注文者", kind: "text" },
+  { key: "customerId", label: "顧客（アカウント）", kind: "customer" },
   { key: "orderDate", label: "注文日", kind: "date" },
   { key: "orderCount", label: "発注回数", kind: "readonly" },
   { key: "printer", label: "印刷機", kind: "select" },
@@ -84,7 +87,7 @@ export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; k
   { key: "tel", label: "TEL", kind: "text" },
   { key: "personalName", label: "個人名", kind: "text" },
   { key: "receiptName", label: "領収書宛名", kind: "text" },
-  { key: "dataUrl", label: "データURL", kind: "text" },
+  { key: "files", label: "その他ファイル", kind: "files" },
 ];
 
 export const statusOf = (k: string) => STATUS_LIST.find((s) => s.key === k) ?? STATUS_LIST[0];
@@ -101,11 +104,11 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     id: d.id,
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
-    customer: "",
+    customer: "", customerId: null, customerAccount: "", files: [],
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,
-    paymentMethod: "", shippingMethod: "", amount: null, postalCode: "", address: "", storeName: "", tel: "", personalName: "", receiptName: "", dataUrl: "",
+    paymentMethod: "", shippingMethod: "", amount: null, postalCode: "", address: "", storeName: "", tel: "", personalName: "", receiptName: "",
     status: "NEW",
     design: { id: d.id, summary: d.summary, withText: d.withText, noText: d.noText, bgOnly: d.bgOnly, photoOnly: d.photoOnly },
   }));
