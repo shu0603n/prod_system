@@ -647,7 +647,7 @@ export default function DesignPage() {
   const [fit, setFit] = useState(true);
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
-  const [bgStrength, setBgStrength] = useState(60);
+  const [bgStrength, setBgStrength] = useState(0);
   const [ops, setOps] = useState<Op[]>([]);
   const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
   const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore">("connected");
@@ -850,7 +850,7 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setOps([]); setHidePhoto(false); setPending(null); setPhotoSrc(img); };
+    img.onload = () => { setOps([]); setBgStrength(0); setHidePhoto(false); setPending(null); setPhotoSrc(img); };
     img.src = URL.createObjectURL(f);
   };
 
