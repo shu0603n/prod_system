@@ -924,40 +924,68 @@ export default function DesignPage() {
       ? { kind: "color", x: pending.x, y: pending.y, tol: seedTol, global: selMode === "global" }
       : null;
 
-  // 透過編集用プレビュー: 処理後の画像 + 確認待ちの対象を赤（復元は緑）で表示
+  // 精密モードに出す範囲 = プレビュー（ラベル）上で実際に見えている写真の範囲（写真座標 0-1）
+  const view = (() => {
+    const full = { vx: 0, vy: 0, vw: 1, vh: 1 };
+    if (!photo) return full;
+    const iw = photo.width, ih = photo.height;
+    const sc = fit ? Math.max(FRONT_W / iw, FRONT_H / ih) : Math.min(FRONT_W / iw, FRONT_H / ih);
+    const dw = iw * sc * (zoom / 100), dh = ih * sc * (zoom / 100);
+    const left = FRONT_X + (FRONT_W - dw) / 2 + (offX / 100) * FRONT_W;
+    const top = FRONT_Y + (FRONT_H - dh) / 2 + (offY / 100) * FRONT_H;
+    const [cl, ct, cr, cb] = overflow ? [0, 0, A4_W, A4_H] : [FRONT_X, FRONT_Y, FRONT_X + FRONT_W, FRONT_Y + FRONT_H];
+    const l = Math.max(left, cl), t = Math.max(top, ct), r = Math.min(left + dw, cr), b = Math.min(top + dh, cb);
+    if (r - l < 1 || b - t < 1) return full;
+    return { vx: (l - left) / dw, vy: (t - top) / dh, vw: (r - l) / dw, vh: (b - t) / dh };
+  })();
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  // 透過編集用プレビュー: 見えている範囲だけを表示。確認待ちの対象を赤（復元は緑）で重ねる
   useEffect(() => {
     const c = eraseCanvas.current;
     if (!c || !photo) return;
-    c.width = photo.width;
-    c.height = photo.height;
+    const v = viewRef.current;
+    const pw = photo.width, ph = photo.height;
+    const sx = Math.round(v.vx * pw), sy = Math.round(v.vy * ph);
+    const cw = Math.max(1, Math.round(v.vw * pw)), ch = Math.max(1, Math.round(v.vh * ph));
+    c.width = cw;
+    c.height = ch;
     const x = c.getContext("2d", { willReadFrequently: true });
     if (!x) return;
-    x.clearRect(0, 0, c.width, c.height);
-    x.drawImage(photo, 0, 0);
+    x.clearRect(0, 0, cw, ch);
+    x.drawImage(photo, sx, sy, cw, ch, 0, 0, cw, ch);
     if (!pendingOp || !photoSrc) return;
-    const cur = x.getImageData(0, 0, c.width, c.height);
+    // 全体（写真サイズ）で選択範囲を計算し、見えている範囲だけ重ねる
+    const fc = document.createElement("canvas");
+    fc.width = pw;
+    fc.height = ph;
+    const fx = fc.getContext("2d", { willReadFrequently: true });
+    if (!fx) return;
+    fx.drawImage(photo, 0, 0);
+    const cur = fx.getImageData(0, 0, pw, ph);
     const t = document.createElement("canvas");
-    t.width = c.width;
-    t.height = c.height;
+    t.width = pw;
+    t.height = ph;
     const tx = t.getContext("2d", { willReadFrequently: true });
     if (!tx) return;
-    tx.drawImage(photoSrc, 0, 0, t.width, t.height);
-    const base = tx.getImageData(0, 0, t.width, t.height).data;
+    tx.drawImage(photoSrc, 0, 0, pw, ph);
+    const base = tx.getImageData(0, 0, pw, ph).data;
     const next = new Uint8ClampedArray(cur.data);
-    applyOp(next, base, c.width, c.height, pendingOp);
-    const ov = x.createImageData(c.width, c.height);
-    for (let k = 0; k < c.width * c.height; k++) {
+    applyOp(next, base, pw, ph, pendingOp);
+    const ov = fx.createImageData(pw, ph);
+    for (let k = 0; k < pw * ph; k++) {
       const da = next[k * 4 + 3] - cur.data[k * 4 + 3];
       if (da < -10) { ov.data[k * 4] = 255; ov.data[k * 4 + 1] = 30; ov.data[k * 4 + 2] = 30; ov.data[k * 4 + 3] = 215; }
       else if (da > 10) { ov.data[k * 4] = 40; ov.data[k * 4 + 1] = 220; ov.data[k * 4 + 2] = 90; ov.data[k * 4 + 3] = 215; }
     }
     const o = document.createElement("canvas");
-    o.width = c.width;
-    o.height = c.height;
+    o.width = pw;
+    o.height = ph;
     o.getContext("2d")?.putImageData(ov, 0, 0);
-    x.drawImage(o, 0, 0);
+    x.drawImage(o, sx, sy, cw, ch, 0, 0, cw, ch);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo, precise, pending, selMode, seedTol, brushR]);
+  }, [photo, precise, pending, selMode, seedTol]);
 
 
   // フォント選択中のライブプレビュー
@@ -1723,7 +1751,8 @@ export default function DesignPage() {
                 const ring = ringRef.current;
                 if (!ring) return;
                 const { r } = cvPos(e);
-                const d = (brushR / 100) * r.width * 2;
+                const cvw = eraseCanvas.current?.width ?? 1;
+                const d = ((brushR / 100) * (photo?.width ?? cvw) * 2 * r.width) / cvw;
                 ring.style.display = brushMode ? "block" : "none";
                 ring.style.width = ring.style.height = `${d}px`;
                 ring.style.left = `${e.clientX - r.left - d / 2}px`;
@@ -1733,7 +1762,7 @@ export default function DesignPage() {
               const dab = (c: HTMLCanvasElement, ax: number, ay: number, bx: number, by: number, erase: boolean) => {
                 const ctx = c.getContext("2d");
                 if (!ctx) return;
-                const R = (brushR / 100) * c.width;
+                const R = (brushR / 100) * (photo?.width ?? c.width); // 写真ピクセル基準（表示は切り出し範囲なので同スケール）
                 ctx.save();
                 if (erase) {
                   ctx.globalCompositeOperation = "destination-out";
@@ -1752,7 +1781,7 @@ export default function DesignPage() {
                     path.arc(x, y, R, 0, Math.PI * 2);
                   }
                   ctx.clip(path);
-                  if (photoSrc) ctx.drawImage(photoSrc, 0, 0, c.width, c.height);
+                  if (photoSrc && photo) ctx.drawImage(photoSrc, -Math.round(viewRef.current.vx * photo.width), -Math.round(viewRef.current.vy * photo.height), photo.width, photo.height);
                 }
                 ctx.restore();
               };
@@ -1787,7 +1816,8 @@ export default function DesignPage() {
                           e.currentTarget.setPointerCapture(e.pointerId);
                           const { nx, ny } = cvPos(e);
                           const erase = selMode === "brush";
-                          strokeRef.current = { pts: [nx, ny], erase, lx: nx, ly: ny };
+                          const v = viewRef.current;
+                          strokeRef.current = { pts: [v.vx + nx * v.vw, v.vy + ny * v.vh], erase, lx: nx, ly: ny };
                           dab(e.currentTarget, nx, ny, nx, ny, erase);
                           moveRing(e);
                         }}
@@ -1797,7 +1827,8 @@ export default function DesignPage() {
                           if (!st) return;
                           const { nx, ny } = cvPos(e);
                           dab(e.currentTarget, st.lx, st.ly, nx, ny, st.erase);
-                          st.pts.push(nx, ny);
+                          const v = viewRef.current;
+                          st.pts.push(v.vx + nx * v.vw, v.vy + ny * v.vh);
                           st.lx = nx;
                           st.ly = ny;
                         }}
@@ -1811,7 +1842,8 @@ export default function DesignPage() {
                         onClick={(e) => {
                           if (!colorMode) return;
                           const r = e.currentTarget.getBoundingClientRect();
-                          setPending({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+                          const v = viewRef.current;
+                          setPending({ x: v.vx + ((e.clientX - r.left) / r.width) * v.vw, y: v.vy + ((e.clientY - r.top) / r.height) * v.vh });
                         }}
                         style={{ display: "block", width: "100%", height: "auto", touchAction: selMode === "pan" ? "auto" : "none", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
                       />
