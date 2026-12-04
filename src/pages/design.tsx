@@ -471,7 +471,7 @@ function drawLabel(
 let outlineImg: HTMLImageElement | null = null;
 if (typeof window !== "undefined") {
   outlineImg = new Image();
-  outlineImg.src = "/design/guide-outline.png";
+  outlineImg.src = "/design/guide-outline.png?v=2";
 }
 
 type Op =
