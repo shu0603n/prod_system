@@ -132,3 +132,10 @@ yarn dev                # http://localhost:3000
 | `src/pages/api/designs.ts` | 「画像を保存」の受け口（4種の画像を保存して DB 登録） |
 | `src/pages/api/admin/*` | 管理者専用API（ログイン・デザイン一覧/削除・注文一覧・画像配信） |
 | `amplify.yml` | Amplify ビルド設定 |
+
+## 海外IPのアクセス制限
+
+- アプリ側（`src/middleware.ts`）で、国コードが `ALLOWED_COUNTRIES`（既定 `JP`）以外のアクセスを 403 にする。国コードは `x-vercel-ip-country`（Vercel）/ `cloudfront-viewer-country`（Amplify=CloudFront）ヘッダーから取得。取得できない場合（ローカル開発等）は許可。
+- Amplify で `CloudFront-Viewer-Country` がアプリに届かない場合は、コンソールのカスタムヘッダー/ポリシー設定を確認する。
+- 本番ではアプリ側に加え、**AWS WAF の Geo match ルール**（Amplify Hosting の Firewall 設定、または CloudFront Geographic restrictions）で日本以外をブロックすると、アプリに届く前に遮断できて確実。
+- VPN・プロキシ経由の海外/国内IP偽装までは防げない。
