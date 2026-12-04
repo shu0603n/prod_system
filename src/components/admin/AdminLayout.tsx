@@ -32,6 +32,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 const NAV: { href: string; label: string; icon: IconName }[] = [
   { href: "/admin", label: "ダッシュボード", icon: "home" },
   { href: "/admin/orders", label: "注文管理表", icon: "order" },
+  { href: "/admin/customers", label: "顧客管理", icon: "users" },
   { href: "/admin/parameters", label: "パラメータ管理", icon: "params" },
   { href: "/admin/links", label: "ページリンク", icon: "link" },
   { href: "/admin/users", label: "アカウント管理", icon: "users" },
