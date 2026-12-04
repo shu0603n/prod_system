@@ -677,6 +677,9 @@ export default function DesignPage() {
   const [bgOffY, setBgOffY] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
+  const [sheetDy, setSheetDy] = useState(0);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const sheetStartY = useRef<number | null>(null);
   const [headerH, setHeaderH] = useState(96);
   const [sheetMax, setSheetMax] = useState(300);
   const headRef = useRef<HTMLDivElement>(null);
@@ -1308,8 +1311,28 @@ export default function DesignPage() {
               hidden={!sheetOpen}
               style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: sheetOpen ? "block" : "none", animation: "sheetUp .22s ease-out" }}
             >
-             <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px" }}>
+             <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)", transform: `translateY(${sheetDy}px)`, transition: sheetDragging ? "none" : "transform .2s ease-out" }}>
+              <div
+                onPointerDown={(e) => {
+                  if ((e.target as HTMLElement).closest("button")) return;
+                  sheetStartY.current = e.clientY;
+                  setSheetDragging(true);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  if (sheetStartY.current !== null) setSheetDy(Math.max(0, e.clientY - sheetStartY.current));
+                }}
+                onPointerUp={() => {
+                  if (sheetStartY.current === null) return;
+                  const close = sheetDy > 70;
+                  sheetStartY.current = null;
+                  setSheetDragging(false);
+                  setSheetDy(0);
+                  if (close) setSheetOpen(false);
+                }}
+                onPointerCancel={() => { sheetStartY.current = null; setSheetDragging(false); setSheetDy(0); }}
+                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px", touchAction: "none", cursor: "grab" }}
+              >
                 <div aria-hidden style={{ position: "absolute", left: "50%", top: 6, width: 40, height: 4, borderRadius: 2, background: "#44444c", transform: "translateX(-50%)" }} />
                 <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "写真・ロゴをアップロード" : panel === "ai" ? "AI背景生成・拡張" : "文字を追加"}</b>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
@@ -1610,10 +1633,6 @@ export default function DesignPage() {
              </div>
             </div>
 
-            <button style={{ ...btnGold, width: "100%", height: 52, fontSize: 16, marginTop: 12 }} onClick={goTo3D}>
-              3Dボトルで確認する ›
-            </button>
-
             {precise && photoSrc && (
               <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px", borderBottom: "1px solid #2a2a2f" }}>
@@ -1760,6 +1779,10 @@ export default function DesignPage() {
               style={{ display: "block", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, background: "#16161a" }}
             />
           </section>
+
+          <button style={{ ...btnGold, width: "100%", height: 56, fontSize: 17, marginTop: 28 }} onClick={goTo3D}>
+            画像を作成する ›
+          </button>
         </div>
         {toast && (
           <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 20, maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 20, textAlign: "center" }}>{toast}</div>
