@@ -42,7 +42,7 @@ export default function AdminLogin() {
     <>
       <Head>
         <title>管理者ログイン</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="robots" content="noindex" />
       </Head>
       <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontFamily: "'Noto Sans JP', system-ui, sans-serif" }}>

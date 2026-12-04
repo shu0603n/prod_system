@@ -18,7 +18,7 @@ export default function Forgot() {
   const field: React.CSSProperties = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, height: 46, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 };
   return (
     <>
-      <Head><title>パスワード再設定</title><meta name="viewport" content="width=device-width, initial-scale=1" /><meta name="robots" content="noindex" /></Head>
+      <Head><title>パスワード再設定</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" /><meta name="robots" content="noindex" /></Head>
       <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontFamily: "'Noto Sans JP', system-ui, sans-serif" }}>
         <form onSubmit={submit} style={{ width: "100%", maxWidth: 380, background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 12, padding: 24 }}>
           <h1 style={{ margin: "0 0 12px", fontSize: 20 }}>パスワード再設定</h1>
