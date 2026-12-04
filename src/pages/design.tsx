@@ -828,10 +828,13 @@ export default function DesignPage() {
   const render = useCallback(() => {
     if (labelCanvas.current)
       drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
-    // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）
+  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
+
+  // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）。内容が変わるのは ON/OFF のときだけ
+  useEffect(() => {
     if (guideCanvas.current)
-      drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, layer: "guide" });
-  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, showGuide, fontTick]);
+      drawLabel(guideCanvas.current, { taste: "lux", extend: true, fit: true, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, layer: "guide" });
+  }, [showGuide, fontTick]);
 
   useEffect(() => {
     const c = labelCanvas.current;
@@ -871,10 +874,14 @@ export default function DesignPage() {
     if (outlineImg && !outlineImg.complete) outlineImg.addEventListener("load", () => setFontTick((n) => n + 1), { once: true });
   }, []);
 
+  // 連続した操作（スライダー・ドラッグ）は 1フレームに1回だけ描画する
   useEffect(() => {
-    render();
-    document.fonts?.ready.then(render);
+    const id = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(id);
   }, [render]);
+  useEffect(() => {
+    document.fonts?.ready.then(() => setFontTick((n) => n + 1));
+  }, []);
 
   const onPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -967,8 +974,10 @@ export default function DesignPage() {
     ctx.restore();
   }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
 
+  // サンプルプレビューは画面外・操作中は重いので、少し待ってから描く
   useEffect(() => {
-    renderMask();
+    const t = window.setTimeout(renderMask, 220);
+    return () => window.clearTimeout(t);
   }, [renderMask, fontTick]);
 
   // 背景画像の生成（AI API → 未設定なら簡易生成）
