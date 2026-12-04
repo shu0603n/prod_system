@@ -1190,6 +1190,21 @@ export default function DesignPage() {
     };
   }, [tab, showGuide, sheetOpen]);
 
+  // 画像編集中（設定シートを開いている間）は、ページをスクロールさせず画像を固定
+  useEffect(() => {
+    if (!(sheetOpen && tab === "2d")) return;
+    // sticky を保つため overflow は触らず、シート内以外のスクロール操作だけを止める
+    const block = (e: Event) => {
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-scroll-ok]")) e.preventDefault();
+    };
+    document.addEventListener("touchmove", block, { passive: false });
+    document.addEventListener("wheel", block, { passive: false });
+    return () => {
+      document.removeEventListener("touchmove", block);
+      document.removeEventListener("wheel", block);
+    };
+  }, [sheetOpen, tab]);
+
   const openSheet = (p: Panel) => {
     if (sheetOpen && panel === p) setSheetOpen(false);
     else {
@@ -1199,7 +1214,7 @@ export default function DesignPage() {
       const a = anchorRef.current;
       if (a) {
         const top = a.getBoundingClientRect().top + window.scrollY - headerH;
-        if (window.scrollY < top) window.scrollTo({ top, behavior: "smooth" });
+        if (window.scrollY < top) window.scrollTo({ top });
       }
     }
   };
@@ -1219,7 +1234,7 @@ export default function DesignPage() {
       <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
         <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 16px calc(96px + env(safe-area-inset-bottom))" }}>
           <div ref={headRef} style={{ position: "sticky", top: 0, zIndex: 40, background: "#0d0d0f", margin: "0 -16px", padding: "calc(8px + env(safe-area-inset-top)) 16px 4px", boxShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
-                    <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
+                    <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>AIオリシャンメーカー</h1>
             <button
               style={{ ...btnGold, height: 44, minWidth: 110, fontSize: 13 }}
@@ -1228,10 +1243,10 @@ export default function DesignPage() {
               完了・注文
             </button>
           </header>
-          <div role="tablist" style={{ display: "flex", background: "#1c1c20", borderRadius: 12, padding: 3, marginBottom: 8 }}>
+          </div>
+          <div role="tablist" style={{ display: "flex", background: "#1c1c20", borderRadius: 12, padding: 3, marginTop: 8, marginBottom: 4 }}>
             <button role="tab" aria-selected={tab === "2d"} style={tabBtn(tab === "2d")} onClick={() => setTab("2d")}>2Dデザイン編集</button>
             <button role="tab" aria-selected={tab === "3d"} style={tabBtn(tab === "3d")} onClick={goTo3D}>3Dボトルプレビュー</button>
-          </div>
           </div>
           <nav aria-label="手順" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#a9a39a", margin: "10px 0 8px" }}>
             <span>1.素材アップ</span><span aria-hidden>→</span>
@@ -1299,7 +1314,7 @@ export default function DesignPage() {
                 <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "写真・ロゴをアップロード" : panel === "ai" ? "AI背景生成・拡張" : "文字を追加"}</b>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
               </div>
-              <div style={{ maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
+              <div data-scroll-ok style={{ maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
               {panel === "upload" && (
                 <div>
                   <input ref={photoInput} type="file" accept="image/*" onChange={onPhoto} hidden />
@@ -1610,7 +1625,7 @@ export default function DesignPage() {
                   <button onClick={() => { setPending(null); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
                 </div>
 
-                <div style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", background: "#0a0a0c", display: "flex" }}>
+                <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", background: "#0a0a0c", display: "flex" }}>
                   <canvas
                     ref={eraseCanvas}
                     role="img"
