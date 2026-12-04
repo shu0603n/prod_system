@@ -36,7 +36,7 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
         setBusy(false);
       }}
     >
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(220px,100%),1fr))", gap: 12 }}>
         {ORDER_COLUMNS.filter((c) => !SKIP.has(c.key as string)).map((c) => {
           const k = c.key as string;
           if (k === "status")

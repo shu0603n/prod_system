@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import Head from "next/head";
 import Link from "next/link";
@@ -64,6 +65,10 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 .adm-body{padding:32px 40px 56px}
 .adm-burger{display:none;width:40px;height:40px;border-radius:50%;border:0;background:#eaf0f3;cursor:pointer;place-items:center;color:#4d595e}
 .adm-scrim{display:none}
+.adm-portal,.adm-portal *{box-sizing:border-box;font-family:inherit}
+.adm-portal{position:relative;z-index:100;font-family:'Noto Sans JP','Plus Jakarta Sans',system-ui,sans-serif;color:#1b2124}
+.adm-portal>div{overflow:hidden;overscroll-behavior:contain}
+.adm-portal [role=dialog]{overflow-x:hidden!important;max-width:100%}
 .adm-bleed{margin:0 -40px;background:#fff;border-bottom:1px solid #d8e2e8}
 .adm-bleed:first-child{margin-top:-32px}
 .adm-pad{padding:36px 40px}
@@ -113,6 +118,12 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 }
 `;
 
+/** zoom の外（body直下）に出すポータル。iOS Safari で zoom 内の position:fixed がずれて横スライドするのを防ぐ */
+export function Portal({ children }: { children: ReactNode }) {
+  const [ok, setOk] = useState(false);
+  useEffect(() => setOk(true), []);
+  return ok ? createPortal(<div className="adm-portal">{children}</div>, document.body) : null;
+}
 const ICON_EDIT = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
 const ICON_DEL = "M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3";
 export function IconSvg({ kind }: { kind: "edit" | "del" }) {

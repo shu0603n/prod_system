@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import AdminLayout, { IconSvg } from "../../components/admin/AdminLayout";
+import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
 import { PARAM_CATEGORIES } from "../../lib/parameterDefaults";
 
 type Variety = { name: string; description: string };
@@ -139,6 +139,7 @@ export default function ParametersPage() {
       </div>
 
       {edit && (
+        <Portal>
         <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.5)", display: "grid", placeItems: "center", padding: 16, zIndex: 100 }} onClick={() => setEdit(null)}>
           <form className="adm-card" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); void submitEdit(); }} style={{ width: "100%", maxWidth: 400, padding: 20 }}>
             <h2 className="adm-h2">{label}を{edit.idx === null ? "追加" : "編集"}</h2>
@@ -149,9 +150,11 @@ export default function ParametersPage() {
             </div>
           </form>
         </div>
+        </Portal>
       )}
 
       {pdlg && (
+        <Portal>
         <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.5)", display: "grid", placeItems: "center", padding: 16, zIndex: 100 }} onClick={() => setPdlg(null)}>
           <div className="adm-card" role="dialog" aria-modal="true" aria-label="商品の編集" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 720, maxHeight: "92vh", overflowY: "auto", padding: 20 }}>
             <h2 className="adm-h2">{pdlg.id ? "商品を編集" : "商品を追加"}</h2>
@@ -189,6 +192,7 @@ export default function ParametersPage() {
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </AdminLayout>
   );

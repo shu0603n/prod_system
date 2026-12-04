@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Link from "next/link";
-import AdminLayout from "../../components/admin/AdminLayout";
+import AdminLayout, { Portal } from "../../components/admin/AdminLayout";
 
 /** ページへのリンク（パラメータを指定して開く） */
 
@@ -68,6 +68,7 @@ export default function LinksPage() {
 
 
       {dlg && (
+        <Portal>
         <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setDlg(null)}>
           <div className="adm-card" role="dialog" aria-modal="true" aria-labelledby="dlg-t" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 460, padding: 20, maxHeight: "90vh", overflowY: "auto" }}>
             <h2 id="dlg-t" className="adm-h2">{dlg.title}</h2>
@@ -92,6 +93,7 @@ export default function LinksPage() {
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </AdminLayout>
   );

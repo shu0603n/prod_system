@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
-import AdminLayout, { IconSvg } from "../../components/admin/AdminLayout";
+import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
 import { ORDER_COLUMNS, STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
 import { removeDesign } from "../../lib/savedDesigns";
 
@@ -152,15 +152,18 @@ export default function OrdersPage() {
       </div>
 
       {adding && (
+        <Portal>
         <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setAdding(false)}>
           <div className="adm-card" role="dialog" aria-modal="true" aria-label="注文を手動で追加" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 820, maxHeight: "92vh", overflowY: "auto", padding: 20 }}>
             <h2 className="adm-h2">注文を手動で追加</h2>
             <OrderForm initial={emptyOrder} submitLabel="追加する" onSubmit={add} onCancel={() => setAdding(false)} />
           </div>
         </div>
+        </Portal>
       )}
 
       {view?.design && (
+        <Portal>
         <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setView(null)}>
           <div className="adm-card" role="dialog" aria-modal="true" aria-label="注文の画像" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 920, maxHeight: "92vh", overflowY: "auto", padding: 20 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
@@ -182,6 +185,7 @@ export default function OrdersPage() {
             </div>
           </div>
         </div>
+        </Portal>
       )}
     </AdminLayout>
   );
