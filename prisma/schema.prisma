@@ -61,6 +61,7 @@ model Customer {
   address    String?
   media      String?
   note       String?
+  lineUserId String?  @unique // LINE公式アカウントの友達（userId）
   createdAt  DateTime @default(now())
   orders     Order[]
 }
