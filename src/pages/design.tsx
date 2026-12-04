@@ -286,6 +286,9 @@ function drawLabel(
     bgImage?: CanvasImageSource | null;
     maskOutside?: boolean;
     overflow?: boolean;
+    bgZoom?: number;
+    bgOffX?: number;
+    bgOffY?: number;
   },
 ) {
   const layer = opts.layer ?? "all";
@@ -304,12 +307,12 @@ function drawLabel(
       const bw = (opts.bgImage as HTMLImageElement).width, bh = (opts.bgImage as HTMLImageElement).height;
       const rx = opts.extend ? 0 : mm(FRONT_X), ry = opts.extend ? 0 : mm(FRONT_Y);
       const rw = opts.extend ? W : mm(FRONT_W), rh = opts.extend ? H : mm(FRONT_H);
-      const k = Math.max(rw / bw, rh / bh);
+      const k = Math.max(rw / bw, rh / bh) * (opts.bgZoom ?? 1);
       ctx.save();
       ctx.beginPath();
       ctx.rect(rx, ry, rw, rh);
       ctx.clip();
-      ctx.drawImage(opts.bgImage, rx + (rw - bw * k) / 2, ry + (rh - bh * k) / 2, bw * k, bh * k);
+      ctx.drawImage(opts.bgImage, rx + (rw - bw * k) / 2 + ((opts.bgOffX ?? 0) / 100) * rw, ry + (rh - bh * k) / 2 + ((opts.bgOffY ?? 0) / 100) * rh, bw * k, bh * k);
       ctx.restore();
     }
   }
@@ -643,6 +646,11 @@ export default function DesignPage() {
   const [hideText, setHideText] = useState(false);
   const [showGuide, setShowGuide] = useState(true);
   const [overflow, setOverflow] = useState(false);
+  const [bgZoom, setBgZoom] = useState(100);
+  const [bgOffX, setBgOffX] = useState(0);
+  const [bgOffY, setBgOffY] = useState(0);
+  const [dragTarget, setDragTarget] = useState<"photo" | "bg">("photo");
+  const bgInput = useRef<HTMLInputElement>(null);
   const shownTexts = hideText ? [] : texts;
   const maskCanvas = useRef<HTMLCanvasElement>(null);
   const guideCanvas = useRef<HTMLCanvasElement>(null);
@@ -655,8 +663,9 @@ export default function DesignPage() {
   const textsRef = useRef(texts);
   textsRef.current = texts;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number; photo?: boolean; ox?: number; oy?: number } | null>(null);
+  const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number; photo?: boolean; bg?: boolean; ox?: number; oy?: number } | null>(null);
   const photoRef = useRef({ zoom: 100, offX: 0, offY: 0, has: false });
+  const bgRef = useRef({ zoom: 100, offX: 0, offY: 0, has: false, target: "photo" as "photo" | "bg", extend: true });
   const measureCtx = useRef<CanvasRenderingContext2D | null>(null);
 
   const toMM = (e: { clientX: number; clientY: number }) => {
@@ -684,7 +693,8 @@ export default function DesignPage() {
       const [a, b] = Array.from(pointers.current.values());
       const d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1;
       if (gesture.current?.photo) {
-        gesture.current = { idx: -1, mode: "pinch", photo: true, dx: 0, dy: 0, d0, s0: photoRef.current.zoom };
+        const isBg = !!gesture.current.bg;
+        gesture.current = { idx: -1, mode: "pinch", photo: true, bg: isBg, dx: 0, dy: 0, d0, s0: isBg ? bgRef.current.zoom : photoRef.current.zoom };
         return;
       }
       const idx = gesture.current ? gesture.current.idx : textIdx;
@@ -694,8 +704,11 @@ export default function DesignPage() {
     const m = toMM(e);
     const idx = hitText(m.x, m.y);
     if (idx < 0) {
-      // 文字に当たらなければ写真をドラッグ
-      if (photoRef.current.has) {
+      // 文字に当たらなければ、選択中の対象（背景 / 写真）をドラッグ
+      if (bgRef.current.target === "bg" && bgRef.current.has) {
+        setPanel("ai");
+        gesture.current = { idx: -1, mode: "drag", photo: true, bg: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: bgRef.current.offX, oy: bgRef.current.offY };
+      } else if (photoRef.current.has) {
         setPanel("upload");
         gesture.current = { idx: -1, mode: "drag", photo: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: photoRef.current.offX, oy: photoRef.current.offY };
       } else gesture.current = null;
@@ -710,6 +723,18 @@ export default function DesignPage() {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gesture.current;
     if (!g) return;
+    if (g.photo && g.bg) {
+      if (g.mode === "pinch" && pointers.current.size >= 2) {
+        const [a, b] = Array.from(pointers.current.values());
+        setBgZoom(clamp(Math.round(g.s0 * (Math.hypot(a.x - b.x, a.y - b.y) / g.d0)), 20, 400));
+      } else if (g.mode === "drag") {
+        const m = toMM(e);
+        const rw = bgRef.current.extend ? A4_W : FRONT_W, rh = bgRef.current.extend ? A4_H : FRONT_H;
+        setBgOffX(clamp(Math.round((g.ox ?? 0) + ((m.x - g.dx) / rw) * 100), -200, 200));
+        setBgOffY(clamp(Math.round((g.oy ?? 0) + ((m.y - g.dy) / rh) * 100), -200, 200));
+      }
+      return;
+    }
     if (g.photo) {
       if (g.mode === "pinch" && pointers.current.size >= 2) {
         const [a, b] = Array.from(pointers.current.values());
@@ -743,11 +768,11 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: false });
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）
     if (guideCanvas.current)
       drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, maskOutside: !showGuide, layer: "guide" });
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow, showGuide, fontTick]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, showGuide, fontTick]);
 
   useEffect(() => {
     const c = labelCanvas.current;
@@ -757,6 +782,11 @@ export default function DesignPage() {
       const mx = ((e.clientX - r.left) / r.width) * A4_W, my = ((e.clientY - r.top) / r.height) * A4_H;
       const idx = hitText(mx, my);
       if (idx < 0) {
+        if (bgRef.current.target === "bg" && bgRef.current.has) {
+          e.preventDefault();
+          setBgZoom((z) => clamp(z + (e.deltaY < 0 ? 5 : -5), 20, 400));
+          return;
+        }
         if (!photoRef.current.has) return;
         e.preventDefault();
         setZoom((z) => clamp(z + (e.deltaY < 0 ? 5 : -5), 20, 300));
@@ -858,7 +888,7 @@ export default function DesignPage() {
     const c = maskCanvas.current;
     if (!c) return;
     const src = document.createElement("canvas");
-    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: false });
+    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     const side = FRONT_W * PX_PER_MM; // 130mm 四方
     c.width = side;
     c.height = side;
@@ -875,7 +905,7 @@ export default function DesignPage() {
     for (let yy = -side; yy < side * 1.6; yy += 28 * PX_PER_MM)
       for (let xx = -side; xx < side * 1.6; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
     ctx.restore();
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
 
   useEffect(() => {
     renderMask();
@@ -947,7 +977,7 @@ export default function DesignPage() {
   const registerDesign = useCallback(() => {
     const make = (layer: "all" | "noText" | "bg" | "photo") => {
       const big = document.createElement("canvas");
-      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, overflow, guides: false, layer });
+      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false, layer });
       const small = document.createElement("canvas");
       small.width = 594;
       small.height = 420;
@@ -965,15 +995,16 @@ export default function DesignPage() {
     });
     setToast(ok ? "管理者画面に登録しました（文字付き・文字なし・背景のみ・画像のみ）" : "保存容量が不足しているため登録できませんでした");
     window.setTimeout(() => setToast(""), 4000);
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, overflow]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
 
   // ---- 元に戻す / やり直す（Ctrl+Z / Ctrl+Y）----
-  const snap = { texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow };
+  const snap = { texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow, bgZoom, bgOffX, bgOffY };
   type Snap = typeof snap;
   const sameSnap = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k]);
   const hist = useRef<{ stack: Snap[]; idx: number } | null>(null);
   if (!hist.current) hist.current = { stack: [snap], idx: 0 };
   photoRef.current = { zoom, offX, offY, has: !!photo };
+  bgRef.current = { zoom: bgZoom, offX: bgOffX, offY: bgOffY, has: !!bgImage, target: dragTarget, extend };
   const snapRef = useRef(snap);
   snapRef.current = snap;
   const commit = () => {
@@ -989,10 +1020,10 @@ export default function DesignPage() {
     const t = window.setTimeout(commit, 350);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow]);
+  }, [texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow, bgZoom, bgOffX, bgOffY]);
   const applySnap = (sn: Snap) => {
     setTexts(sn.texts); setOps(sn.ops); setBgStrength(sn.bgStrength); setZoom(sn.zoom); setOffX(sn.offX); setOffY(sn.offY);
-    setTaste(sn.taste); setExtend(sn.extend); setFit(sn.fit); setBgImage(sn.bgImage); setPhotoSrc(sn.photoSrc); setOverflow(sn.overflow);
+    setTaste(sn.taste); setExtend(sn.extend); setFit(sn.fit); setBgImage(sn.bgImage); setPhotoSrc(sn.photoSrc); setOverflow(sn.overflow); setBgZoom(sn.bgZoom); setBgOffX(sn.bgOffX); setBgOffY(sn.bgOffY);
     setPending(null);
     setHistTick((n) => n + 1);
   };
@@ -1022,8 +1053,6 @@ export default function DesignPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   void histTick;
-  const canUndo = (hist.current?.idx ?? 0) > 0 || !sameSnap(snap, (hist.current as { stack: Snap[]; idx: number }).stack[(hist.current as { idx: number }).idx]);
-  const canRedo = (hist.current?.idx ?? 0) < (hist.current?.stack.length ?? 1) - 1;
 
   // 3D: 初回のみ three.js / main.js を読み込む
   const startThree = useCallback(async () => {
@@ -1049,7 +1078,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: false });
+    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -1059,7 +1088,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow, fontTick]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -1150,10 +1179,6 @@ export default function DesignPage() {
               <figcaption style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 4 }}>サイズ・注意事項（このガイドに沿ってデザインしてください）</figcaption>
             </figure>
             <div style={{ position: "relative" }}>
-              <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
-                <button onClick={undo} disabled={!canUndo} aria-label="元に戻す（Ctrl+Z）" style={{ flex: 1, minHeight: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: canUndo ? "#f4efe4" : "#666", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>↶ 元に戻す（Ctrl+Z）</button>
-                <button onClick={redo} disabled={!canRedo} aria-label="やり直す（Ctrl+Y）" style={{ flex: 1, minHeight: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: canRedo ? "#f4efe4" : "#666", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>↷ やり直す（Ctrl+Y）</button>
-              </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
                 <button
                   aria-pressed={hideText}
@@ -1353,6 +1378,23 @@ export default function DesignPage() {
                   >
                     {genState === "loading" ? "生成中…" : "✦ この内容で背景を生成する"}
                   </button>
+                  <input
+                    ref={bgInput}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const img = new Image();
+                      img.onload = () => { setBgImage(img); setCandSel(-1); setBgZoom(100); setBgOffX(0); setBgOffY(0); setDragTarget("bg"); };
+                      img.src = URL.createObjectURL(f);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button onClick={() => bgInput.current?.click()} style={{ width: "100%", minHeight: 48, marginTop: 8, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+                    背景画像を選択（手持ちの画像）
+                  </button>
                   {cands.length > 0 && (
                     <div style={{ marginTop: 10 }}>
                       <div style={{ fontSize: 12, color: "#d7d1c6", marginBottom: 6 }}>
@@ -1372,6 +1414,30 @@ export default function DesignPage() {
                           生成した背景を外す（テイストの背景に戻す）
                         </button>
                       )}
+                    </div>
+                  )}
+                  {bgImage && (
+                    <div style={{ marginTop: 10, border: "1px solid #2a2a2f", borderRadius: 8, padding: "8px 12px 10px" }}>
+                      <div style={{ fontSize: 13, color: "#d7d1c6", fontWeight: 700 }}>背景画像の調整（移動・拡大縮小）</div>
+                      <div role="radiogroup" aria-label="ドラッグで動かす対象" style={{ display: "flex", gap: 6, margin: "8px 0" }}>
+                        {([["bg", "背景をドラッグ"], ["photo", "写真をドラッグ"]] as const).map(([v, l]) => (
+                          <button key={v} role="radio" aria-checked={dragTarget === v} onClick={() => setDragTarget(v)} style={{ flex: 1, minHeight: 44, borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", border: `1px solid ${dragTarget === v ? GOLD : "#3a3a40"}`, background: dragTarget === v ? GOLD : "#151518", color: dragTarget === v ? "#1a1205" : "#d7d1c6" }}>{l}</button>
+                        ))}
+                      </div>
+                      <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 4px" }}>ラベル上で文字以外をドラッグ／ピンチ（PCはホイール）すると、選んだ対象が動きます。</p>
+                      {[
+                        ["bgz", "背景の拡大・縮小", bgZoom, setBgZoom, 20, 400, "%"],
+                        ["bgx", "背景の左右の位置", bgOffX, setBgOffX, -200, 200, ""],
+                        ["bgy", "背景の上下の位置", bgOffY, setBgOffY, -200, 200, ""],
+                      ].map(([id, label, val, set, mn, mx, unit]) => (
+                        <div key={id as string} style={{ marginTop: 4 }}>
+                          <label htmlFor={id as string} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
+                            <span>{label as string}</span><span style={{ color: GOLD, fontWeight: 700 }}>{val as number}{unit as string}</span>
+                          </label>
+                          <input id={id as string} type="range" min={mn as number} max={mx as number} step={1} value={val as number} onChange={(e) => (set as (v: number) => void)(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                        </div>
+                      ))}
+                      <button onClick={() => { setBgZoom(100); setBgOffX(0); setBgOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>背景の拡大・位置をリセット</button>
                     </div>
                   )}
                 </div>
