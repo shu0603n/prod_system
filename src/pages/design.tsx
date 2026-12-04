@@ -2120,7 +2120,7 @@ export default function DesignPage() {
 
 
           <button style={{ ...btnGold, width: "100%", height: 56, fontSize: 17, marginTop: 28 }} onClick={goTo3D}>
-            画像を作成する ›
+            3Dボトルで確認する ›
           </button>
         </div>
         {toast && (
