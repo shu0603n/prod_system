@@ -672,6 +672,7 @@ export default function DesignPage() {
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
   const [bgStrength, setBgStrength] = useState(0);
   const [ops, setOps] = useState<Op[]>([]);
+  const [redoStack, setRedoStack] = useState<{ op: Op; to: "pend" | "ops" }[]>([]);
   const [pend, setPend] = useState<Op[]>([]); // 確認待ちの透過操作（連続タップ・ペンの軌跡を溜める）
   const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore" | "pan">("brush");
   const [seedTol, setSeedTol] = useState(40);
@@ -904,7 +905,7 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoSrc(img); };
+    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoSrc(img); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -1475,7 +1476,7 @@ export default function DesignPage() {
                     </div>
                   )}
                   {photoSrc && (
-                    <button onClick={() => { setPhotoSrc(null); setHidePhoto(false); setOps([]); setPend([]); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                    <button onClick={() => { setPhotoSrc(null); setHidePhoto(false); setOps([]); setPend([]); setRedoStack([]); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                       写真を外す
                     </button>
                   )}
@@ -1798,7 +1799,34 @@ export default function DesignPage() {
                         {brushMode ? (selMode === "brush" ? "なぞった所が赤くなります。「削除する」で透明に" : "なぞった所が緑に。「元に戻す」で復元") : colorMode ? "タップした色の範囲が赤くなります（続けてタップで追加）" : "ドラッグで画像を動かして位置を合わせます"}
                       </div>
                     </div>
-                    <button aria-label="ひとつ戻す" disabled={ops.length === 0 && pend.length === 0} onClick={() => { if (pend.length) setPend((a) => a.slice(0, -1)); else setOps((a) => a.slice(0, -1)); }} style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length || pend.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><Icon name="undo" /></button>
+                    <button
+                      aria-label="ひとつ戻す"
+                      disabled={ops.length === 0 && pend.length === 0}
+                      onClick={() => {
+                        if (pend.length) {
+                          const op = pend[pend.length - 1];
+                          setPend((a) => a.slice(0, -1));
+                          setRedoStack((r) => [...r, { op, to: "pend" }]);
+                        } else if (ops.length) {
+                          const op = ops[ops.length - 1];
+                          setOps((a) => a.slice(0, -1));
+                          setRedoStack((r) => [...r, { op, to: "ops" }]);
+                        }
+                      }}
+                      style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length || pend.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
+                    ><Icon name="undo" /></button>
+                    <button
+                      aria-label="ひとつ進む"
+                      disabled={redoStack.length === 0}
+                      onClick={() => {
+                        const last = redoStack[redoStack.length - 1];
+                        if (!last) return;
+                        setRedoStack((r) => r.slice(0, -1));
+                        if (last.to === "pend") setPend((a) => [...a, last.op]);
+                        else setOps((a) => [...a, last.op]);
+                      }}
+                      style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: redoStack.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: redoStack.length ? "pointer" : "default", transform: "scaleX(-1)" }}
+                    ><Icon name="undo" /></button>
                     <button onClick={() => { setPend([]); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
                   </div>
 
@@ -1835,7 +1863,7 @@ export default function DesignPage() {
                         onPointerUp={() => {
                           const st = strokeRef.current;
                           strokeRef.current = null;
-                          if (st) setPend((a) => [...a, { kind: "stroke", pts: st.pts, r: brushR / 100, erase: st.erase }]);
+                          if (st) { setPend((a) => [...a, { kind: "stroke", pts: st.pts, r: brushR / 100, erase: st.erase }]); setRedoStack([]); }
                         }}
                         onPointerCancel={() => { strokeRef.current = null; }}
                         onPointerLeave={() => { if (ringRef.current && !strokeRef.current) ringRef.current.style.display = "none"; }}
@@ -1843,6 +1871,7 @@ export default function DesignPage() {
                           if (!colorMode) return;
                           const r = e.currentTarget.getBoundingClientRect();
                           const v = viewRef.current;
+                          setRedoStack([]);
                           setPend((a) => [...a, { kind: "color", x: v.vx + ((e.clientX - r.left) / r.width) * v.vw, y: v.vy + ((e.clientY - r.top) / r.height) * v.vh, tol: seedTol, global: selMode === "global" }]);
                         }}
                         style={{ display: "block", width: "100%", height: "auto", touchAction: selMode === "pan" ? "pan-x pan-y" : "none", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
@@ -1859,8 +1888,8 @@ export default function DesignPage() {
                           <div style={{ fontSize: 13, fontWeight: 700 }}>{onlyRestore ? "緑の部分を元に戻しますか？" : "赤くなっている部分を削除しますか？"}（{pend.length}か所）</div>
                           <div style={{ fontSize: 11, color: "#d7a9a9" }}>続けてタップ／なぞると選択範囲を追加できます</div>
                           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                            <button onClick={() => { setOps((a) => [...a, ...pend]); setPend([]); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>{onlyRestore ? "元に戻す" : "削除する"}</button>
-                            <button onClick={() => setPend([])} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+                            <button onClick={() => { setOps((a) => [...a, ...pend]); setPend([]); setRedoStack([]); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>{onlyRestore ? "元に戻す" : "削除する"}</button>
+                            <button onClick={() => { setPend([]); setRedoStack([]); }} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
                           </div>
                         </div>
                       );
@@ -1892,7 +1921,7 @@ export default function DesignPage() {
                         </button>
                       ))}
                     </div>
-                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPend([]); }} style={{ width: "100%", minHeight: 36, marginTop: 6, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
+                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPend([]); setRedoStack([]); }} style={{ width: "100%", minHeight: 36, marginTop: 6, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
                   </div>
                 </div>
               );
