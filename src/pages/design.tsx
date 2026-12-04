@@ -714,6 +714,8 @@ export default function DesignPage() {
   const headRef = useRef<HTMLDivElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const sheetHeadRef = useRef<HTMLDivElement>(null);
   const [dragTarget, setDragTarget] = useState<"photo" | "bg">("photo");
   const bgInput = useRef<HTMLInputElement>(null);
   const shownTexts = hideText ? [] : texts;
@@ -1233,19 +1235,26 @@ export default function DesignPage() {
     const measure = () => {
       const h = headRef.current?.offsetHeight ?? 96;
       const c = stickyRef.current?.offsetHeight ?? 280;
+      void c;
       setHeaderH(h);
-      setSheetMax(Math.max(170, window.innerHeight - h - c - 136));
+      // シートの上端が、固定表示されている画像の下端より上に出ないように高さを決める
+      const imgBottom = stickyRef.current?.getBoundingClientRect().bottom ?? 0;
+      const navTop = navRef.current?.getBoundingClientRect().top ?? window.innerHeight - 64;
+      const headH = sheetHeadRef.current?.offsetHeight ?? 56;
+      setSheetMax(Math.max(120, Math.floor(navTop - imgBottom - headH - 2)));
     };
     measure();
     window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, { passive: true });
     const ro = new ResizeObserver(measure);
     if (headRef.current) ro.observe(headRef.current);
     if (stickyRef.current) ro.observe(stickyRef.current);
     return () => {
       window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", measure);
       ro.disconnect();
     };
-  }, [tab, showGuide, sheetOpen]);
+  }, [tab, showGuide, sheetOpen, panel]);
 
   // 精密モード・フォント選択中は、ページ全体のピンチ拡大（iOS）を止めてフッターが動かないようにする
   useEffect(() => {
@@ -1389,6 +1398,7 @@ export default function DesignPage() {
             >
              <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)", transform: `translateY(${sheetDy}px)`, transition: sheetDragging ? "none" : "transform .2s ease-out" }}>
               <div
+                ref={sheetHeadRef}
                 onPointerDown={(e) => {
                   if ((e.target as HTMLElement).closest("button")) return;
                   sheetStartY.current = e.clientY;
@@ -1413,7 +1423,7 @@ export default function DesignPage() {
                 <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "写真・ロゴをアップロード" : panel === "ai" ? "AI背景生成・拡張" : "文字を追加"}</b>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
               </div>
-              <div data-scroll-ok style={{ maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
+              <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
               {panel === "upload" && (
                 <div>
                   <input ref={photoInput} type="file" accept="image/*" onChange={onPhoto} hidden />
@@ -1955,6 +1965,7 @@ export default function DesignPage() {
             })()}
 
             <nav
+              ref={navRef}
               aria-label="編集メニュー"
               style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}
             >
