@@ -54,18 +54,92 @@ interface TextItem {
   amount: number; // 湾曲: 弧の角度(°) / 斜め: 傾き(°) / 斜体: 傾き(°)
   x: number; // mm（A4上）
   y: number; // mm（ベースライン）
+  opacity: number; // 0-100
+  grad: boolean;
+  color2: string;
+  gradAngle: number; // 0=左→右 90=上→下
+  strokeW: number; // mm（縁取り）
+  strokeColor: string;
+  shadowBlur: number; // mm
+  shadowDist: number; // mm
+  shadowColor: string;
+  spacing: number; // mm（字間）
 }
+const DETAIL_DEFAULT = { opacity: 100, grad: false, color2: "#ffffff", gradAngle: 90, strokeW: 0, strokeColor: "#000000", shadowBlur: 0, shadowDist: 0, shadowColor: "#000000", spacing: 0 };
 
 const FONTS = [
-  { name: "Noto Serif JP", label: "明朝（Noto Serif）" },
-  { name: "Noto Sans JP", label: "ゴシック（Noto Sans）" },
-  { name: "Shippori Mincho", label: "しっぽり明朝" },
-  { name: "Zen Maru Gothic", label: "丸ゴシック" },
-  { name: "Dela Gothic One", label: "極太ゴシック" },
-  { name: "Yuji Syuku", label: "筆風（Yuji Syuku）" },
-  { name: "Playfair Display", label: "Playfair（英字）" },
-  { name: "Pinyon Script", label: "筆記体（英字）" },
+  { name: "Noto Serif JP", label: "明朝（Noto Serif）", spec: "wght@400;700;900", group: "日本語" },
+  { name: "Noto Sans JP", label: "ゴシック（Noto Sans）", spec: "wght@400;700;900", group: "日本語" },
+  { name: "Shippori Mincho", label: "しっぽり明朝", spec: "wght@400;500;600;700;800", group: "日本語" },
+  { name: "Zen Old Mincho", label: "Zen オールド明朝", spec: "wght@400;700;900", group: "日本語" },
+  { name: "Zen Antique", label: "Zen アンティーク", spec: "", group: "日本語" },
+  { name: "Kaisei Decol", label: "解星デコール", spec: "wght@400;700", group: "日本語" },
+  { name: "Kaisei Tokumin", label: "解星特ミン", spec: "wght@400;700;800", group: "日本語" },
+  { name: "Sawarabi Mincho", label: "さわらび明朝", spec: "", group: "日本語" },
+  { name: "Hina Mincho", label: "ひな明朝", spec: "", group: "日本語" },
+  { name: "Yuji Syuku", label: "筆風・粛", spec: "", group: "日本語" },
+  { name: "Yuji Boku", label: "筆風・墨", spec: "", group: "日本語" },
+  { name: "Zen Maru Gothic", label: "丸ゴシック", spec: "wght@400;700;900", group: "日本語" },
+  { name: "Zen Kaku Gothic New", label: "Zen 角ゴシック", spec: "wght@400;700;900", group: "日本語" },
+  { name: "M PLUS Rounded 1c", label: "M+ 丸ゴシック", spec: "wght@400;700;900", group: "日本語" },
+  { name: "M PLUS 1p", label: "M+ 1p", spec: "wght@400;700;900", group: "日本語" },
+  { name: "Kosugi Maru", label: "小杉丸ゴシック", spec: "", group: "日本語" },
+  { name: "Sawarabi Gothic", label: "さわらびゴシック", spec: "", group: "日本語" },
+  { name: "Dela Gothic One", label: "極太ゴシック", spec: "", group: "日本語" },
+  { name: "RocknRoll One", label: "ロックンロール", spec: "", group: "日本語" },
+  { name: "Reggae One", label: "レゲエ", spec: "", group: "日本語" },
+  { name: "Rampart One", label: "ランパート（立体）", spec: "", group: "日本語" },
+  { name: "Stick", label: "スティック", spec: "", group: "日本語" },
+  { name: "Train One", label: "トレイン", spec: "", group: "日本語" },
+  { name: "DotGothic16", label: "ドットゴシック", spec: "", group: "日本語" },
+  { name: "Potta One", label: "ポッタ（ぽってり）", spec: "", group: "日本語" },
+  { name: "Mochiy Pop One", label: "モチィポップ", spec: "", group: "日本語" },
+  { name: "Yusei Magic", label: "油性マジック", spec: "", group: "日本語" },
+  { name: "Klee One", label: "クレー（手書き教科書）", spec: "wght@400;600", group: "日本語" },
+  { name: "Yomogi", label: "よもぎ（手書き）", spec: "", group: "日本語" },
+  { name: "Kiwi Maru", label: "キウイ丸", spec: "", group: "日本語" },
+  { name: "Zen Kurenaido", label: "Zen 紅道", spec: "", group: "日本語" },
+  { name: "Hachi Maru Pop", label: "はちまるポップ", spec: "", group: "日本語" },
+  { name: "Playfair Display", label: "Playfair（英字）", spec: "wght@400;700;900", group: "英字" },
+  { name: "Cinzel", label: "Cinzel（英字ローマン）", spec: "wght@400;700;900", group: "英字" },
+  { name: "Cinzel Decorative", label: "Cinzel Decorative", spec: "wght@400;700;900", group: "英字" },
+  { name: "Cormorant Garamond", label: "Cormorant Garamond", spec: "wght@400;700", group: "英字" },
+  { name: "Abril Fatface", label: "Abril Fatface", spec: "", group: "英字" },
+  { name: "Montserrat", label: "Montserrat", spec: "wght@400;700;900", group: "英字" },
+  { name: "Oswald", label: "Oswald", spec: "wght@400;700", group: "英字" },
+  { name: "Bebas Neue", label: "Bebas Neue", spec: "", group: "英字" },
+  { name: "Righteous", label: "Righteous", spec: "", group: "英字" },
+  { name: "Orbitron", label: "Orbitron", spec: "wght@400;700;900", group: "英字" },
+  { name: "Pinyon Script", label: "筆記体 Pinyon", spec: "", group: "英字" },
+  { name: "Great Vibes", label: "筆記体 Great Vibes", spec: "", group: "英字" },
+  { name: "Allura", label: "筆記体 Allura", spec: "", group: "英字" },
+  { name: "Alex Brush", label: "筆記体 Alex Brush", spec: "", group: "英字" },
+  { name: "Sacramento", label: "筆記体 Sacramento", spec: "", group: "英字" },
+  { name: "Dancing Script", label: "筆記体 Dancing", spec: "wght@400;700", group: "英字" },
+  { name: "Lobster", label: "Lobster", spec: "", group: "英字" },
+  { name: "Pacifico", label: "Pacifico", spec: "", group: "英字" },
 ];
+
+/** Google Fonts を使われたときだけ読み込む */
+const fontLinks = new Map<string, Promise<void>>();
+function ensureFont(name: string): Promise<void> {
+  const f = FONTS.find((x) => x.name === name);
+  if (!f) return Promise.resolve();
+  let pr = fontLinks.get(name);
+  if (!pr) {
+    pr = new Promise<void>((resolve) => {
+      const l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g, "+")}${f.spec ? ":" + f.spec : ""}&display=swap`;
+      l.onload = () => resolve();
+      l.onerror = () => resolve();
+      document.head.appendChild(l);
+    });
+    fontLinks.set(name, pr);
+  }
+  return pr;
+}
+
 const SHAPES: { id: Shape; label: string }[] = [
   { id: "normal", label: "通常" },
   { id: "arc", label: "湾曲（上に凸）" },
@@ -74,10 +148,16 @@ const SHAPES: { id: Shape; label: string }[] = [
   { id: "skew", label: "斜体（傾斜）" },
 ];
 const INITIAL_TEXTS: TextItem[] = [
-  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 136 },
-  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 156 },
-  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, shape: "normal", amount: 0, x: 148.5, y: 167.5 },
+  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 136, ...DETAIL_DEFAULT },
+  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 156, ...DETAIL_DEFAULT },
+  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, shape: "normal", amount: 0, x: 148.5, y: 167.5, ...DETAIL_DEFAULT },
 ];
+
+function mix(c1: string, c2: string, t: number) {
+  const h = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const a = h(c1), b = h(c2);
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
+}
 
 function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
   if (!t.text) return;
@@ -85,31 +165,63 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
   const px = mm(t.size);
   ctx.save();
   ctx.font = `${t.weight} ${px}px "${t.font}", serif`;
-  ctx.fillStyle = t.color;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
+  ctx.lineJoin = "round";
+  ctx.globalAlpha = t.opacity / 100;
+  const sp = mm(t.spacing);
+  const c = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
+  if ("letterSpacing" in c) c.letterSpacing = `${sp}px`;
   const x = mm(t.x), y = mm(t.y);
-  if (t.shape === "normal") {
-    ctx.fillText(t.text, x, y);
-  } else if (t.shape === "slant") {
+
+  const paint = (str: string, fill: string | CanvasGradient) => {
+    if (t.shadowBlur > 0 || t.shadowDist > 0) {
+      ctx.shadowColor = t.shadowColor;
+      ctx.shadowBlur = mm(t.shadowBlur);
+      ctx.shadowOffsetX = mm(t.shadowDist);
+      ctx.shadowOffsetY = mm(t.shadowDist);
+    }
+    if (t.strokeW > 0) {
+      ctx.lineWidth = mm(t.strokeW) * 2;
+      ctx.strokeStyle = t.strokeColor;
+      ctx.strokeText(str, 0, 0);
+      ctx.shadowColor = "transparent";
+    }
+    ctx.fillStyle = fill;
+    ctx.fillText(str, 0, 0);
+  };
+  // ローカル座標（原点=文字のベースライン中央）でのグラデーション
+  const localFill = (w: number): string | CanvasGradient => {
+    if (!t.grad) return t.color;
+    const a = (t.gradAngle * Math.PI) / 180;
+    const hw = w / 2 + 1, hh = px * 0.5;
+    const cy = -px * 0.35;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const r = Math.abs(dx) * hw + Math.abs(dy) * hh;
+    const g = ctx.createLinearGradient(-dx * r, cy - dy * r, dx * r, cy + dy * r);
+    g.addColorStop(0, t.color);
+    g.addColorStop(1, t.color2);
+    return g;
+  };
+
+  if (t.shape === "normal" || t.shape === "slant" || t.shape === "skew") {
     ctx.translate(x, y);
-    ctx.rotate((t.amount * Math.PI) / 180);
-    ctx.fillText(t.text, 0, 0);
-  } else if (t.shape === "skew") {
-    const k = Math.tan((t.amount * Math.PI) / 180);
-    ctx.transform(1, 0, -k, 1, x + k * 0, y);
-    ctx.fillText(t.text, 0, 0);
+    if (t.shape === "slant") ctx.rotate((t.amount * Math.PI) / 180);
+    if (t.shape === "skew") ctx.transform(1, 0, -Math.tan((t.amount * Math.PI) / 180), 1, 0, 0);
+    paint(t.text, localFill(ctx.measureText(t.text).width));
   } else {
     // 湾曲: 1文字ずつ円弧上に配置
+    if ("letterSpacing" in c) c.letterSpacing = "0px";
     const chars = Array.from(t.text);
-    const widths = chars.map((c) => ctx.measureText(c).width);
-    const total = widths.reduce((a, b) => a + b, 0);
+    const widths = chars.map((ch) => ctx.measureText(ch).width + sp);
+    const total = widths.reduce((p, q) => p + q, 0);
     const arc = (Math.max(1, t.amount) * Math.PI) / 180;
     const R = total / arc;
     const up = t.shape === "arc";
     let acc = -total / 2;
-    chars.forEach((c, i) => {
+    chars.forEach((ch, i) => {
       const th = (acc + widths[i] / 2) / R;
+      const frac = (acc + widths[i] / 2 + total / 2) / total;
       acc += widths[i];
       ctx.save();
       if (up) {
@@ -119,7 +231,7 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
         ctx.translate(x + R * Math.sin(th), y - R + R * Math.cos(th));
         ctx.rotate(-th);
       }
-      ctx.fillText(c, 0, 0);
+      paint(ch, t.grad ? mix(t.color, t.color2, frac) : t.color);
       ctx.restore();
     });
   }
@@ -377,8 +489,72 @@ export default function DesignPage() {
   const [texts, setTexts] = useState<TextItem[]>(INITIAL_TEXTS);
   const [textIdx, setTextIdx] = useState(0);
   const [fontTick, setFontTick] = useState(0);
+  const [detailOpen, setDetailOpen] = useState(false);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
+  const patchAt = (idx: number, fn: (t: TextItem) => Partial<TextItem>) =>
+    setTexts((arr) => arr.map((t, i) => (i === idx ? { ...t, ...fn(t) } : t)));
+
+  // --- ドラッグで移動 / ピンチ・ホイールでサイズ変更 ---
+  const textsRef = useRef(texts);
+  textsRef.current = texts;
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number } | null>(null);
+  const measureCtx = useRef<CanvasRenderingContext2D | null>(null);
+
+  const toMM = (e: { clientX: number; clientY: number }) => {
+    const r = (labelCanvas.current as HTMLCanvasElement).getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * A4_W, y: ((e.clientY - r.top) / r.height) * A4_H };
+  };
+  const hitText = (mx: number, my: number) => {
+    if (!measureCtx.current) measureCtx.current = document.createElement("canvas").getContext("2d");
+    const ctx = measureCtx.current as CanvasRenderingContext2D;
+    for (let i = textsRef.current.length - 1; i >= 0; i--) {
+      const t = textsRef.current[i];
+      if (!t.text) continue;
+      ctx.font = `${t.weight} ${t.size * PX_PER_MM}px "${t.font}", serif`;
+      const w = ctx.measureText(t.text).width / PX_PER_MM;
+      const pad = 3;
+      if (mx >= t.x - w / 2 - pad && mx <= t.x + w / 2 + pad && my >= t.y - t.size - pad && my <= t.y + t.size * 0.3 + pad) return i;
+    }
+    return -1;
+  };
+  const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = Array.from(pointers.current.values());
+      const idx = gesture.current ? gesture.current.idx : textIdx;
+      gesture.current = { idx, mode: "pinch", dx: 0, dy: 0, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: textsRef.current[idx].size };
+      return;
+    }
+    const m = toMM(e);
+    const idx = hitText(m.x, m.y);
+    if (idx < 0) { gesture.current = null; return; }
+    setTextIdx(idx);
+    setPanel("text");
+    const t = textsRef.current[idx];
+    gesture.current = { idx, mode: "drag", dx: m.x - t.x, dy: m.y - t.y, d0: 0, s0: t.size };
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (!g) return;
+    if (g.mode === "pinch" && pointers.current.size >= 2) {
+      const [a, b] = Array.from(pointers.current.values());
+      const ratio = Math.hypot(a.x - b.x, a.y - b.y) / g.d0;
+      patchAt(g.idx, () => ({ size: clamp(Math.round(g.s0 * ratio), 3, 50) }));
+    } else if (g.mode === "drag") {
+      const m = toMM(e);
+      patchAt(g.idx, () => ({ x: clamp(Math.round(m.x - g.dx), 0, A4_W), y: clamp(Math.round(m.y - g.dy), 0, A4_H) }));
+    }
+  };
+  const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2 && gesture.current?.mode === "pinch") gesture.current = null;
+    if (pointers.current.size === 0) gesture.current = null;
+  };
   const [threeStarted, setThreeStarted] = useState(false);
   const [threeError, setThreeError] = useState("");
 
@@ -390,10 +566,33 @@ export default function DesignPage() {
       drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, guides: true });
   }, [taste, extend, fit, photo, zoom, offX, offY, texts, fontTick]);
 
+  useEffect(() => {
+    const c = labelCanvas.current;
+    if (!c) return;
+    const onWheel = (e: WheelEvent) => {
+      const r = c.getBoundingClientRect();
+      const mx = ((e.clientX - r.left) / r.width) * A4_W, my = ((e.clientY - r.top) / r.height) * A4_H;
+      const idx = hitText(mx, my);
+      if (idx < 0) return;
+      e.preventDefault();
+      setTextIdx(idx);
+      patchAt(idx, (t) => ({ size: clamp(t.size + (e.deltaY < 0 ? 1 : -1), 3, 50) }));
+    };
+    c.addEventListener("wheel", onWheel, { passive: false });
+    return () => c.removeEventListener("wheel", onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 使用中フォントを読み込み、完了後に再描画
   useEffect(() => {
-    const fams = Array.from(new Set(texts.map((t) => `${t.weight} 20px "${t.font}"`)));
-    Promise.all(fams.map((f) => document.fonts?.load(f, "Aあ1"))).then(() => setFontTick((n) => n + 1));
+    const uniq = Array.from(new Set(texts.map((t) => `${t.font}|${t.weight}`)));
+    Promise.all(
+      uniq.map(async (k) => {
+        const [name, w] = k.split("|");
+        await ensureFont(name);
+        await document.fonts?.load(`${w} 20px "${name}"`, "Aあ1");
+      }),
+    ).then(() => setFontTick((n) => n + 1));
   }, [texts]);
 
   useEffect(() => {
@@ -504,7 +703,7 @@ export default function DesignPage() {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&family=Shippori+Mincho:wght@400;700;800&family=Zen+Maru+Gothic:wght@400;700;900&family=Dela+Gothic+One&family=Yuji+Syuku&family=Playfair+Display:wght@400;700;900&family=Pinyon+Script&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap"
           rel="stylesheet"
         />
         <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}`}</style>
@@ -542,11 +741,18 @@ export default function DesignPage() {
                 ref={labelCanvas}
                 role="img"
                 aria-label="A4横 297mm×210mm のラベル。元画像の上に推奨サイズガイドを重ねた表示"
-                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4 }}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onPointerCancel={onUp}
+                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: "none", cursor: "grab" }}
               />
             </div>
             <p style={{ margin: "6px 0 0", textAlign: "center", fontSize: 11, color: GOLD, fontWeight: 700 }}>
               全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
+            </p>
+            <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
+              文字をドラッグで移動 ／ 2本指ピンチ（PCはホイール）でサイズ変更
             </p>
 
             <div role="tablist" style={{ display: "flex", borderBottom: "1px solid #2a2a2f", marginTop: 8 }}>
@@ -670,7 +876,11 @@ export default function DesignPage() {
                           <label htmlFor="t-font" style={lab}>
                             フォント
                             <select id="t-font" value={t.font} onChange={(e) => patchText({ font: e.target.value })} style={fieldStyle}>
-                              {FONTS.map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
+                              {["日本語", "英字"].map((g) => (
+                                <optgroup key={g} label={g}>
+                                  {FONTS.filter((f) => f.group === g).map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
+                                </optgroup>
+                              ))}
                             </select>
                           </label>
                           <label htmlFor="t-weight" style={lab}>
@@ -707,6 +917,49 @@ export default function DesignPage() {
                           Range({ id: "t-amount", label: t.shape === "slant" ? "傾き（回転）" : "傾き（斜体）", value: t.amount, min: -45, max: 45, unit: "°", onChange: (v) => patchText({ amount: v }) })}
                         {Range({ id: "t-x", label: "位置 左右（A4左端から）", value: Math.round(t.x), min: 0, max: A4_W, unit: "mm", onChange: (v) => patchText({ x: v }) })}
                         {Range({ id: "t-y", label: "位置 上下（A4上端から）", value: Math.round(t.y), min: 0, max: A4_H, unit: "mm", onChange: (v) => patchText({ y: v }) })}
+                        <button
+                          aria-expanded={detailOpen}
+                          aria-controls="t-detail"
+                          onClick={() => setDetailOpen((v) => !v)}
+                          style={{ width: "100%", minHeight: 44, marginTop: 10, borderRadius: 8, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+                        >
+                          詳細設定する {detailOpen ? "▲" : "▼"}
+                        </button>
+                        {detailOpen && (
+                          <div id="t-detail" style={{ border: "1px solid #2a2a2f", borderRadius: 8, padding: "6px 12px 12px", marginTop: 8 }}>
+                            {Range({ id: "t-opacity", label: "透過度（不透明度）", value: t.opacity, min: 0, max: 100, unit: "%", onChange: (v) => patchText({ opacity: v }) })}
+                            {Range({ id: "t-spacing", label: "字間", value: t.spacing, min: -3, max: 15, unit: "mm", onChange: (v) => patchText({ spacing: v }) })}
+                            <label htmlFor="t-grad" style={{ ...lab, display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 6 }}>
+                              <input id="t-grad" type="checkbox" checked={t.grad} onChange={(e) => patchText({ grad: e.target.checked })} style={{ width: 20, height: 20, accentColor: GOLD }} />
+                              グラデーションにする
+                            </label>
+                            {t.grad && (
+                              <div>
+                                <label htmlFor="t-color2" style={lab}>
+                                  グラデーションの終わりの色（始まりは「色」）
+                                  <input id="t-color2" type="color" value={t.color2} onChange={(e) => patchText({ color2: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
+                                </label>
+                                {Range({ id: "t-gangle", label: "角度（0°=左→右 / 90°=上→下）", value: t.gradAngle, min: 0, max: 360, unit: "°", onChange: (v) => patchText({ gradAngle: v }) })}
+                              </div>
+                            )}
+                            {Range({ id: "t-strokew", label: "縁取りの太さ", value: t.strokeW, min: 0, max: 5, unit: "mm", onChange: (v) => patchText({ strokeW: v }) })}
+                            {t.strokeW > 0 && (
+                              <label htmlFor="t-strokec" style={lab}>
+                                縁取りの色
+                                <input id="t-strokec" type="color" value={t.strokeColor} onChange={(e) => patchText({ strokeColor: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
+                              </label>
+                            )}
+                            {Range({ id: "t-sblur", label: "影のぼかし", value: t.shadowBlur, min: 0, max: 10, unit: "mm", onChange: (v) => patchText({ shadowBlur: v }) })}
+                            {Range({ id: "t-sdist", label: "影の距離", value: t.shadowDist, min: 0, max: 10, unit: "mm", onChange: (v) => patchText({ shadowDist: v }) })}
+                            {(t.shadowBlur > 0 || t.shadowDist > 0) && (
+                              <label htmlFor="t-shadowc" style={lab}>
+                                影の色
+                                <input id="t-shadowc" type="color" value={t.shadowColor} onChange={(e) => patchText({ shadowColor: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
+                              </label>
+                            )}
+                            <button onClick={() => patchText({ ...DETAIL_DEFAULT })} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>詳細設定をリセット</button>
+                          </div>
+                        )}
                         <p style={{ fontSize: 11, color: "#a9a39a", margin: "4px 0 0" }}>※ 黒枠（横130×縦155mm）の内側に収めてください。</p>
                       </div>
                     );
