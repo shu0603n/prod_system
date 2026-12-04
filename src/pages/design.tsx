@@ -1250,6 +1250,18 @@ export default function DesignPage() {
     };
   }, [tab, showGuide, sheetOpen]);
 
+  // 精密モード・フォント選択中は、ページ全体のピンチ拡大（iOS）を止めてフッターが動かないようにする
+  useEffect(() => {
+    if (!precise && !fontPicker) return;
+    const stop = (e: Event) => e.preventDefault();
+    document.addEventListener("gesturestart", stop);
+    document.addEventListener("gesturechange", stop);
+    return () => {
+      document.removeEventListener("gesturestart", stop);
+      document.removeEventListener("gesturechange", stop);
+    };
+  }, [precise, fontPicker]);
+
   // 画像編集中（設定シートを開いている間）は、ページをスクロールさせず画像を固定
   useEffect(() => {
     if (!(sheetOpen && tab === "2d")) return;
@@ -1291,7 +1303,7 @@ export default function DesignPage() {
     <>
       <Head>
         <title>AIオリシャンメーカー</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
         <meta name="theme-color" content="#0d0d0f" />
         <meta name="color-scheme" content="dark" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1793,7 +1805,7 @@ export default function DesignPage() {
                 ["pan", "移動", "hand"],
               ] as const;
               return (
-                <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
+                <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ touchAction: "none", position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px", borderBottom: "1px solid #2a2a2f" }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>精密モード</div>
@@ -1805,7 +1817,7 @@ export default function DesignPage() {
                     <button onClick={() => { setPending(null); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
                   </div>
 
-                  <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", background: "#0a0a0c", display: "flex" }}>
+                  <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", touchAction: selMode === "pan" ? "pan-x pan-y" : "none", background: "#0a0a0c", display: "flex" }}>
                     <div style={{ position: "relative", width: `${eraseZoom}%`, flexShrink: 0, margin: "auto" }}>
                       <canvas
                         ref={eraseCanvas}
@@ -1845,7 +1857,7 @@ export default function DesignPage() {
                           const v = viewRef.current;
                           setPending({ x: v.vx + ((e.clientX - r.left) / r.width) * v.vw, y: v.vy + ((e.clientY - r.top) / r.height) * v.vh });
                         }}
-                        style={{ display: "block", width: "100%", height: "auto", touchAction: selMode === "pan" ? "auto" : "none", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
+                        style={{ display: "block", width: "100%", height: "auto", touchAction: selMode === "pan" ? "pan-x pan-y" : "none", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
                       />
                       <div ref={ringRef} aria-hidden style={{ display: "none", position: "absolute", pointerEvents: "none", borderRadius: "50%", border: `2px solid ${selMode === "restore" ? "#3ddc6b" : "#fff"}`, boxShadow: "0 0 0 1px rgba(0,0,0,.6)" }} />
                     </div>
