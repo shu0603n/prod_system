@@ -129,6 +129,7 @@ export default function AdminPage() {
             <h1 style={{ margin: 0, fontSize: 22 }}>管理画面</h1>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 12, color: "#1a1205", background: GOLD, padding: "4px 10px", borderRadius: 999, fontWeight: 700 }}>仮</span>
+              <a href="/admin/users" style={{ minHeight: 44, display: "inline-flex", alignItems: "center", padding: "0 14px", borderRadius: 999, border: "1px solid #3a3a40", color: "#d7d1c6", fontSize: 13, textDecoration: "none" }}>アカウント管理</a>
               <button onClick={logout} style={{ minHeight: 44, padding: "0 14px", borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer", fontSize: 13 }}>ログアウト</button>
             </div>
           </header>

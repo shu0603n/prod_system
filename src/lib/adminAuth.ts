@@ -59,3 +59,10 @@ export async function checkCredentials(user: string, password: string): Promise<
   const [a, b, c, d] = await Promise.all([h(user), h(u), h(password), h(p)]);
   return safeEqual(a, b) && safeEqual(c, d);
 }
+
+/** Cookie のトークンからログイン中のユーザー名を取り出す（署名検証は middleware 済み前提） */
+export function sessionUser(cookieHeader: string | undefined): string | null {
+  const m = new RegExp(`(?:^|; )${ADMIN_COOKIE}=([^;]+)`).exec(cookieHeader ?? "");
+  const user = m?.[1]?.split(".")[0];
+  return user ? decodeURIComponent(user) : null;
+}

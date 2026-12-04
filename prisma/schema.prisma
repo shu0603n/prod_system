@@ -84,3 +84,12 @@ model OrderOption {
   option   Option @relation(fields: [optionId], references: [id], onDelete: Cascade)
   order    Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 }
+
+/// 管理者アカウント（/admin ログイン用）。パスワードは scrypt ハッシュで保存
+model AdminUser {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  lastLoginAt  DateTime?
+}
