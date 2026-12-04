@@ -11,6 +11,9 @@ let environmentReady = false;
 
 // UV展開図のオーバーレイ領域（px）
 const OVERLAY_REGION = { x: 169, y: 466, width: 661, height: 502 };
+// ラベル上辺中央の凹み（ネックシール部）。領域左上からの相対px
+const NOTCH = { x1: 188, xm: 331, x2: 476, depth: 28 };
+const DEFAULT_LABEL_SRC = "/bottle-maker/assets/default-label.jpg";
 
 // マウスコントロール用変数
 let mouseX = 0,
@@ -624,7 +627,9 @@ async function updateBottleTextureFromSelections(forceDefaultOnEmpty = false) {
       return;
     }
 
-    const composedTexture = await composeCanvasTexture(baseImg, uploadedOverlayImage);
+    let overlay = uploadedOverlayImage;
+    if (!overlay) overlay = await loadImage(DEFAULT_LABEL_SRC).catch(() => null);
+    const composedTexture = await composeCanvasTexture(baseImg, overlay);
 
     if (currentVersion !== textureUpdateVersion) {
       console.log("[updateBottleTextureFromSelections] stale after compose:", currentVersion);
@@ -704,27 +709,23 @@ async function composeCanvasTexture(baseImg, overlayImg) {
   ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
 
   if (overlayImg) {
-    console.log("[composeCanvasTexture] draw overlay start");
-    const region = OVERLAY_REGION;
-
+    // A4横(297x210mm)のデザイン全体を、ラベル領域（貼り合わせ箇所・ネックシールの凹みを含む）へ
+    // 縦横比そのままではなく領域いっぱいに合わせて貼る。上辺中央の凹みはラベルの外形でクリップ。
+    const r = OVERLAY_REGION;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(region.x, region.y, region.width, region.height);
+    ctx.moveTo(r.x, r.y);
+    ctx.lineTo(r.x + NOTCH.x1, r.y);
+    ctx.lineTo(r.x + NOTCH.xm, r.y + NOTCH.depth);
+    ctx.lineTo(r.x + NOTCH.x2, r.y);
+    ctx.lineTo(r.x + r.width, r.y);
+    ctx.lineTo(r.x + r.width, r.y + r.height);
+    ctx.lineTo(r.x, r.y + r.height);
+    ctx.closePath();
     ctx.clip();
-
-    const overlayWidth = overlayImg.naturalWidth || overlayImg.width;
-    const overlayHeight = overlayImg.naturalHeight || overlayImg.height;
-
-    const scale = region.height / overlayHeight;
-    const drawHeight = region.height;
-    const drawWidth = overlayWidth * scale;
-    const drawX = region.x + (region.width - drawWidth) / 2;
-    const drawY = region.y;
-
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(overlayImg, drawX, drawY, drawWidth, drawHeight);
-    console.log("[composeCanvasTexture] overlay drawn at:", { drawX, drawY, drawWidth, drawHeight });
+    ctx.drawImage(overlayImg, r.x, r.y, r.width, r.height);
     ctx.restore();
   }
 
