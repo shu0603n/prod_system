@@ -142,9 +142,9 @@ function ensureFont(name: string): Promise<void> {
 }
 
 const INITIAL_TEXTS: TextItem[] = [
-  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, curve: 0, angle: 0, x: 148.5, y: 136, ...DETAIL_DEFAULT, visible: true },
-  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, curve: 0, angle: 0, x: 148.5, y: 156, ...DETAIL_DEFAULT, visible: true },
-  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, curve: 0, angle: 0, x: 148.5, y: 167.5, ...DETAIL_DEFAULT, visible: true },
+  { text: "", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, curve: 0, angle: 0, x: 148.5, y: 136, ...DETAIL_DEFAULT, visible: true },
+  { text: "", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, curve: 0, angle: 0, x: 148.5, y: 156, ...DETAIL_DEFAULT, visible: true },
+  { text: "", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, curve: 0, angle: 0, x: 148.5, y: 167.5, ...DETAIL_DEFAULT, visible: true },
 ];
 
 function mix(c1: string, c2: string, t: number) {
@@ -1568,7 +1568,7 @@ export default function DesignPage() {
                       <div>
                         <label htmlFor="t-text" style={lab}>
                           文字{textIdx + 1}の内容
-                          <input id="t-text" value={t.text} onChange={(e) => patchText({ text: e.target.value })} style={fieldStyle} />
+                          <input id="t-text" placeholder="文字を入力してください" value={t.text} onChange={(e) => patchText({ text: e.target.value })} style={fieldStyle} />
                         </label>
                         <label htmlFor="t-visible" style={{ ...lab, display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 4 }}>
                           <input id="t-visible" type="checkbox" checked={t.visible} onChange={(e) => patchText({ visible: e.target.checked })} style={{ width: 20, height: 20, accentColor: GOLD }} />
