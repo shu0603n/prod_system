@@ -50,8 +50,8 @@ interface TextItem {
   font: string;
   color: string;
   weight: number;
-  curve: number; // 湾曲 -100〜100（+: 上に凸 / -: 下に凸 / 0: まっすぐ）
-  angle: number; // 角度 -100〜100（±100 = ±90°回転）
+  curve: number; // 湾曲 -360〜360°（弧の角度。+: 上に凸 / -: 下に凸 / 0: まっすぐ）
+  angle: number; // 角度 -180〜180°（文字全体の回転）
   x: number; // mm（A4上）
   y: number; // mm（ベースライン）
   opacity: number; // 0-100
@@ -199,7 +199,7 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
   };
 
   ctx.translate(x, y);
-  ctx.rotate(((t.angle * 0.9) * Math.PI) / 180);
+  ctx.rotate((t.angle * Math.PI) / 180);
   if (t.curve === 0) {
     paint(t.text, localFill(ctx.measureText(t.text).width));
   } else {
@@ -208,7 +208,7 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
     const chars = Array.from(t.text);
     const widths = chars.map((ch) => ctx.measureText(ch).width + sp);
     const total = widths.reduce((p, q) => p + q, 0);
-    const arc = (Math.max(1, Math.abs(t.curve) * 1.8) * Math.PI) / 180;
+    const arc = (Math.max(1, Math.min(360, Math.abs(t.curve))) * Math.PI) / 180;
     const R = total / arc;
     const up = t.curve > 0;
     let acc = -total / 2;
@@ -1611,13 +1611,13 @@ export default function DesignPage() {
                           return (
                             <div key={k} style={{ marginTop: 8 }}>
                               <label htmlFor={`t-${k}`} style={{ ...lab, display: "flex", justifyContent: "space-between" }}>
-                                <span>{label}</span><span style={{ color: GOLD, fontWeight: 700 }}>{t[key]}</span>
+                                <span>{label}</span><span style={{ color: GOLD, fontWeight: 700 }}>{t[key]}°</span>
                               </label>
-                              <input id={`t-${k}`} type="range" min={-100} max={100} step={1} value={t[key]} onChange={(e) => patchText({ [key]: Number(e.target.value) })} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                              <input id={`t-${k}`} type="range" min={key === "curve" ? -360 : -180} max={key === "curve" ? 360 : 180} step={1} value={t[key]} onChange={(e) => patchText({ [key]: Number(e.target.value) })} style={{ width: "100%", height: 32, accentColor: GOLD }} />
                               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#a9a39a" }}>
-                                <span>-100</span>
+                                <span>{key === "curve" ? -360 : -180}°</span>
                                 <button type="button" onClick={() => patchText({ [key]: 0 })} style={{ background: "none", border: 0, color: t[key] === 0 ? GOLD : "#a9a39a", fontSize: 11, cursor: "pointer", padding: "0 12px", minHeight: 24 }}>0</button>
-                                <span>100</span>
+                                <span>{key === "curve" ? 360 : 180}°</span>
                               </div>
                             </div>
                           );
