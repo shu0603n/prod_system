@@ -717,7 +717,6 @@ export default function DesignPage() {
   const shownTexts = hideText ? [] : texts;
   const [hidePhoto, setHidePhoto] = useState(false);
   const shownPhoto = hidePhoto ? null : photo;
-  const maskCanvas = useRef<HTMLCanvasElement>(null);
   const guideCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
@@ -834,6 +833,24 @@ export default function DesignPage() {
   useEffect(() => {
     if (guideCanvas.current)
       drawLabel(guideCanvas.current, { taste: "lux", extend: true, fit: true, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, layer: "guide" });
+    // 透かしマスク（プレビュー専用。保存する画像には入らない）
+    const c = guideCanvas.current;
+    const ctx = c?.getContext("2d");
+    if (c && ctx) {
+      ctx.save();
+      ctx.fillStyle = "rgba(255,255,255,.2)";
+      ctx.strokeStyle = "rgba(0,0,0,.18)";
+      ctx.lineWidth = 2;
+      ctx.font = `900 ${6 * PX_PER_MM}px "Noto Sans JP", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.rotate(-Math.PI / 6);
+      for (let yy = -c.width * 0.2; yy < c.width * 1.1; yy += 30 * PX_PER_MM)
+        for (let xx = -c.width * 0.3; xx < c.width * 1.3; xx += 78 * PX_PER_MM) {
+          ctx.strokeText("オリシャンプロダクト", xx, yy);
+          ctx.fillText("オリシャンプロダクト", xx, yy);
+        }
+      ctx.restore();
+    }
   }, [showGuide, fontTick]);
 
   useEffect(() => {
@@ -949,36 +966,6 @@ export default function DesignPage() {
     drawLabel(fontPrev.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontPicker, taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
-
-  // サンプル付きプレビュー（ボトル正面を正方形に切り出した普通の画像）
-  const renderMask = useCallback(() => {
-    const c = maskCanvas.current;
-    if (!c) return;
-    const src = document.createElement("canvas");
-    drawLabel(src, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
-    const w = A4_W * PX_PER_MM; // A4横 全体（ガイド無し）
-    const h = A4_H * PX_PER_MM;
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(src, 0, 0, w, h);
-    // SAMPLE 透かし
-    ctx.save();
-    ctx.fillStyle = "rgba(255,255,255,.16)";
-    ctx.font = `900 ${6 * PX_PER_MM}px "Noto Sans JP", sans-serif`;
-    ctx.textAlign = "center";
-    ctx.rotate(-Math.PI / 6);
-    for (let yy = -w; yy < w * 1.2; yy += 28 * PX_PER_MM)
-      for (let xx = -w * 0.5; xx < w * 1.4; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
-    ctx.restore();
-  }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
-
-  // サンプルプレビューは画面外・操作中は重いので、少し待ってから描く
-  useEffect(() => {
-    const t = window.setTimeout(renderMask, 220);
-    return () => window.clearTimeout(t);
-  }, [renderMask, fontTick]);
 
   // 背景画像の生成（AI API → 未設定なら簡易生成）
   const generateBg = useCallback(async () => {
@@ -1944,16 +1931,6 @@ export default function DesignPage() {
             </button>
           </section>
 
-          <section aria-labelledby="pv" style={{ marginTop: 28, borderTop: "1px solid #2a2a2f", paddingTop: 16 }}>
-            <h2 id="pv" style={{ fontSize: 15, color: GOLD, margin: "0 0 8px" }}>プレビュー（サンプルマスク）</h2>
-            <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 10px" }}>A4横の画面全体（ガイドなし）に SAMPLE 透かしを重ねた仕上がりイメージです。</p>
-            <canvas
-              ref={maskCanvas}
-              role="img"
-              aria-label="サンプルマスクをかけたラベルのプレビュー"
-              style={{ display: "block", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, background: "#16161a" }}
-            />
-          </section>
 
           <button style={{ ...btnGold, width: "100%", height: 56, fontSize: 17, marginTop: 28 }} onClick={goTo3D}>
             画像を作成する ›
