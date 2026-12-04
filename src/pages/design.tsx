@@ -476,10 +476,34 @@ if (typeof window !== "undefined") {
 
 type Op =
   | { kind: "color"; x: number; y: number; tol: number; global: boolean }
-  | { kind: "brush"; x: number; y: number; r: number; erase: boolean };
+  | { kind: "brush"; x: number; y: number; r: number; erase: boolean }
+  | { kind: "stroke"; pts: number[]; r: number; erase: boolean }; // pts = [x0,y0,x1,y1,...]（0-1）
 
 /** 透過操作を RGBA バッファに適用。base は元画像（復元用・色判定用） */
 function applyOp(d: Uint8ClampedArray, base: Uint8ClampedArray, w: number, h: number, op: Op) {
+  if (op.kind === "stroke") {
+    // ペンの軌跡（点の間を補間しながら円で塗る）
+    const R = op.r * w;
+    const dab = (cx: number, cy: number) => {
+      const x0 = Math.max(0, Math.floor(cx - R - 1)), x1 = Math.min(w - 1, Math.ceil(cx + R + 1));
+      const y0 = Math.max(0, Math.floor(cy - R - 1)), y1 = Math.min(h - 1, Math.ceil(cy + R + 1));
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          if (Math.hypot(x - cx, y - cy) > R) continue;
+          const k = (y * w + x) * 4 + 3;
+          d[k] = op.erase ? 0 : base[k];
+        }
+    };
+    const step = Math.max(1, R / 3);
+    for (let i = 0; i < op.pts.length; i += 2) {
+      const cx = op.pts[i] * w, cy = op.pts[i + 1] * h;
+      if (i === 0) { dab(cx, cy); continue; }
+      const px = op.pts[i - 2] * w, py = op.pts[i - 1] * h;
+      const n = Math.max(1, Math.ceil(Math.hypot(cx - px, cy - py) / step));
+      for (let j = 1; j <= n; j++) dab(px + ((cx - px) * j) / n, py + ((cy - py) * j) / n);
+    }
+    return;
+  }
   const sx = Math.min(w - 1, Math.max(0, Math.floor(op.x * w)));
   const sy = Math.min(h - 1, Math.max(0, Math.floor(op.y * h)));
   if (op.kind === "brush") {
@@ -604,7 +628,7 @@ const btnGold: React.CSSProperties = {
   cursor: "pointer",
 };
 
-function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "eyeOff" | "guide" | "guideOff" | "close" | "wand" | "undo"; size?: number }) {
+function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "eyeOff" | "guide" | "guideOff" | "close" | "wand" | "undo" | "eraser" | "brush" | "hand" | "drop"; size?: number }) {
   const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
     case "upload":
@@ -623,6 +647,14 @@ function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "e
       return <svg {...p}><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><path d="M3 3l18 18" /></svg>;
     case "wand":
       return <svg {...p}><path d="m5 19 9-9" /><path d="m13 6 5 5" /><path d="M16 3v3M14.5 4.5h3M20 10v3M18.5 11.5h3M6 3v2M5 4h2" /></svg>;
+    case "eraser":
+      return <svg {...p}><path d="m7 21-4-4a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L11 21H7Z" /><path d="m9 8 7 7M10 21h11" /></svg>;
+    case "brush":
+      return <svg {...p}><path d="M18.4 2.6a2 2 0 0 1 3 3L12 15l-4-4 10.4-8.4Z" /><path d="M8 11c-3 0-4 2-4 4 0 2-1 3-2 4 3 1 8 1 9-3l-3-5Z" /></svg>;
+    case "hand":
+      return <svg {...p}><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6m0-2V3.5a1.5 1.5 0 0 1 3 0V11m0-4a1.5 1.5 0 0 1 3 0v6m0-3a1.5 1.5 0 0 1 3 0v5a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.5-2.7L4 15.5a1.6 1.6 0 0 1 2.5-2L8 15" /></svg>;
+    case "drop":
+      return <svg {...p}><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z" /></svg>;
     case "undo":
       return <svg {...p}><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>;
     case "close":
@@ -641,9 +673,11 @@ export default function DesignPage() {
   const [bgStrength, setBgStrength] = useState(0);
   const [ops, setOps] = useState<Op[]>([]);
   const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
-  const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore">("connected");
+  const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore" | "pan">("brush");
   const [seedTol, setSeedTol] = useState(40);
   const [brushR, setBrushR] = useState(4); // 画像幅に対する%
+  const strokeRef = useRef<{ pts: number[]; erase: boolean; lx: number; ly: number } | null>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
   const [eraseZoom, setEraseZoom] = useState(100);
   const [histTick, setHistTick] = useState(0);
   const eraseCanvas = useRef<HTMLCanvasElement>(null);
@@ -861,11 +895,10 @@ export default function DesignPage() {
   }, [photoSrc, bgStrength, ops]);
 
   // 確認待ちの透過操作（現在のモード・範囲設定から組み立てる）
-  const pendingOp: Op | null = pending
-    ? selMode === "brush" || selMode === "restore"
-      ? { kind: "brush", x: pending.x, y: pending.y, r: brushR / 100, erase: selMode === "brush" }
-      : { kind: "color", x: pending.x, y: pending.y, tol: seedTol, global: selMode === "global" }
-    : null;
+  const pendingOp: Op | null =
+    pending && (selMode === "connected" || selMode === "global")
+      ? { kind: "color", x: pending.x, y: pending.y, tol: seedTol, global: selMode === "global" }
+      : null;
 
   // 透過編集用プレビュー: 処理後の画像 + 確認待ちの対象を赤（復元は緑）で表示
   useEffect(() => {
@@ -1683,73 +1716,156 @@ export default function DesignPage() {
               );
             })()}
 
-            {precise && photoSrc && (
-              <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px", borderBottom: "1px solid #2a2a2f" }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>透過する箇所を選択</div>
-                    <div style={{ fontSize: 11, color: "#a9a39a" }}>タップした範囲が<b style={{ color: "#ff5a5a" }}>赤</b>に。確認して「透過する」（市松＝透過済み）</div>
-                  </div>
-                  <button aria-label="ひとつ戻す" disabled={ops.length === 0} onClick={() => { setOps((a) => a.slice(0, -1)); setPending(null); }} style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><Icon name="undo" /></button>
-                  <button onClick={() => { setPending(null); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
-                </div>
-
-                <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", background: "#0a0a0c", display: "flex" }}>
-                  <canvas
-                    ref={eraseCanvas}
-                    role="img"
-                    aria-label="透過編集用の画像。タップした箇所を選択します"
-                    onClick={(e) => {
-                      const r = e.currentTarget.getBoundingClientRect();
-                      setPending({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
-                    }}
-                    style={{ display: "block", width: `${eraseZoom}%`, maxWidth: "none", height: "auto", margin: "auto", cursor: "crosshair", flexShrink: 0, background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
-                  />
-                </div>
-
-                <div style={{ borderTop: "1px solid #2a2a2f", background: "#141418", padding: "8px 12px calc(10px + env(safe-area-inset-bottom))" }}>
-                  {pendingOp ? (
-                    <div role="alertdialog" aria-label="透過の確認" style={{ padding: 10, borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a" }}>
-                      <div style={{ fontSize: 13, fontWeight: 700 }}>{selMode === "restore" ? "緑の部分を元に戻しますか？" : "赤くなっている部分を透過しますか？"}</div>
-                      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                        <button onClick={() => { setOps((a) => [...a, pendingOp]); setPending(null); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>{selMode === "restore" ? "元に戻す" : "透過する"}</button>
-                        <button onClick={() => setPending(null)} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+            {precise && photoSrc && (() => {
+              const brushMode = selMode === "brush" || selMode === "restore";
+              const colorMode = selMode === "connected" || selMode === "global";
+              const cvPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                return { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - r.top) / r.height, r };
+              };
+              const moveRing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+                const ring = ringRef.current;
+                if (!ring) return;
+                const { r } = cvPos(e);
+                const d = (brushR / 100) * r.width * 2;
+                ring.style.display = brushMode ? "block" : "none";
+                ring.style.width = ring.style.height = `${d}px`;
+                ring.style.left = `${e.clientX - r.left - d / 2}px`;
+                ring.style.top = `${e.clientY - r.top - d / 2}px`;
+              };
+              // 表示中のキャンバスへ即時に描く（確定は離したときに ops へ）
+              const dab = (c: HTMLCanvasElement, ax: number, ay: number, bx: number, by: number, erase: boolean) => {
+                const ctx = c.getContext("2d");
+                if (!ctx) return;
+                const R = (brushR / 100) * c.width;
+                ctx.save();
+                if (erase) {
+                  ctx.globalCompositeOperation = "destination-out";
+                  ctx.lineCap = "round";
+                  ctx.lineWidth = R * 2;
+                  ctx.beginPath();
+                  ctx.moveTo(ax * c.width, ay * c.height);
+                  ctx.lineTo(bx * c.width, by * c.height);
+                  ctx.stroke();
+                } else {
+                  const path = new Path2D();
+                  const n = Math.max(1, Math.ceil(Math.hypot((bx - ax) * c.width, (by - ay) * c.height) / Math.max(1, R / 2)));
+                  for (let k = 0; k <= n; k++) {
+                    const x = (ax + ((bx - ax) * k) / n) * c.width, y = (ay + ((by - ay) * k) / n) * c.height;
+                    path.moveTo(x + R, y);
+                    path.arc(x, y, R, 0, Math.PI * 2);
+                  }
+                  ctx.clip(path);
+                  if (photoSrc) ctx.drawImage(photoSrc, 0, 0, c.width, c.height);
+                }
+                ctx.restore();
+              };
+              const tools = [
+                ["brush", "ペンで消す", "eraser"],
+                ["restore", "ペンで戻す", "brush"],
+                ["connected", "ワンタップ", "wand"],
+                ["global", "同じ色", "drop"],
+                ["pan", "移動", "hand"],
+              ] as const;
+              return (
+                <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px", borderBottom: "1px solid #2a2a2f" }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>精密モード</div>
+                      <div style={{ fontSize: 11, color: "#a9a39a" }}>
+                        {brushMode ? (selMode === "brush" ? "なぞった所が透明になります" : "なぞった所が元に戻ります") : colorMode ? "タップした色の範囲を選択（赤）→ 確認して透過" : "ドラッグで画像を動かして位置を合わせます"}
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      <div role="radiogroup" aria-label="選択方法" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
-                        {([
-                          ["connected", "つながった色"],
-                          ["global", "同じ色すべて"],
-                          ["brush", "ブラシで消す"],
-                          ["restore", "ブラシで戻す"],
-                        ] as const).map(([m, l]) => (
-                          <button key={m} role="radio" aria-checked={selMode === m} onClick={() => { setSelMode(m); setPending(null); }} style={{ minHeight: 44, padding: "0 2px", borderRadius: 8, fontSize: 11.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>{l}</button>
-                        ))}
+                    <button aria-label="ひとつ戻す" disabled={ops.length === 0} onClick={() => { setOps((a) => a.slice(0, -1)); setPending(null); }} style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}><Icon name="undo" /></button>
+                    <button onClick={() => { setPending(null); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
+                  </div>
+
+                  <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", background: "#0a0a0c", display: "flex" }}>
+                    <div style={{ position: "relative", width: `${eraseZoom}%`, flexShrink: 0, margin: "auto" }}>
+                      <canvas
+                        ref={eraseCanvas}
+                        role="img"
+                        aria-label="透過編集用の画像"
+                        onPointerDown={(e) => {
+                          if (!brushMode) return;
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          const { nx, ny } = cvPos(e);
+                          const erase = selMode === "brush";
+                          strokeRef.current = { pts: [nx, ny], erase, lx: nx, ly: ny };
+                          dab(e.currentTarget, nx, ny, nx, ny, erase);
+                          moveRing(e);
+                        }}
+                        onPointerMove={(e) => {
+                          moveRing(e);
+                          const st = strokeRef.current;
+                          if (!st) return;
+                          const { nx, ny } = cvPos(e);
+                          dab(e.currentTarget, st.lx, st.ly, nx, ny, st.erase);
+                          st.pts.push(nx, ny);
+                          st.lx = nx;
+                          st.ly = ny;
+                        }}
+                        onPointerUp={() => {
+                          const st = strokeRef.current;
+                          strokeRef.current = null;
+                          if (st) setOps((a) => [...a, { kind: "stroke", pts: st.pts, r: brushR / 100, erase: st.erase }]);
+                        }}
+                        onPointerCancel={() => { strokeRef.current = null; }}
+                        onPointerLeave={() => { if (ringRef.current && !strokeRef.current) ringRef.current.style.display = "none"; }}
+                        onClick={(e) => {
+                          if (!colorMode) return;
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setPending({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+                        }}
+                        style={{ display: "block", width: "100%", height: "auto", touchAction: brushMode ? "none" : selMode === "pan" ? "auto" : "manipulation", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
+                      />
+                      <div ref={ringRef} aria-hidden style={{ display: "none", position: "absolute", pointerEvents: "none", borderRadius: "50%", border: `2px solid ${selMode === "restore" ? "#3ddc6b" : "#fff"}`, boxShadow: "0 0 0 1px rgba(0,0,0,.6)" }} />
+                    </div>
+                  </div>
+
+                  <div style={{ borderTop: "1px solid #2a2a2f", background: "#141418", padding: "8px 12px calc(10px + env(safe-area-inset-bottom))" }}>
+                    {pendingOp ? (
+                      <div role="alertdialog" aria-label="透過の確認" style={{ padding: 10, borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a" }}>
+                        <div style={{ fontSize: 13, fontWeight: 700 }}>赤くなっている部分を透過しますか？</div>
+                        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                          <button onClick={() => { setOps((a) => [...a, pendingOp]); setPending(null); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>透過する</button>
+                          <button onClick={() => setPending(null)} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+                        </div>
                       </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
-                        <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>{selMode === "connected" || selMode === "global" ? "色の近さ" : "ブラシ"}</span>
-                        {selMode === "connected" || selMode === "global" ? (
-                          <input aria-label="色の近さ（小さいほど細かく選択）" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                        ) : (
-                          <input aria-label="ブラシの大きさ" type="range" min={1} max={20} step={1} value={brushR} onChange={(e) => setBrushR(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                    ) : (
+                      <>
+                        {selMode !== "pan" && (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>{colorMode ? "色の近さ" : "ペンの太さ"}</span>
+                            {colorMode ? (
+                              <input aria-label="色の近さ（小さいほど細かく選択）" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                            ) : (
+                              <input aria-label="ペンの太さ" type="range" min={0.5} max={15} step={0.5} value={brushR} onChange={(e) => setBrushR(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                            )}
+                            <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{colorMode ? seedTol : brushR}</b>
+                          </div>
                         )}
-                        <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{selMode === "connected" || selMode === "global" ? seedTol : `${brushR}%`}</b>
-                      </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>拡大</span>
-                        <button aria-label="縮小" onClick={() => setEraseZoom((z) => Math.max(100, z - 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>−</button>
-                        <input aria-label="編集画像の拡大" type="range" min={100} max={600} step={25} value={eraseZoom} onChange={(e) => setEraseZoom(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                        <button aria-label="拡大" onClick={() => setEraseZoom((z) => Math.min(600, z + 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>＋</button>
-                        <b style={{ color: GOLD, fontSize: 12, width: 40, textAlign: "right" }}>{eraseZoom}%</b>
-                      </div>
-                      <button disabled={ops.length === 0} onClick={() => { setOps([]); setPending(null); }} style={{ width: "100%", minHeight: 40, marginTop: 2, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>透過をすべてリセット（{ops.length}）</button>
-                    </>
-                  )}
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>拡大</span>
+                          <button aria-label="縮小" onClick={() => setEraseZoom((z) => Math.max(100, z - 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>−</button>
+                          <input aria-label="編集画像の拡大" type="range" min={100} max={600} step={25} value={eraseZoom} onChange={(e) => setEraseZoom(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                          <button aria-label="拡大" onClick={() => setEraseZoom((z) => Math.min(600, z + 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>＋</button>
+                          <b style={{ color: GOLD, fontSize: 12, width: 40, textAlign: "right" }}>{eraseZoom}%</b>
+                        </div>
+                      </>
+                    )}
+                    <div role="radiogroup" aria-label="ツール" style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginTop: 6 }}>
+                      {tools.map(([m, l, ic]) => (
+                        <button key={m} role="radio" aria-checked={selMode === m} onClick={() => { setSelMode(m); setPending(null); }} style={{ minHeight: 54, padding: "4px 0", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: 10.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>
+                          <Icon name={ic} size={20} />{l}
+                        </button>
+                      ))}
+                    </div>
+                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPending(null); }} style={{ width: "100%", minHeight: 36, marginTop: 6, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             <nav
               aria-label="編集メニュー"
