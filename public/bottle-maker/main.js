@@ -15,7 +15,6 @@ const OVERLAY_REGION = { x: 169, y: 466, width: 661, height: 502 };
 const NOTCH = { x1: 188, xm: 331, x2: 476, depth: 28 };
 // A4デザイン上端の切り落とし割合（ネックシール帯の高さ）
 const OVERLAY_CROP_TOP = 0.083;
-const DEFAULT_LABEL_SRC = "/bottle-maker/assets/default-label.jpg";
 
 // マウスコントロール用変数
 let mouseX = 0,
@@ -629,9 +628,7 @@ async function updateBottleTextureFromSelections(forceDefaultOnEmpty = false) {
       return;
     }
 
-    let overlay = uploadedOverlayImage;
-    if (!overlay) overlay = await loadImage(DEFAULT_LABEL_SRC).catch(() => null);
-    const composedTexture = await composeCanvasTexture(baseImg, overlay);
+    const composedTexture = await composeCanvasTexture(baseImg, uploadedOverlayImage);
 
     if (currentVersion !== textureUpdateVersion) {
       console.log("[updateBottleTextureFromSelections] stale after compose:", currentVersion);

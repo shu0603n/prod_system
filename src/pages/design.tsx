@@ -1282,6 +1282,15 @@ export default function DesignPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 2Dの編集内容を3Dへ連動（3Dの準備ができていれば、編集が落ち着いたタイミングで自動反映）
+  useEffect(() => {
+    if (!threeStarted) return;
+    const t = window.setTimeout(() => {
+      if (document.getElementById("labelUpload") && (window as unknown as { THREE?: unknown }).THREE) applyTo3D();
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [threeStarted, applyTo3D]);
+
   // 3Dタブ表示のたびに最新の2Dを反映（main.js の初期化完了を待つ）
   useEffect(() => {
     if (tab !== "3d" || !threeStarted) return;
