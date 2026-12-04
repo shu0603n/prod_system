@@ -234,6 +234,8 @@ function setupThreeJS() {
     let isPinching = false;
     let pinchStartDistance = 0;
     let pinchStartCameraZ = 0;
+    let pinchCx = 0;
+    let pinchCy = 0;
 
     function distanceBetweenTouches(touches) {
       const dx = touches[0].clientX - touches[1].clientX;
@@ -255,6 +257,8 @@ function setupThreeJS() {
           isPinching = true;
           pinchStartDistance = distanceBetweenTouches(event.touches);
           pinchStartCameraZ = camera.position.z;
+          pinchCx = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+          pinchCy = (event.touches[0].clientY + event.touches[1].clientY) / 2;
         }
       },
       { passive: false }
@@ -280,6 +284,15 @@ function setupThreeJS() {
           const scale = currentDistance / (pinchStartDistance || currentDistance);
           const desiredZ = pinchStartCameraZ / (scale || 1);
           camera.position.z = Math.max(2, Math.min(10, desiredZ));
+          // 2本指の中心の移動で上下左右に平行移動
+          const cx = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+          const cy = (event.touches[0].clientY + event.touches[1].clientY) / 2;
+          const h = canvas.clientHeight || 400;
+          const worldPerPx = (2 * camera.position.z * Math.tan((camera.fov * Math.PI) / 360)) / h;
+          camera.position.x = Math.max(-3, Math.min(3, camera.position.x - (cx - pinchCx) * worldPerPx));
+          camera.position.y = Math.max(-3, Math.min(3, camera.position.y + (cy - pinchCy) * worldPerPx));
+          pinchCx = cx;
+          pinchCy = cy;
         }
       },
       { passive: false }
