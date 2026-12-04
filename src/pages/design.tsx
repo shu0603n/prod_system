@@ -677,8 +677,8 @@ export default function DesignPage() {
   const [pend, setPend] = useState<Op[]>([]); // 確認待ちの透過操作（連続タップ・ペンの軌跡を溜める）
   const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore" | "pan">("brush");
   const [seedTol, setSeedTol] = useState(40);
-  const [brushR, setBrushR] = useState(4); // 画像幅に対する%
-  const strokeRef = useRef<{ pts: number[]; cp: number[]; erase: boolean; snap: HTMLCanvasElement } | null>(null);
+  const [brushPx, setBrushPx] = useState(28); // ペンの太さ（画面上の直径px。拡大しても見た目の太さは変わらない）
+  const strokeRef = useRef<{ pts: number[]; cp: number[]; erase: boolean; snap: HTMLCanvasElement; rFrac: number } | null>(null);
   const ringRef = useRef<HTMLDivElement>(null);
   const [eraseZoom, setEraseZoom] = useState(100);
   const [histTick, setHistTick] = useState(0);
@@ -1762,7 +1762,7 @@ export default function DesignPage() {
                 if (!ring) return;
                 const { r, oy } = cvPos(e);
                 const cvw = eraseCanvas.current?.width ?? 1;
-                const d = ((brushR / 100) * (photo?.width ?? cvw) * 2 * r.width) / cvw;
+                const d = brushPx;
                 ring.style.display = brushMode ? "block" : "none";
                 ring.style.width = ring.style.height = `${d}px`;
                 ring.style.left = `${e.clientX - r.left - d / 2}px`;
@@ -1776,7 +1776,7 @@ export default function DesignPage() {
                 ctx.save();
                 ctx.lineCap = "round";
                 ctx.lineJoin = "round";
-                ctx.lineWidth = (brushR / 100) * (photo?.width ?? c.width) * 2;
+                ctx.lineWidth = brushPx * (c.width / (c.getBoundingClientRect().width || c.width));
                 ctx.strokeStyle = st.erase ? "rgba(255,30,30,.84)" : "rgba(40,220,90,.84)";
                 ctx.beginPath();
                 ctx.moveTo(st.cp[0] * c.width, st.cp[1] * c.height);
@@ -1848,7 +1848,10 @@ export default function DesignPage() {
                           snap.width = e.currentTarget.width;
                           snap.height = e.currentTarget.height;
                           snap.getContext("2d")?.drawImage(e.currentTarget, 0, 0);
-                          strokeRef.current = { pts: [v.vx + nx * v.vw, v.vy + ny * v.vh], cp: [nx, ny], erase, snap };
+                          const cvRect = e.currentTarget.getBoundingClientRect();
+                          // 画面上の太さ → 写真幅に対する半径の割合
+                          const rFrac = ((brushPx / 2) * (e.currentTarget.width / cvRect.width)) / (photo?.width ?? e.currentTarget.width);
+                          strokeRef.current = { pts: [v.vx + nx * v.vw, v.vy + ny * v.vh], cp: [nx, ny], erase, snap, rFrac };
                           paintStroke(e.currentTarget, strokeRef.current);
                           moveRing(e);
                         }}
@@ -1865,7 +1868,7 @@ export default function DesignPage() {
                         onPointerUp={() => {
                           const st = strokeRef.current;
                           strokeRef.current = null;
-                          if (st) { setPend((a) => [...a, { kind: "stroke", pts: st.pts, r: brushR / 100, erase: st.erase }]); setRedoStack([]); }
+                          if (st) { setPend((a) => [...a, { kind: "stroke", pts: st.pts, r: st.rFrac, erase: st.erase }]); setRedoStack([]); }
                         }}
                         onPointerCancel={() => { strokeRef.current = null; }}
                         onPointerLeave={() => { if (ringRef.current && !strokeRef.current) ringRef.current.style.display = "none"; }}
@@ -1886,26 +1889,41 @@ export default function DesignPage() {
                     {pend.length > 0 && (() => {
                       const onlyRestore = pend.every((o) => o.kind === "stroke" && !o.erase);
                       return (
-                        <div role="alertdialog" aria-label="透過の確認" style={{ padding: 10, borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a", marginBottom: 6 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700 }}>{onlyRestore ? "緑の部分を元に戻しますか？" : "赤くなっている部分を削除しますか？"}（{pend.length}か所）</div>
-                          <div style={{ fontSize: 11, color: "#d7a9a9" }}>続けてタップ／なぞると選択範囲を追加できます</div>
-                          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                            <button onClick={() => { setOps((a) => [...a, ...pend]); setPend([]); setRedoStack([]); }} style={{ ...btnGold, flex: 2, minHeight: 48, fontSize: 14 }}>{onlyRestore ? "元に戻す" : "削除する"}</button>
-                            <button onClick={() => { setPend([]); setRedoStack([]); }} style={{ flex: 1, minHeight: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+                        <div role="alertdialog" aria-label="透過の確認" style={{ padding: "6px 8px", borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a", marginBottom: 6 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700 }}>{onlyRestore ? "緑の部分を元に戻しますか？" : "赤い部分を削除しますか？"}（{pend.length}か所）<span style={{ fontWeight: 400, color: "#d7a9a9" }}> 続けて追加できます</span></div>
+                          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                            <button onClick={() => { setOps((a) => [...a, ...pend]); setPend([]); setRedoStack([]); }} style={{ ...btnGold, flex: 2, minHeight: 42, fontSize: 14 }}>{onlyRestore ? "元に戻す" : "削除する"}</button>
+                            <button onClick={() => { setPend([]); setRedoStack([]); }} style={{ flex: 1, minHeight: 42, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
                           </div>
                         </div>
                       );
                     })()}
                     <>
-                        {selMode !== "pan" && (
+                        {colorMode && (
                           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>{colorMode ? "色の近さ" : "ペンの太さ"}</span>
-                            {colorMode ? (
-                              <input aria-label="色の近さ（小さいほど細かく選択）" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                            ) : (
-                              <input aria-label="ペンの太さ" type="range" min={0.5} max={15} step={0.5} value={brushR} onChange={(e) => setBrushR(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                            )}
-                            <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{colorMode ? seedTol : brushR}</b>
+                            <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>色の近さ</span>
+                            <input aria-label="色の近さ（小さいほど細かく選択）" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                            <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{seedTol}</b>
+                          </div>
+                        )}
+                        {brushMode && (
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0 4px" }}>
+                            <div aria-hidden title="ペンの太さ" style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 10, background: "#0a0a0c", border: "1px solid #3a3a40", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+                              <div style={{ width: Math.min(40, brushPx), height: Math.min(40, brushPx), borderRadius: "50%", background: selMode === "restore" ? "rgba(40,220,90,.85)" : "rgba(255,30,30,.85)", boxShadow: "0 0 0 1px #fff" }} />
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                <span style={{ fontSize: 12, color: "#d7d1c6", flex: 1 }}>ペンの太さ <b style={{ color: GOLD }}>{brushPx}px</b></span>
+                                {([["細", 10], ["中", 28], ["太", 60]] as const).map(([l, v]) => (
+                                  <button key={l} onClick={() => setBrushPx(v)} style={{ minWidth: 40, minHeight: 32, borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", border: `1px solid ${brushPx === v ? GOLD : "#3a3a40"}`, background: brushPx === v ? GOLD : "#151518", color: brushPx === v ? "#1a1205" : "#d7d1c6" }}>{l}</button>
+                                ))}
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                <button aria-label="細く" onClick={() => setBrushPx((v) => Math.max(4, v - 4))} style={{ width: 40, height: 32, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>−</button>
+                                <input aria-label="ペンの太さ" type="range" min={4} max={120} step={2} value={brushPx} onChange={(e) => setBrushPx(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
+                                <button aria-label="太く" onClick={() => setBrushPx((v) => Math.min(120, v + 4))} style={{ width: 40, height: 32, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>＋</button>
+                              </div>
+                            </div>
                           </div>
                         )}
                         {brushMode && (
@@ -1925,12 +1943,12 @@ export default function DesignPage() {
                       </>
                     <div role="radiogroup" aria-label="ツール" style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginTop: 6 }}>
                       {tools.map(([m, l, ic]) => (
-                        <button key={m} role="radio" aria-checked={selMode === m} onClick={() => setSelMode(m)} style={{ minHeight: 54, padding: "4px 0", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: 10.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>
+                        <button key={m} role="radio" aria-checked={selMode === m} onClick={() => setSelMode(m)} style={{ minHeight: 46, padding: "2px 0", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: 10.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>
                           <Icon name={ic} size={20} />{l}
                         </button>
                       ))}
                     </div>
-                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPend([]); setRedoStack([]); }} style={{ width: "100%", minHeight: 36, marginTop: 6, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
+                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPend([]); setRedoStack([]); }} style={{ width: "100%", minHeight: 30, marginTop: 4, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
                   </div>
                 </div>
               );
