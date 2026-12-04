@@ -749,6 +749,8 @@ export default function DesignPage() {
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
   const [bgStrength, setBgStrength] = useState(0);
+  const [aiState, setAiState] = useState<"idle" | "loading">("idle");
+  const [photoBackup, setPhotoBackup] = useState<HTMLImageElement | null>(null);
   const [ops, setOps] = useState<Op[]>([]);
   const [redoStack, setRedoStack] = useState<{ op: Op; to: "pend" | "ops" }[]>([]);
   const [cursorOff, setCursorOff] = useState(80); // タッチ時、ペンの位置を指よりどれだけ上にずらすか(px)
@@ -998,8 +1000,38 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoSrc(img); };
+    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setPhotoSrc(img); };
     img.src = URL.createObjectURL(f);
+  };
+
+  // AIで背景を除去（OpenAI）。元の写真は photoBackup に保持して「元に戻す」で復元できる
+  const aiRemoveBg = async () => {
+    if (!photoSrc || aiState === "loading") return;
+    setAiState("loading");
+    try {
+      const k = Math.min(1, 1280 / Math.max(photoSrc.width, photoSrc.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(photoSrc.width * k);
+      c.height = Math.round(photoSrc.height * k);
+      const cx = c.getContext("2d");
+      if (!cx) throw new Error("canvas");
+      cx.fillStyle = "#fff";
+      cx.fillRect(0, 0, c.width, c.height);
+      cx.drawImage(photoSrc, 0, 0, c.width, c.height);
+      const r = await fetch("/api/remove-background", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: c.toDataURL("image/jpeg", 0.92) }) });
+      const j = (await r.json().catch(() => ({}))) as { image?: string; error?: string };
+      if (!r.ok || !j.image) throw new Error(j.error ?? "背景除去に失敗しました");
+      const img = new Image();
+      await new Promise<void>((ok, ng) => { img.onload = () => ok(); img.onerror = () => ng(new Error("結果の画像を読み込めませんでした")); img.src = j.image as string; });
+      setPhotoBackup((b) => b ?? photoSrc);
+      setRedoStack([]); setOps([]); setBgStrength(0); setPend([]);
+      setPhotoSrc(img);
+      setToast("AIで背景を除去しました");
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "背景除去に失敗しました");
+    }
+    setAiState("idle");
+    window.setTimeout(() => setToast(""), 4000);
   };
 
   // 背景透過（スライダー操作に追従）
@@ -1430,7 +1462,7 @@ export default function DesignPage() {
         <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
       </Head>
       <div onContextMenu={(e) => { if ((e.target as HTMLElement).closest("canvas,img")) e.preventDefault(); }} style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
-        <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 16px calc(96px + env(safe-area-inset-bottom))" }}>
+        <div style={{ maxWidth: 560, margin: "0 auto", padding: `0 16px calc(${editing ? "100vh" : "96px"} + env(safe-area-inset-bottom))` }}>
           <div ref={headRef} hidden={editing} style={{ display: editing ? "none" : "block", position: "sticky", top: 0, zIndex: 40, background: "#0d0d0f", margin: "0 -16px", padding: "calc(8px + env(safe-area-inset-top)) 16px 4px", boxShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
                     <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>AIオリシャンメーカー</h1>
@@ -1574,6 +1606,11 @@ export default function DesignPage() {
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#a9a39a" }}>
                         <span>0%（そのまま）</span><span>100%（強く透過）</span>
                       </div>
+                      {photoBackup && (
+                        <button type="button" onClick={() => { setRedoStack([]); setOps([]); setBgStrength(0); setPend([]); setPhotoSrc(photoBackup); setPhotoBackup(null); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                          AI除去をやめて元の写真に戻す
+                        </button>
+                      )}
                       <label htmlFor="zoom" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
                         <span>画像の拡大・縮小</span>
                         <span style={{ color: GOLD, fontWeight: 700 }}>{zoom}%</span>
@@ -1593,6 +1630,14 @@ export default function DesignPage() {
                         <input id="overflow" type="checkbox" checked={overflow} onChange={(e) => setOverflow(e.target.checked)} style={{ width: 20, height: 20, accentColor: GOLD }} />
                         ガイド（黒枠）からはみ出して表示する（A4全面まで）
                       </label>
+                      <button
+                        type="button"
+                        onClick={aiRemoveBg}
+                        disabled={aiState === "loading"}
+                        style={{ width: "100%", minHeight: 48, borderRadius: 999, border: 0, background: "linear-gradient(180deg,#f3d68a,#b8862e)", color: "#1a1205", fontWeight: 800, fontSize: 14, cursor: "pointer", marginTop: 4, opacity: aiState === "loading" ? 0.6 : 1 }}
+                      >
+                        ✦ {aiState === "loading" ? "AIで背景を除去中…（数十秒かかります）" : "AIで背景を除去する"}
+                      </button>
                       <button onClick={() => { setZoom(100); setOffX(0); setOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>拡大・位置をリセット</button>
                     </div>
                   )}

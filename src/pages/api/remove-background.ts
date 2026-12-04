@@ -1,0 +1,41 @@
+import type { NextApiRequest, NextApiResponse } from "next";
+
+/**
+ * AIで写真の背景を除去するAPI。OPENAI_API_KEY が設定されているときだけ動く。
+ * 入力: { image: "data:image/(png|jpeg);base64,..." } / 出力: { image: "data:image/png;base64,..."（背景透過）}
+ */
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) return res.status(501).json({ error: "AI背景除去が未設定です（OPENAI_API_KEY）" });
+
+  const src = String((req.body as { image?: string } | undefined)?.image ?? "");
+  const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(src);
+  if (!m) return res.status(400).json({ error: "画像の形式が正しくありません" });
+  const buf = Buffer.from(m[2], "base64");
+  if (buf.length > 4 * 1024 * 1024) return res.status(413).json({ error: "画像が大きすぎます" });
+
+  try {
+    const form = new FormData();
+    form.append("model", "gpt-image-1");
+    form.append("image", new Blob([buf], { type: m[1] }), m[1] === "image/png" ? "photo.png" : "photo.jpg");
+    form.append(
+      "prompt",
+      "Remove the background completely and keep only the main subject (person or object) exactly as it is: same pose, same colors, same details, no changes to the subject. Output with a transparent background.",
+    );
+    form.append("background", "transparent");
+    form.append("output_format", "png");
+    form.append("quality", "high");
+    form.append("input_fidelity", "high");
+    const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+    const data = (await r.json()) as { data?: { b64_json?: string }[]; error?: { message?: string } };
+    if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "背景除去に失敗しました" });
+    const b64 = data.data?.[0]?.b64_json;
+    if (!b64) return res.status(502).json({ error: "結果を受け取れませんでした" });
+    return res.status(200).json({ image: `data:image/png;base64,${b64}` });
+  } catch (e) {
+    return res.status(502).json({ error: e instanceof Error ? e.message : "背景除去に失敗しました" });
+  }
+}
+
+export const config = { api: { bodyParser: { sizeLimit: "6mb" }, responseLimit: false }, maxDuration: 120 };
