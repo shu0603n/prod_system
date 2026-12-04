@@ -408,7 +408,13 @@ function drawLabel(
 }
 
 /** 背景透過: 画像の四辺の色を背景とみなし、端から連続して近い色を透明にする（強さ 0-100）*/
-function removeBackground(img: HTMLImageElement, strength: number): HTMLCanvasElement {
+function removeBackground(
+  img: HTMLImageElement,
+  strength: number,
+  seeds: { x: number; y: number }[] = [],
+  seedTol = 40,
+  seedGlobal = false,
+): HTMLCanvasElement {
   const MAX = 900;
   const sc = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(1, Math.round(img.naturalWidth * sc));
@@ -419,9 +425,10 @@ function removeBackground(img: HTMLImageElement, strength: number): HTMLCanvasEl
   const ctx = c.getContext("2d", { willReadFrequently: true });
   if (!ctx) return c;
   ctx.drawImage(img, 0, 0, w, h);
-  if (strength <= 0) return c;
+  if (strength <= 0 && seeds.length === 0) return c;
   const im = ctx.getImageData(0, 0, w, h);
   const d = im.data;
+  if (strength > 0) {
   // 四辺の平均色 = 背景色
   let r = 0, g = 0, b = 0, n = 0;
   const add = (x: number, y: number) => {
@@ -459,6 +466,37 @@ function removeBackground(img: HTMLImageElement, strength: number): HTMLCanvasEl
     const a = Math.min(1, Math.max(0, (dd - tol) / feather));
     d[k * 4 + 3] = Math.round(d[k * 4 + 3] * a);
   }
+  }
+  // クリックした箇所と同じ色を透過（元の色を基準に判定）
+  const orig = new Uint8ClampedArray(d);
+  seeds.forEach((sd) => {
+    const sx = Math.min(w - 1, Math.max(0, Math.floor(sd.x * w)));
+    const sy = Math.min(h - 1, Math.max(0, Math.floor(sd.y * h)));
+    const si = (sy * w + sx) * 4;
+    const sr = orig[si], sg = orig[si + 1], sb = orig[si + 2];
+    const fe = 16;
+    const dd = (k: number) => Math.hypot(orig[k * 4] - sr, orig[k * 4 + 1] - sg, orig[k * 4 + 2] - sb);
+    const apply = (k: number) => {
+      const a = Math.min(1, Math.max(0, (dd(k) - seedTol) / fe));
+      d[k * 4 + 3] = Math.min(d[k * 4 + 3], Math.round(255 * a));
+    };
+    if (seedGlobal) {
+      for (let k = 0; k < w * h; k++) if (dd(k) < seedTol + fe) apply(k);
+    } else {
+      const seen2 = new Uint8Array(w * h);
+      const st: number[] = [sy * w + sx];
+      seen2[sy * w + sx] = 1;
+      while (st.length) {
+        const k = st.pop() as number;
+        apply(k);
+        const x = k % w, y = (k / w) | 0;
+        const nb = [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, y > 0 ? k - w : -1, y < h - 1 ? k + w : -1];
+        nb.forEach((q) => {
+          if (q >= 0 && !seen2[q] && dd(q) < seedTol + fe) { seen2[q] = 1; st.push(q); }
+        });
+      }
+    }
+  });
   ctx.putImageData(im, 0, 0);
   return c;
 }
@@ -491,6 +529,10 @@ export default function DesignPage() {
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
   const [bgStrength, setBgStrength] = useState(60);
+  const [seeds, setSeeds] = useState<{ x: number; y: number }[]>([]);
+  const [seedTol, setSeedTol] = useState(40);
+  const [seedGlobal, setSeedGlobal] = useState(false);
+  const eraseCanvas = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(100);
   const [offX, setOffX] = useState(0);
   const [offY, setOffY] = useState(0);
@@ -617,7 +659,7 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => setPhotoSrc(img);
+    img.onload = () => { setSeeds([]); setPhotoSrc(img); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -627,9 +669,20 @@ export default function DesignPage() {
       setPhoto(null);
       return;
     }
-    const t = window.setTimeout(() => setPhoto(removeBackground(photoSrc, bgStrength)), 60);
+    const t = window.setTimeout(() => setPhoto(removeBackground(photoSrc, bgStrength, seeds, seedTol, seedGlobal)), 60);
     return () => window.clearTimeout(t);
-  }, [photoSrc, bgStrength]);
+  }, [photoSrc, bgStrength, seeds, seedTol, seedGlobal]);
+
+  // 透過編集用プレビュー（処理後の画像）
+  useEffect(() => {
+    const c = eraseCanvas.current;
+    if (!c || !photo) return;
+    c.width = photo.width;
+    c.height = photo.height;
+    const x = c.getContext("2d");
+    x?.clearRect(0, 0, c.width, c.height);
+    x?.drawImage(photo, 0, 0);
+  }, [photo, panel]);
 
 
   // サンプルマスク付きプレビュー（ボトル正面 130×155mm を切り出し）
@@ -907,7 +960,38 @@ export default function DesignPage() {
                     </div>
                   )}
                   {photoSrc && (
-                    <button onClick={() => setPhotoSrc(null)} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                    <div style={{ marginTop: 14, border: "1px solid #2a2a2f", borderRadius: 8, padding: 12 }}>
+                      <div style={{ fontSize: 13, color: "#d7d1c6", fontWeight: 700 }}>クリックした箇所を透過</div>
+                      <p style={{ fontSize: 11, color: "#a9a39a", margin: "2px 0 8px" }}>
+                        残ってしまった背景を下の画像でクリック／タップすると、その色の部分が透明になります（市松模様＝透過部分）。
+                      </p>
+                      <canvas
+                        ref={eraseCanvas}
+                        role="img"
+                        aria-label="透過編集用の画像。クリックした箇所を透明にします"
+                        onClick={(e) => {
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setSeeds((a) => [...a, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }]);
+                        }}
+                        style={{ display: "block", width: "100%", maxHeight: 360, objectFit: "contain", cursor: "crosshair", borderRadius: 6, background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
+                      />
+                      <label htmlFor="seedtol" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
+                        <span>クリック透過の範囲（色の近さ）</span>
+                        <span style={{ color: GOLD, fontWeight: 700 }}>{seedTol}</span>
+                      </label>
+                      <input id="seedtol" type="range" min={5} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                      <label htmlFor="seedglobal" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 13, color: "#d7d1c6" }}>
+                        <input id="seedglobal" type="checkbox" checked={seedGlobal} onChange={(e) => setSeedGlobal(e.target.checked)} style={{ width: 20, height: 20, accentColor: GOLD }} />
+                        画像内の同じ色をすべて透過（文字の内側など離れた部分も）
+                      </label>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button disabled={seeds.length === 0} onClick={() => setSeeds((a) => a.slice(0, -1))} style={{ flex: 1, minHeight: 44, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: seeds.length ? "#d7d1c6" : "#666", cursor: "pointer" }}>1つ戻す</button>
+                        <button disabled={seeds.length === 0} onClick={() => setSeeds([])} style={{ flex: 1, minHeight: 44, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: seeds.length ? "#d7d1c6" : "#666", cursor: "pointer" }}>クリック透過をリセット（{seeds.length}）</button>
+                      </div>
+                    </div>
+                  )}
+                  {photoSrc && (
+                    <button onClick={() => { setPhotoSrc(null); setSeeds([]); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                       写真を外す
                     </button>
                   )}
