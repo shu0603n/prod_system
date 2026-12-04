@@ -16,7 +16,7 @@ const A4_H = 210;
 const FRONT_W = 130;
 const FRONT_H = 155;
 const FRONT_X = (A4_W - FRONT_W) / 2; // 83.5
-const FRONT_Y = (A4_H - FRONT_H) / 2; // 27.5
+const FRONT_Y = 45; // 黒枠の上端（下端は200mm＝底巻き込み10mmの上）
 const NECK_H = 20; // ネックシール箇所
 const BOTTOM_H = 10; // ボトル底巻き込み箇所
 const SIDE_W = 27; // 貼り合わせ（文字不可）
@@ -364,71 +364,113 @@ function drawLabel(
     return;
   }
 
-  // ---- 推奨サイズガイド（元画像の上に重ねる／基準画像と同じ構成）----
-  const PINK = "#ff1493";
-  const outlined = (txt: string, x: number, y: number, size: number, fill: string, lw = 1.1) => {
+  // ---- 推奨サイズガイド（写真の上に重ねる）----
+  const PINK = "#ff1e9c";
+  const K = W / 297; // = PX_PER_MM
+  const outlined = (txt: string, x: number, y: number, size: number, fill: string, lw = 1.1, stroke = "#000") => {
     ctx.font = `900 ${mm(size)}px "Noto Sans JP", sans-serif`;
     ctx.lineJoin = "round";
     ctx.lineWidth = mm(lw);
-    ctx.strokeStyle = "#000";
+    ctx.strokeStyle = stroke;
     ctx.strokeText(txt, x, y);
     ctx.fillStyle = fill;
     ctx.fillText(txt, x, y);
   };
-  const LIME = "#7dff3a";
+  const LIME = "#9dff3a";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
-  // 不透明のピンク帯（上: ネックシール / 下: 底巻き込み / 左右: 貼り合わせ）
-  ctx.fillStyle = PINK;
-  ctx.fillRect(0, 0, W, mm(NECK_H - 6));
-  ctx.fillRect(0, H - mm(BOTTOM_H), W, mm(BOTTOM_H));
-  ctx.fillRect(0, 0, mm(SIDE_W), H);
-  ctx.fillRect(W - mm(SIDE_W), 0, mm(SIDE_W), H);
-  // ネックシールの型（薄いピンクの白枠タブ）
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.strokeStyle = "rgba(255,255,255,0.9)";
-  ctx.lineWidth = mm(0.6);
+  // 全面ピンク（黒枠の内側だけ抜く）
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(mm(SIDE_W + 14), 0);
-  ctx.lineTo(mm(SIDE_W + 14), mm(7));
-  ctx.quadraticCurveTo(W / 2 / PX_PER_MM * PX_PER_MM, mm(15), W - mm(SIDE_W + 14), mm(7));
-  ctx.lineTo(W - mm(SIDE_W + 14), 0);
-  ctx.closePath();
+  ctx.rect(0, 0, W, H);
+  ctx.rect(fx, fy, fw, fh);
+  ctx.fillStyle = PINK;
+  ctx.fill("evenodd");
+  ctx.restore();
+
+  // ネックシールの型（淡い黄色の半円）
+  ctx.fillStyle = "#ffe9a6";
+  ctx.beginPath();
+  ctx.ellipse(W / 2, mm(11), mm(25), mm(19), 0, 0, Math.PI);
   ctx.fill();
+  ctx.strokeStyle = "#fff6d0";
+  ctx.lineWidth = mm(0.8);
   ctx.stroke();
 
-  // 全体サイズ見出し（枠の上）
-  ctx.fillStyle = "rgba(255,20,147,0.55)";
-  ctx.fillRect(mm(SIDE_W), mm(NECK_H - 6), W - mm(SIDE_W * 2), mm(7.5));
+  // 左右: 貼り合わせ箇所（斜めストライプ）
+  const stripe = (x0: number, w0: number, y0: number, h0: number, c1: string, c2: string) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, w0, h0);
+    ctx.clip();
+    ctx.fillStyle = c1;
+    ctx.fillRect(x0, y0, w0, h0);
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = mm(1.6);
+    for (let t = -h0; t < w0 + h0; t += mm(3.4)) {
+      ctx.beginPath();
+      ctx.moveTo(x0 + t, y0);
+      ctx.lineTo(x0 + t - h0, y0 + h0);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+  const SW = mm(20);
+  const BH = mm(10);
+  stripe(0, SW, 0, H - BH, "#ffd3ec", "#a44bd6");
+  stripe(W - SW, SW, 0, H - BH, "#ffd3ec", "#a44bd6");
+  // 下: 底巻き込み箇所（シアンのストライプ）
+  stripe(0, W, H - BH, BH, "#ffffff", "#26c9e6");
 
-  // 黒枠（ボトル正面 130×155mm）
+  // 黒枠
   ctx.strokeStyle = "#000";
-  ctx.lineWidth = mm(1.2);
+  ctx.lineWidth = mm(1);
   ctx.strokeRect(fx, fy, fw, fh);
-  // 枠の上下にピンクのラインを敷く
-  ctx.fillStyle = "rgba(255,20,147,0.65)";
-  ctx.fillRect(fx, fy, fw, mm(11));
-  ctx.fillRect(fx, fy + fh - mm(11), fw, mm(11));
 
-  outlined("ネックシール箇所(この下の模様等は隠れます)", W / 2, mm(9.5), 6.6, LIME);
-  outlined("全体  A4横サイズ / 横 297mm × 縦 210mm", W / 2, mm(24.5), 8.2, "#fff", 1.4);
-  outlined("↑ 写真・文字はこのラインまで", W / 2, fy + mm(8), 6.4, "#fff");
-  outlined("黒枠内がボトル正面に表示されます", W / 2, fy + mm(34), 5.2, "#fff", 1);
-  outlined("← 横130mm × 縦155mm →", W / 2, fy + mm(50), 7, "#fff", 1.2);
-  outlined("↓ 写真・文字はこのラインまで", W / 2, fy + fh - mm(3), 6.4, "#fff");
-  outlined("ボトル底巻き込み箇所(この下の模様等は隠れます)", W / 2, H - mm(2.8), 5.6, LIME, 1);
+  // テキスト
+  outlined("ネックシール箇所(この下の模様等は隠れます)", W / 2, mm(8.6), 6.6, LIME, 1.2);
+  outlined("全体  A4横サイズ / 横 297mm × 縦 210mm", W / 2, mm(42), 8.6, "#fff", 1.4);
+  outlined("↑ 写真・文字はこのラインまで", W / 2, fy + mm(10), 6.6, "#fff");
+  outlined("黒枠内がボトル正面に配置されます", W / 2, fy + mm(48), 5.4, "#fff", 1);
+  outlined("← 横130mm × 縦155mm →", W / 2, fy + mm(106), 7.4, "#fff", 1.2);
+  outlined("↓ 写真・文字はこのラインまで", W / 2, fy + fh - mm(2.5), 6.6, "#fff");
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, H - BH, W, BH);
+  ctx.clip();
+  outlined("ボトル底巻き込み箇所(この下の模様等は隠れます)", W / 2, H - mm(3.8), 5.4, "#fff", 1.1, "#1b8fa3");
   ctx.textAlign = "left";
-  outlined("0mm⌉", mm(1), H - mm(2.8), 5, "#fff", 0.9);
+  outlined("10mm↧", mm(1), H - mm(3.8), 5, "#fff", 1, "#1b8fa3");
   ctx.textAlign = "right";
-  outlined("⌊10mm", W - mm(1), H - mm(2.8), 5, "#fff", 0.9);
-
-  // 左右: 背景A4全面の注意書き（縦積み）
+  outlined("↥10mm", W - mm(1), H - mm(3.8), 5, "#fff", 1, "#1b8fa3");
+  ctx.restore();
   ctx.textAlign = "center";
-  const note = ["※", "背景は", "A4横", "サイズ", "全面に", "お願い", "します"];
-  [mm(SIDE_W / 2), W - mm(SIDE_W / 2)].forEach((cx) => {
-    note.forEach((t, i) => outlined(t, cx, mm(45 + i * 19), t === "A4横" ? 8.2 : 7.2, "#fff", 1.2));
-  });
+
+  // 縦書き注意書き（左右の余白）
+  const rot = (txt: string, cx: number, cy: number, size: number, fill: string, stroke: string, ang: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    outlined(txt, 0, mm(size * 0.35), size, fill, 1, stroke);
+    ctx.restore();
+  };
+  rot("※背景はA4横サイズ全面にお願いします", mm(58), mm(120), 6.2, "#fff", "#000", Math.PI / 2);
+  rot("※背景はA4横サイズ全面にお願いします", W - mm(58), mm(120), 6.2, "#fff", "#000", Math.PI / 2);
+  rot("-27mm- 貼り合わせ箇所 模様などズレや欠け生じる恐れ有", mm(10), mm(100), 6.2, "#fff", "#8a2fb8", Math.PI / 2);
+  rot("-27mm- 貼り合わせ箇所 模様などズレや欠け生じる恐れ有", W - mm(10), mm(100), 6.2, "#fff", "#8a2fb8", Math.PI / 2);
+  void K;
+
+  // 上から重ねるガイド枠（外形・ネック切り欠き・正面枠）
+  if (outlineImg && outlineImg.complete && outlineImg.naturalWidth > 0) {
+    ctx.drawImage(outlineImg, 0, 0, W, H);
+  }
+}
+
+let outlineImg: HTMLImageElement | null = null;
+if (typeof window !== "undefined") {
+  outlineImg = new Image();
+  outlineImg.src = "/design/guide-outline.png";
 }
 
 type Op =
@@ -729,6 +771,10 @@ export default function DesignPage() {
       }),
     ).then(() => setFontTick((n) => n + 1));
   }, [texts]);
+
+  useEffect(() => {
+    if (outlineImg && !outlineImg.complete) outlineImg.addEventListener("load", () => setFontTick((n) => n + 1), { once: true });
+  }, []);
 
   useEffect(() => {
     render();
