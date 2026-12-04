@@ -10,11 +10,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === "GET") {
       const rows = await prisma.adminUser.findMany({
         orderBy: { id: "asc" },
-        select: { id: true, username: true, createdAt: true, lastLoginAt: true },
+        select: { id: true, username: true, email: true, createdAt: true, lastLoginAt: true },
       });
       return res.status(200).json({ users: rows, me });
     }
-    const b = (req.body ?? {}) as { username?: string; password?: string; id?: number };
+    const b = (req.body ?? {}) as { username?: string; password?: string; id?: number; email?: string };
     if (req.method === "POST") {
       const username = String(b.username ?? "").trim();
       const password = String(b.password ?? "");
@@ -23,6 +23,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (await prisma.adminUser.findUnique({ where: { username } })) return res.status(409).json({ error: "そのIDは既に使われています" });
       const u = await prisma.adminUser.create({ data: { username, passwordHash: await hashPassword(password) } });
       return res.status(201).json({ id: u.id });
+    }
+    if (req.method === "PUT" && b.email !== undefined) {
+      const email = String(b.email).trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "メールアドレスの形式が正しくありません" });
+      await prisma.adminUser.update({ where: { id: Number(b.id) }, data: { email: email || null } });
+      return res.status(200).json({ ok: true });
     }
     if (req.method === "PUT") {
       const password = String(b.password ?? "");

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
 
-type U = { id: number; username: string; createdAt: string; lastLoginAt: string | null };
+type U = { id: number; username: string; email: string | null; createdAt: string; lastLoginAt: string | null };
 
 const GOLD = "#e8c36a";
 const field: React.CSSProperties = { height: 44, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15, boxSizing: "border-box" };
@@ -44,6 +44,10 @@ export default function AdminUsers() {
       setPassword("");
     }
   };
+  const changeEmail = async (u: U) => {
+    const em = window.prompt(`${u.username} のメールアドレス（パスワード再設定メールの送信先。空で削除）`, u.email ?? "");
+    if (em !== null) await call("PUT", "/api/admin/users", { id: u.id, email: em }, "メールアドレスを保存しました");
+  };
   const changePw = async (u: U) => {
     const pw = window.prompt(`${u.username} の新しいパスワード（10文字以上）`);
     if (pw) await call("PUT", "/api/admin/users", { id: u.id, password: pw }, "パスワードを変更しました");
@@ -71,8 +75,10 @@ export default function AdminUsers() {
               <div key={u.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "8px 0", borderBottom: "1px solid #232328" }}>
                 <div style={{ flex: 1, minWidth: 160 }}>
                   <b>{u.username}</b> {u.username === me && <span style={{ color: GOLD, fontSize: 11 }}>（ログイン中）</span>}
+                  <div style={{ fontSize: 11, color: "#9a958a" }}>メール: {u.email ?? (u.username.includes("@") ? `${u.username}（IDを使用）` : "未設定")}</div>
                   <div style={{ fontSize: 11, color: "#9a958a" }}>最終ログイン: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("ja-JP") : "—"}</div>
                 </div>
+                <button style={btn} onClick={() => changeEmail(u)}>メール設定</button>
                 <button style={btn} onClick={() => changePw(u)}>パスワード変更</button>
                 <button style={{ ...btn, opacity: u.username === me ? 0.4 : 1 }} disabled={u.username === me} onClick={() => del(u)}>削除</button>
               </div>

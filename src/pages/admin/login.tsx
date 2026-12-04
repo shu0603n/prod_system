@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 
@@ -10,6 +10,14 @@ export default function AdminLogin() {
   const [password, setPassword] = useState(process.env.NEXT_PUBLIC_ADMIN_PREFILL_PASSWORD ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(true);
+
+  // 保存済みのIDがあれば入れておく（パスワードはブラウザのパスワード管理に任せる）
+  useEffect(() => {
+    const saved = localStorage.getItem("admin_login_id");
+    if (saved) setUser(saved);
+    else if (localStorage.getItem("admin_login_remember") === "0") setRemember(false);
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -17,8 +25,11 @@ export default function AdminLogin() {
     setError("");
     const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user, password }) });
     if (r.ok) {
+      if (remember) { localStorage.setItem("admin_login_id", user); localStorage.removeItem("admin_login_remember"); }
+      else { localStorage.removeItem("admin_login_id"); localStorage.setItem("admin_login_remember", "0"); }
       const next = typeof router.query.next === "string" && router.query.next.startsWith("/admin") ? router.query.next : "/admin";
-      router.replace(next);
+      // 通常のページ移動にして、ブラウザの「パスワードを保存」が出るようにする
+      window.location.assign(next);
     } else {
       setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "ログインに失敗しました");
       setBusy(false);
@@ -43,10 +54,15 @@ export default function AdminLogin() {
           <label htmlFor="p" style={{ fontSize: 13, display: "block", marginTop: 12 }}>パスワード
             <input id="p" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} style={field} />
           </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14, fontSize: 13, cursor: "pointer", minHeight: 32 }}>
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} style={{ width: 18, height: 18, accentColor: GOLD }} />
+            ログイン情報を保存する
+          </label>
           {error && <p role="alert" style={{ color: "#ff7a7a", fontSize: 13, margin: "12px 0 0" }}>{error}</p>}
           <button type="submit" disabled={busy || !user || !password} style={{ width: "100%", height: 48, marginTop: 18, border: 0, borderRadius: 999, background: "linear-gradient(180deg,#f3d68a,#b8862e)", color: "#1a1205", fontWeight: 900, fontSize: 15, cursor: "pointer", opacity: busy ? 0.6 : 1 }}>
             {busy ? "確認中…" : "ログイン"}
           </button>
+          <p style={{ textAlign: "center", margin: "14px 0 0", fontSize: 13 }}><a href="/admin/forgot" style={{ color: GOLD }}>パスワードをお忘れの方</a></p>
           <p style={{ fontSize: 11, color: "#a9a39a", margin: "14px 0 0" }}>
             <span style={{ color: GOLD }}>※</span> 現在は仮運用のため ID / パスワードを入力済みです（そのままログインを押してください）。
           </p>

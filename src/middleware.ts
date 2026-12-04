@@ -33,7 +33,7 @@ export async function middleware(req: NextRequest) {
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/") || pathname.startsWith("/api/admin/");
   if (!isAdmin) return NextResponse.next();
 
-  const open = pathname === "/admin/login" || pathname === "/api/admin/login" || pathname === "/api/admin/logout";
+  const open = ["/admin/login", "/api/admin/login", "/api/admin/logout", "/admin/forgot", "/api/admin/forgot", "/admin/reset", "/api/admin/reset"].includes(pathname);
   if (open) return NextResponse.next();
 
   const ok = await verifySessionToken(req.cookies.get(ADMIN_COOKIE)?.value);
