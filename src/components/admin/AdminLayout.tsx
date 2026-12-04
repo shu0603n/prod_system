@@ -41,7 +41,9 @@ const CSS = `
 html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 .adm{min-height:100vh;color:${ADM.text};font-family:'Plus Jakarta Sans','Noto Sans JP',system-ui,sans-serif;font-size:14px;background:#fff}
 .adm *{box-sizing:border-box}
-.adm-side{position:fixed;inset:0 auto 0 0;width:300px;background:#fff;border-right:1px solid ${ADM.line};display:flex;flex-direction:column;z-index:50;transition:transform .2s}
+/* 管理画面全体を80%の大きさで表示 */
+.adm-side,.adm-main{zoom:.8}
+.adm-side{position:fixed;top:0;left:0;height:calc(100vh / .8);width:300px;background:#fff;border-right:1px solid ${ADM.line};display:flex;flex-direction:column;z-index:50;transition:transform .2s}
 .adm-brand{height:82px;display:flex;align-items:center;gap:10px;padding:0 32px;font-weight:800;font-size:22px;color:#1b2124}
 .adm-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#3385f0,#7c5cfc);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px}
 .adm-nav{padding:8px 16px 16px;display:flex;flex-direction:column;gap:6px;flex:1;overflow-y:auto}
