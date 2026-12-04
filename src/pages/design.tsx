@@ -44,15 +44,14 @@ const LABELS = [
 type Tab = "2d" | "3d";
 type Panel = "upload" | "ai" | "text";
 
-type Shape = "normal" | "arc" | "arcInv" | "slant" | "skew";
 interface TextItem {
   text: string;
   size: number; // mm
   font: string;
   color: string;
   weight: number;
-  shape: Shape;
-  amount: number; // 湾曲: 弧の角度(°) / 斜め: 傾き(°) / 斜体: 傾き(°)
+  curve: number; // 湾曲 -100〜100（+: 上に凸 / -: 下に凸 / 0: まっすぐ）
+  angle: number; // 角度 -100〜100（±100 = ±90°回転）
   x: number; // mm（A4上）
   y: number; // mm（ベースライン）
   opacity: number; // 0-100
@@ -142,17 +141,10 @@ function ensureFont(name: string): Promise<void> {
   return pr;
 }
 
-const SHAPES: { id: Shape; label: string }[] = [
-  { id: "normal", label: "通常" },
-  { id: "arc", label: "湾曲（上に凸）" },
-  { id: "arcInv", label: "湾曲逆（下に凸）" },
-  { id: "slant", label: "斜め（回転）" },
-  { id: "skew", label: "斜体（傾斜）" },
-];
 const INITIAL_TEXTS: TextItem[] = [
-  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 136, ...DETAIL_DEFAULT, visible: true },
-  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, shape: "normal", amount: 0, x: 148.5, y: 156, ...DETAIL_DEFAULT, visible: true },
-  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, shape: "normal", amount: 0, x: 148.5, y: 167.5, ...DETAIL_DEFAULT, visible: true },
+  { text: "Happy Birthday", size: 12, font: "Noto Serif JP", color: "#f6dc92", weight: 900, curve: 0, angle: 0, x: 148.5, y: 136, ...DETAIL_DEFAULT, visible: true },
+  { text: "涼介", size: 20, font: "Noto Serif JP", color: "#ffffff", weight: 900, curve: 0, angle: 0, x: 148.5, y: 156, ...DETAIL_DEFAULT, visible: true },
+  { text: "2026.12.24", size: 8, font: "Noto Serif JP", color: "#f6dc92", weight: 700, curve: 0, angle: 0, x: 148.5, y: 167.5, ...DETAIL_DEFAULT, visible: true },
 ];
 
 function mix(c1: string, c2: string, t: number) {
@@ -206,20 +198,19 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
     return g;
   };
 
-  if (t.shape === "normal" || t.shape === "slant" || t.shape === "skew") {
-    ctx.translate(x, y);
-    if (t.shape === "slant") ctx.rotate((t.amount * Math.PI) / 180);
-    if (t.shape === "skew") ctx.transform(1, 0, -Math.tan((t.amount * Math.PI) / 180), 1, 0, 0);
+  ctx.translate(x, y);
+  ctx.rotate(((t.angle * 0.9) * Math.PI) / 180);
+  if (t.curve === 0) {
     paint(t.text, localFill(ctx.measureText(t.text).width));
   } else {
-    // 湾曲: 1文字ずつ円弧上に配置
+    // 湾曲: 1文字ずつ円弧上に配置（原点=文字のベースライン中央）
     if ("letterSpacing" in c) c.letterSpacing = "0px";
     const chars = Array.from(t.text);
     const widths = chars.map((ch) => ctx.measureText(ch).width + sp);
     const total = widths.reduce((p, q) => p + q, 0);
-    const arc = (Math.max(1, t.amount) * Math.PI) / 180;
+    const arc = (Math.max(1, Math.abs(t.curve) * 1.8) * Math.PI) / 180;
     const R = total / arc;
-    const up = t.shape === "arc";
+    const up = t.curve > 0;
     let acc = -total / 2;
     chars.forEach((ch, i) => {
       const th = (acc + widths[i] / 2) / R;
@@ -227,10 +218,10 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextItem) {
       acc += widths[i];
       ctx.save();
       if (up) {
-        ctx.translate(x + R * Math.sin(th), y + R - R * Math.cos(th));
+        ctx.translate(R * Math.sin(th), R - R * Math.cos(th));
         ctx.rotate(th);
       } else {
-        ctx.translate(x + R * Math.sin(th), y - R + R * Math.cos(th));
+        ctx.translate(R * Math.sin(th), -R + R * Math.cos(th));
         ctx.rotate(-th);
       }
       paint(ch, t.grad ? mix(t.color, t.color2, frac) : t.color);
@@ -1568,26 +1559,25 @@ export default function DesignPage() {
                             色
                             <input id="t-color" type="color" value={t.color} onChange={(e) => patchText({ color: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
                           </label>
-                          <label htmlFor="t-shape" style={lab}>
-                            形
-                            <select
-                              id="t-shape"
-                              value={t.shape}
-                              onChange={(e) => {
-                                const shape = e.target.value as Shape;
-                                patchText({ shape, amount: shape === "arc" || shape === "arcInv" ? 90 : shape === "normal" ? 0 : -10 });
-                              }}
-                              style={fieldStyle}
-                            >
-                              {SHAPES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-                            </select>
-                          </label>
                         </div>
                         {Range({ id: "t-size", label: "サイズ", value: t.size, min: 3, max: 50, unit: "mm", onChange: (v) => patchText({ size: v }) })}
-                        {(t.shape === "arc" || t.shape === "arcInv") &&
-                          Range({ id: "t-amount", label: "湾曲の強さ（弧の角度）", value: t.amount, min: 10, max: 270, unit: "°", onChange: (v) => patchText({ amount: v }) })}
-                        {(t.shape === "slant" || t.shape === "skew") &&
-                          Range({ id: "t-amount", label: t.shape === "slant" ? "傾き（回転）" : "傾き（斜体）", value: t.amount, min: -45, max: 45, unit: "°", onChange: (v) => patchText({ amount: v }) })}
+                        {["curve", "angle"].map((k) => {
+                          const key = k as "curve" | "angle";
+                          const label = key === "curve" ? "湾曲" : "角度";
+                          return (
+                            <div key={k} style={{ marginTop: 8 }}>
+                              <label htmlFor={`t-${k}`} style={{ ...lab, display: "flex", justifyContent: "space-between" }}>
+                                <span>{label}</span><span style={{ color: GOLD, fontWeight: 700 }}>{t[key]}</span>
+                              </label>
+                              <input id={`t-${k}`} type="range" min={-100} max={100} step={1} value={t[key]} onChange={(e) => patchText({ [key]: Number(e.target.value) })} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#a9a39a" }}>
+                                <span>-100</span>
+                                <button type="button" onClick={() => patchText({ [key]: 0 })} style={{ background: "none", border: 0, color: t[key] === 0 ? GOLD : "#a9a39a", fontSize: 11, cursor: "pointer", padding: "0 12px", minHeight: 24 }}>0</button>
+                                <span>100</span>
+                              </div>
+                            </div>
+                          );
+                        })}
                         {Range({ id: "t-x", label: "位置 左右（A4左端から）", value: Math.round(t.x), min: 0, max: A4_W, unit: "mm", onChange: (v) => patchText({ x: v }) })}
                         {Range({ id: "t-y", label: "位置 上下（A4上端から）", value: Math.round(t.y), min: 0, max: A4_H, unit: "mm", onChange: (v) => patchText({ y: v }) })}
                         <button
