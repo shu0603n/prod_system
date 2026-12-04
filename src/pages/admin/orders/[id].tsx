@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import AdminLayout from "../../../components/admin/AdminLayout";
+import AdminLayout, { IconSvg } from "../../../components/admin/AdminLayout";
 import OrderForm, { toInput, type OrderInput } from "../../../components/admin/OrderForm";
 import { statusOf, type AdminOrder } from "../../../lib/adminOrders";
 import { makeZip } from "../../../lib/zip";
@@ -72,7 +72,7 @@ export default function OrderDetail() {
     <AdminLayout
       title={o ? `注文詳細 ${o.no}` : "注文詳細"}
       crumb="注文管理表 / 詳細"
-      actions={<><Link href="/admin/orders" className="adm-btn">一覧へ戻る</Link>{o && <button className="adm-btn dng" onClick={del}>削除</button>}</>}
+      actions={<><Link href="/admin/orders" className="adm-btn">一覧へ戻る</Link>{o && <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={del}><IconSvg kind="del" /></button>}</>}
     >
       {state === "loading" && <p>読み込み中…</p>}
       {state === "none" && <p>注文が見つかりません（DBに接続できない、または削除済みです）。</p>}

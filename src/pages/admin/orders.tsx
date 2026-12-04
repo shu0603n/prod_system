@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
-import AdminLayout from "../../components/admin/AdminLayout";
+import AdminLayout, { IconSvg } from "../../components/admin/AdminLayout";
 import { ORDER_COLUMNS, STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
 import { removeDesign } from "../../lib/savedDesigns";
 
@@ -138,8 +138,8 @@ export default function OrdersPage() {
                 </td>
                 <td>
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                    {source === "server" && <Link href={`/admin/orders/${o.id}`} className="adm-btn sm">編集</Link>}
-                    <button className="adm-btn sm dng" onClick={() => del(o)}>削除</button>
+                    {source === "server" && <Link href={`/admin/orders/${o.id}`} className="adm-btn ico" aria-label="編集" title="編集"><IconSvg kind="edit" /></Link>}
+                    <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => del(o)}><IconSvg kind="del" /></button>
                   </div>
                 </td>
               </tr>

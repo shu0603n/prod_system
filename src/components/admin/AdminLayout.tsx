@@ -73,6 +73,7 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 .adm-btn.pri:hover{background:${ADM.primaryDark}}
 .adm-btn.dng{background:#fdeceb;color:#c62d33}
 .adm-btn.sm{min-height:32px;padding:0 12px;font-size:12px}
+.adm-btn.ico{min-height:34px;width:34px;padding:0;border-radius:8px}
 .adm-btn:disabled{opacity:.45;cursor:not-allowed}
 .adm-in{height:42px;padding:0 12px;border-radius:8px;border:1px solid #c3d3db;background:#fff;color:${ADM.text};font-size:14px;font-family:inherit;width:100%}
 .adm-in:focus{outline:2px solid ${ADM.primary}33;border-color:${ADM.primary}}
@@ -110,6 +111,12 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
  .adm-circle.hide-sm{display:none}
 }
 `;
+
+const ICON_EDIT = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
+const ICON_DEL = "M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3";
+export function IconSvg({ kind }: { kind: "edit" | "del" }) {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={kind === "edit" ? ICON_EDIT : ICON_DEL} /></svg>;
+}
 
 export function Brand({ height = 44 }: { height?: number }) {
   const [ok, setOk] = useState(true);

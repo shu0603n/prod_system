@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import AdminLayout from "../../components/admin/AdminLayout";
+import AdminLayout, { IconSvg } from "../../components/admin/AdminLayout";
 
 type U = { id: number; username: string; email: string | null; createdAt: string; lastLoginAt: string | null };
 
@@ -67,7 +67,7 @@ export default function AdminUsers() {
               <div style={{ fontSize: 11, color: "#77878f", marginTop: 2 }}>最終ログイン: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("ja-JP") : "—"}</div>
             </div>
             <button className="adm-btn" onClick={() => changePw(u)}>パスワード変更</button>
-            <button className="adm-btn dng" disabled={u.username === me} onClick={() => del(u)}>削除</button>
+            <button className="adm-btn ico dng" aria-label="削除" title="削除" disabled={u.username === me} onClick={() => del(u)}><IconSvg kind="del" /></button>
           </div>
         ))}
         <form onSubmit={add} style={{ padding: 16, display: "flex", gap: 8, flexWrap: "wrap", background: "#f7fafc", borderRadius: "0 0 16px 16px" }}>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import AdminLayout from "../../components/admin/AdminLayout";
+import AdminLayout, { IconSvg } from "../../components/admin/AdminLayout";
 import { PARAM_CATEGORIES } from "../../lib/parameterDefaults";
 
 type Variety = { name: string; description: string };
@@ -99,8 +99,8 @@ export default function ParametersPage() {
                         <div style={{ fontSize: 12, color: "#77878f", marginTop: 4 }}>{[p.led, p.alcohol, p.volume, p.origin].filter(Boolean).join(" ／ ")}</div>
                       </div>
                       <div style={{ display: "flex", gap: 6 }}>
-                        <button className="adm-btn sm" onClick={() => setPdlg(structuredClone(p))}>編集</button>
-                        <button className="adm-btn sm dng" onClick={() => delProduct(p)}>削除</button>
+                        <button className="adm-btn ico" aria-label="編集" title="編集" onClick={() => setPdlg(structuredClone(p))}><IconSvg kind="edit" /></button>
+                        <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => delProduct(p)}><IconSvg kind="del" /></button>
                       </div>
                     </div>
                     {p.varieties.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>{p.varieties.map((v) => <span key={v.name} className="adm-chip" style={{ background: "#f1f5f7", color: "#4d595e" }} title={v.description}>{v.name}</span>)}</div>}
@@ -128,8 +128,8 @@ export default function ParametersPage() {
                   <div key={`${v}-${i}`} style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 14px", border: "1px solid #dbe6eb", borderRadius: 8 }}>
                     <span style={{ minWidth: 32, color: "#77878f", fontSize: 13 }}>{i + 1}.</span>
                     <span style={{ flex: 1 }}>{v}</span>
-                    <button className="adm-btn sm" onClick={() => setEdit({ idx: i, value: v })}>編集</button>
-                    <button className="adm-btn sm dng" onClick={() => window.confirm(`「${v}」を削除しますか？`) && save(values.filter((_, j) => j !== i))}>削除</button>
+                    <button className="adm-btn ico" aria-label="編集" title="編集" onClick={() => setEdit({ idx: i, value: v })}><IconSvg kind="edit" /></button>
+                    <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => window.confirm(`「${v}」を削除しますか？`) && save(values.filter((_, j) => j !== i))}><IconSvg kind="del" /></button>
                   </div>
                 ))}
               </div>
@@ -168,7 +168,7 @@ export default function ParametersPage() {
               <div key={i} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
                 <input className="adm-in" placeholder="名前" value={v.name} onChange={(e) => setP({ varieties: pdlg.varieties.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} style={{ flex: 1 }} />
                 <input className="adm-in" placeholder="説明" value={v.description} onChange={(e) => setP({ varieties: pdlg.varieties.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)) })} style={{ flex: 2 }} />
-                <button className="adm-btn sm dng" aria-label="削除" onClick={() => setP({ varieties: pdlg.varieties.filter((_, j) => j !== i) })}>×</button>
+                <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => setP({ varieties: pdlg.varieties.filter((_, j) => j !== i) })}><IconSvg kind="del" /></button>
               </div>
             ))}
 
@@ -179,7 +179,7 @@ export default function ParametersPage() {
                 〜
                 <input className="adm-in" type="number" aria-label="最大本数" placeholder="最大（空=上限なし）" value={r.maxQuantity ?? ""} onChange={(e) => setP({ priceRanges: pdlg.priceRanges.map((x, j) => (j === i ? { ...x, maxQuantity: e.target.value === "" ? null : Number(e.target.value) } : x)) })} />
                 <input className="adm-in" type="number" aria-label="単価" placeholder="単価（円）" value={r.price} onChange={(e) => setP({ priceRanges: pdlg.priceRanges.map((x, j) => (j === i ? { ...x, price: Number(e.target.value) } : x)) })} />
-                <button className="adm-btn sm dng" aria-label="削除" onClick={() => setP({ priceRanges: pdlg.priceRanges.filter((_, j) => j !== i) })}>×</button>
+                <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => setP({ priceRanges: pdlg.priceRanges.filter((_, j) => j !== i) })}><IconSvg kind="del" /></button>
               </div>
             ))}
 
