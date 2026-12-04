@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
-import Link from "next/link";
 import { addDesign } from "../lib/savedDesigns";
 
 /**
@@ -285,6 +284,8 @@ function drawLabel(
     guides: boolean;
     layer?: "all" | "noText" | "bg" | "photo";
     bgImage?: CanvasImageSource | null;
+    maskOutside?: boolean;
+    overflow?: boolean;
   },
 ) {
   const layer = opts.layer ?? "all";
@@ -326,7 +327,8 @@ function drawLabel(
     const dw = iw * s * opts.zoom, dh = ih * s * opts.zoom;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(fx, fy, fw, fh);
+    if (opts.overflow) ctx.rect(0, 0, W, H);
+    else ctx.rect(fx, fy, fw, fh);
     ctx.clip();
     ctx.drawImage(opts.photo, fx + (fw - dw) / 2 + (opts.offX / 100) * fw, fy + (fh - dh) / 2 + (opts.offY / 100) * fh, dw, dh);
     ctx.restore();
@@ -345,7 +347,22 @@ function drawLabel(
   if (layer === "all") opts.texts.forEach((t) => drawText(ctx, t));
   if (layer === "photo") return;
 
-  if (!opts.guides) return;
+  if (!opts.guides) {
+    if (opts.maskOutside) {
+      // ガイド非表示でも、印刷範囲（黒枠）の外側をマスク表示
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, H);
+      ctx.rect(fx, fy, fw, fh);
+      ctx.fillStyle = "rgba(0,0,0,0.62)";
+      ctx.fill("evenodd");
+      ctx.restore();
+      ctx.strokeStyle = "rgba(232,195,106,0.95)";
+      ctx.lineWidth = mm(0.8);
+      ctx.strokeRect(fx, fy, fw, fh);
+    }
+    return;
+  }
 
   // ---- 推奨サイズガイド（元画像の上に重ねる／基準画像と同じ構成）----
   const PINK = "#ff1493";
@@ -414,13 +431,58 @@ function drawLabel(
   });
 }
 
+type Op =
+  | { kind: "color"; x: number; y: number; tol: number; global: boolean }
+  | { kind: "brush"; x: number; y: number; r: number; erase: boolean };
+
+/** 透過操作を RGBA バッファに適用。base は元画像（復元用・色判定用） */
+function applyOp(d: Uint8ClampedArray, base: Uint8ClampedArray, w: number, h: number, op: Op) {
+  const sx = Math.min(w - 1, Math.max(0, Math.floor(op.x * w)));
+  const sy = Math.min(h - 1, Math.max(0, Math.floor(op.y * h)));
+  if (op.kind === "brush") {
+    const R = op.r * w;
+    const x0 = Math.max(0, Math.floor(sx - R - 1)), x1 = Math.min(w - 1, Math.ceil(sx + R + 1));
+    const y0 = Math.max(0, Math.floor(sy - R - 1)), y1 = Math.min(h - 1, Math.ceil(sy + R + 1));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const dist = Math.hypot(x - sx, y - sy);
+        if (dist > R) continue;
+        const k = (y * w + x) * 4 + 3;
+        if (op.erase) d[k] = 0;
+        else d[k] = base[k];
+      }
+    return;
+  }
+  const si = (sy * w + sx) * 4;
+  const sr = base[si], sg = base[si + 1], sb = base[si + 2];
+  const fe = 16;
+  const dd = (k: number) => Math.hypot(base[k * 4] - sr, base[k * 4 + 1] - sg, base[k * 4 + 2] - sb);
+  const apply = (k: number) => {
+    const a = Math.min(1, Math.max(0, (dd(k) - op.tol) / fe));
+    d[k * 4 + 3] = Math.min(d[k * 4 + 3], Math.round(255 * a));
+  };
+  if (op.global) {
+    for (let k = 0; k < w * h; k++) if (dd(k) < op.tol + fe) apply(k);
+    return;
+  }
+  const seen = new Uint8Array(w * h);
+  const st: number[] = [sy * w + sx];
+  seen[sy * w + sx] = 1;
+  while (st.length) {
+    const k = st.pop() as number;
+    apply(k);
+    const x = k % w, y = (k / w) | 0;
+    [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, y > 0 ? k - w : -1, y < h - 1 ? k + w : -1].forEach((q) => {
+      if (q >= 0 && !seen[q] && dd(q) < op.tol + fe) { seen[q] = 1; st.push(q); }
+    });
+  }
+}
+
 /** 背景透過: 画像の四辺の色を背景とみなし、端から連続して近い色を透明にする（強さ 0-100）*/
 function removeBackground(
   img: HTMLImageElement,
   strength: number,
-  seeds: { x: number; y: number }[] = [],
-  seedTol = 40,
-  seedGlobal = false,
+  ops: Op[] = [],
 ): HTMLCanvasElement {
   const MAX = 900;
   const sc = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
@@ -432,9 +494,10 @@ function removeBackground(
   const ctx = c.getContext("2d", { willReadFrequently: true });
   if (!ctx) return c;
   ctx.drawImage(img, 0, 0, w, h);
-  if (strength <= 0 && seeds.length === 0) return c;
+  if (strength <= 0 && ops.length === 0) return c;
   const im = ctx.getImageData(0, 0, w, h);
   const d = im.data;
+  const base = new Uint8ClampedArray(d);
   if (strength > 0) {
   // 四辺の平均色 = 背景色
   let r = 0, g = 0, b = 0, n = 0;
@@ -474,36 +537,7 @@ function removeBackground(
     d[k * 4 + 3] = Math.round(d[k * 4 + 3] * a);
   }
   }
-  // クリックした箇所と同じ色を透過（元の色を基準に判定）
-  const orig = new Uint8ClampedArray(d);
-  seeds.forEach((sd) => {
-    const sx = Math.min(w - 1, Math.max(0, Math.floor(sd.x * w)));
-    const sy = Math.min(h - 1, Math.max(0, Math.floor(sd.y * h)));
-    const si = (sy * w + sx) * 4;
-    const sr = orig[si], sg = orig[si + 1], sb = orig[si + 2];
-    const fe = 16;
-    const dd = (k: number) => Math.hypot(orig[k * 4] - sr, orig[k * 4 + 1] - sg, orig[k * 4 + 2] - sb);
-    const apply = (k: number) => {
-      const a = Math.min(1, Math.max(0, (dd(k) - seedTol) / fe));
-      d[k * 4 + 3] = Math.min(d[k * 4 + 3], Math.round(255 * a));
-    };
-    if (seedGlobal) {
-      for (let k = 0; k < w * h; k++) if (dd(k) < seedTol + fe) apply(k);
-    } else {
-      const seen2 = new Uint8Array(w * h);
-      const st: number[] = [sy * w + sx];
-      seen2[sy * w + sx] = 1;
-      while (st.length) {
-        const k = st.pop() as number;
-        apply(k);
-        const x = k % w, y = (k / w) | 0;
-        const nb = [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, y > 0 ? k - w : -1, y < h - 1 ? k + w : -1];
-        nb.forEach((q) => {
-          if (q >= 0 && !seen2[q] && dd(q) < seedTol + fe) { seen2[q] = 1; st.push(q); }
-        });
-      }
-    }
-  });
+  ops.forEach((op) => applyOp(d, base, w, h, op));
   ctx.putImageData(im, 0, 0);
   return c;
 }
@@ -536,9 +570,13 @@ export default function DesignPage() {
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
   const [bgStrength, setBgStrength] = useState(60);
-  const [seeds, setSeeds] = useState<{ x: number; y: number }[]>([]);
+  const [ops, setOps] = useState<Op[]>([]);
+  const [pending, setPending] = useState<{ x: number; y: number } | null>(null);
+  const [selMode, setSelMode] = useState<"connected" | "global" | "brush" | "restore">("connected");
   const [seedTol, setSeedTol] = useState(40);
-  const [seedGlobal, setSeedGlobal] = useState(false);
+  const [brushR, setBrushR] = useState(4); // 画像幅に対する%
+  const [eraseZoom, setEraseZoom] = useState(100);
+  const [histTick, setHistTick] = useState(0);
   const eraseCanvas = useRef<HTMLCanvasElement>(null);
   const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
   const [cands, setCands] = useState<string[]>([]);
@@ -555,6 +593,7 @@ export default function DesignPage() {
   const [toast, setToast] = useState("");
   const [hideText, setHideText] = useState(false);
   const [showGuide, setShowGuide] = useState(true);
+  const [overflow, setOverflow] = useState(false);
   const shownTexts = hideText ? [] : texts;
   const maskCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
@@ -566,7 +605,8 @@ export default function DesignPage() {
   const textsRef = useRef(texts);
   textsRef.current = texts;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number } | null>(null);
+  const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number; photo?: boolean; ox?: number; oy?: number } | null>(null);
+  const photoRef = useRef({ zoom: 100, offX: 0, offY: 0, has: false });
   const measureCtx = useRef<CanvasRenderingContext2D | null>(null);
 
   const toMM = (e: { clientX: number; clientY: number }) => {
@@ -592,13 +632,25 @@ export default function DesignPage() {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
       const [a, b] = Array.from(pointers.current.values());
+      const d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      if (gesture.current?.photo) {
+        gesture.current = { idx: -1, mode: "pinch", photo: true, dx: 0, dy: 0, d0, s0: photoRef.current.zoom };
+        return;
+      }
       const idx = gesture.current ? gesture.current.idx : textIdx;
-      gesture.current = { idx, mode: "pinch", dx: 0, dy: 0, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: textsRef.current[idx].size };
+      gesture.current = { idx, mode: "pinch", dx: 0, dy: 0, d0, s0: textsRef.current[idx].size };
       return;
     }
     const m = toMM(e);
     const idx = hitText(m.x, m.y);
-    if (idx < 0) { gesture.current = null; return; }
+    if (idx < 0) {
+      // 文字に当たらなければ写真をドラッグ
+      if (photoRef.current.has) {
+        setPanel("upload");
+        gesture.current = { idx: -1, mode: "drag", photo: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: photoRef.current.offX, oy: photoRef.current.offY };
+      } else gesture.current = null;
+      return;
+    }
     setTextIdx(idx);
     setPanel("text");
     const t = textsRef.current[idx];
@@ -608,6 +660,17 @@ export default function DesignPage() {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gesture.current;
     if (!g) return;
+    if (g.photo) {
+      if (g.mode === "pinch" && pointers.current.size >= 2) {
+        const [a, b] = Array.from(pointers.current.values());
+        setZoom(clamp(Math.round(g.s0 * (Math.hypot(a.x - b.x, a.y - b.y) / g.d0)), 20, 300));
+      } else if (g.mode === "drag") {
+        const m = toMM(e);
+        setOffX(clamp(Math.round((g.ox ?? 0) + ((m.x - g.dx) / FRONT_W) * 100), -200, 200));
+        setOffY(clamp(Math.round((g.oy ?? 0) + ((m.y - g.dy) / FRONT_H) * 100), -200, 200));
+      }
+      return;
+    }
     if (g.mode === "pinch" && pointers.current.size >= 2) {
       const [a, b] = Array.from(pointers.current.values());
       const ratio = Math.hypot(a.x - b.x, a.y - b.y) / g.d0;
@@ -630,8 +693,8 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, guides: showGuide });
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, showGuide, fontTick]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: showGuide, maskOutside: !showGuide });
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow, showGuide, fontTick]);
 
   useEffect(() => {
     const c = labelCanvas.current;
@@ -640,7 +703,12 @@ export default function DesignPage() {
       const r = c.getBoundingClientRect();
       const mx = ((e.clientX - r.left) / r.width) * A4_W, my = ((e.clientY - r.top) / r.height) * A4_H;
       const idx = hitText(mx, my);
-      if (idx < 0) return;
+      if (idx < 0) {
+        if (!photoRef.current.has) return;
+        e.preventDefault();
+        setZoom((z) => clamp(z + (e.deltaY < 0 ? 5 : -5), 20, 300));
+        return;
+      }
       e.preventDefault();
       setTextIdx(idx);
       patchAt(idx, (t) => ({ size: clamp(t.size + (e.deltaY < 0 ? 1 : -1), 3, 50) }));
@@ -671,7 +739,7 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setSeeds([]); setPhotoSrc(img); };
+    img.onload = () => { setOps([]); setPending(null); setPhotoSrc(img); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -681,99 +749,80 @@ export default function DesignPage() {
       setPhoto(null);
       return;
     }
-    const t = window.setTimeout(() => setPhoto(removeBackground(photoSrc, bgStrength, seeds, seedTol, seedGlobal)), 60);
+    const t = window.setTimeout(() => setPhoto(removeBackground(photoSrc, bgStrength, ops)), 60);
     return () => window.clearTimeout(t);
-  }, [photoSrc, bgStrength, seeds, seedTol, seedGlobal]);
+  }, [photoSrc, bgStrength, ops]);
 
-  // 透過編集用プレビュー（処理後の画像）
+  // 確認待ちの透過操作（現在のモード・範囲設定から組み立てる）
+  const pendingOp: Op | null = pending
+    ? selMode === "brush" || selMode === "restore"
+      ? { kind: "brush", x: pending.x, y: pending.y, r: brushR / 100, erase: selMode === "brush" }
+      : { kind: "color", x: pending.x, y: pending.y, tol: seedTol, global: selMode === "global" }
+    : null;
+
+  // 透過編集用プレビュー: 処理後の画像 + 確認待ちの対象を赤（復元は緑）で表示
   useEffect(() => {
     const c = eraseCanvas.current;
     if (!c || !photo) return;
     c.width = photo.width;
     c.height = photo.height;
-    const x = c.getContext("2d");
-    x?.clearRect(0, 0, c.width, c.height);
-    x?.drawImage(photo, 0, 0);
-  }, [photo, panel]);
+    const x = c.getContext("2d", { willReadFrequently: true });
+    if (!x) return;
+    x.clearRect(0, 0, c.width, c.height);
+    x.drawImage(photo, 0, 0);
+    if (!pendingOp || !photoSrc) return;
+    const cur = x.getImageData(0, 0, c.width, c.height);
+    const t = document.createElement("canvas");
+    t.width = c.width;
+    t.height = c.height;
+    const tx = t.getContext("2d", { willReadFrequently: true });
+    if (!tx) return;
+    tx.drawImage(photoSrc, 0, 0, t.width, t.height);
+    const base = tx.getImageData(0, 0, t.width, t.height).data;
+    const next = new Uint8ClampedArray(cur.data);
+    applyOp(next, base, c.width, c.height, pendingOp);
+    const ov = x.createImageData(c.width, c.height);
+    for (let k = 0; k < c.width * c.height; k++) {
+      const da = next[k * 4 + 3] - cur.data[k * 4 + 3];
+      if (da < -10) { ov.data[k * 4] = 255; ov.data[k * 4 + 1] = 30; ov.data[k * 4 + 2] = 30; ov.data[k * 4 + 3] = 215; }
+      else if (da > 10) { ov.data[k * 4] = 40; ov.data[k * 4 + 1] = 220; ov.data[k * 4 + 2] = 90; ov.data[k * 4 + 3] = 215; }
+    }
+    const o = document.createElement("canvas");
+    o.width = c.width;
+    o.height = c.height;
+    o.getContext("2d")?.putImageData(ov, 0, 0);
+    x.drawImage(o, 0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photo, panel, pending, selMode, seedTol, brushR]);
 
 
-  // サンプルマスク付きプレビュー（ボトル正面 130×155mm を切り出し）
+  // サンプル付きプレビュー（ボトル正面を正方形に切り出した普通の画像）
   const renderMask = useCallback(() => {
     const c = maskCanvas.current;
     if (!c) return;
     const src = document.createElement("canvas");
-    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, guides: false });
-    const w = FRONT_W * PX_PER_MM, h = FRONT_H * PX_PER_MM;
-    c.width = w;
-    c.height = h;
+    drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: false });
+    const side = FRONT_W * PX_PER_MM; // 130mm 四方
+    c.width = side;
+    c.height = side;
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-    // ラベル形状（上部が弧を描くサンプルマスク）
-    const r = 14 * PX_PER_MM, arc = 10 * PX_PER_MM;
-    ctx.beginPath();
-    ctx.moveTo(r, arc);
-    ctx.quadraticCurveTo(w / 2, -arc * 0.2, w - r, arc);
-    ctx.quadraticCurveTo(w, arc, w, arc + r);
-    ctx.lineTo(w, h - r);
-    ctx.quadraticCurveTo(w, h, w - r, h);
-    ctx.lineTo(r, h);
-    ctx.quadraticCurveTo(0, h, 0, h - r);
-    ctx.lineTo(0, arc + r);
-    ctx.quadraticCurveTo(0, arc, r, arc);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(src, FRONT_X * PX_PER_MM, FRONT_Y * PX_PER_MM, w, h, 0, 0, w, h);
-    // ボトルの丸みを思わせる陰影
-    const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, "rgba(0,0,0,.45)");
-    g.addColorStop(0.25, "rgba(255,255,255,.12)");
-    g.addColorStop(0.5, "rgba(255,255,255,0)");
-    g.addColorStop(1, "rgba(0,0,0,.5)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    const sy = (FRONT_Y + (FRONT_H - FRONT_W) / 2) * PX_PER_MM; // 縦は中央を切り出し
+    ctx.drawImage(src, FRONT_X * PX_PER_MM, sy, side, side, 0, 0, side, side);
     // SAMPLE 透かし
+    ctx.save();
     ctx.fillStyle = "rgba(255,255,255,.16)";
     ctx.font = `900 ${6 * PX_PER_MM}px "Noto Sans JP", sans-serif`;
     ctx.textAlign = "center";
     ctx.rotate(-Math.PI / 6);
-    for (let yy = -h; yy < h * 1.6; yy += 28 * PX_PER_MM)
-      for (let xx = -w; xx < w * 1.6; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
+    for (let yy = -side; yy < side * 1.6; yy += 28 * PX_PER_MM)
+      for (let xx = -side; xx < side * 1.6; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
     ctx.restore();
-    // マスク枠線
-    ctx.strokeStyle = "rgba(232,195,106,.9)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow]);
 
   useEffect(() => {
     renderMask();
   }, [renderMask, fontTick]);
-
-  // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
-  const registerDesign = useCallback(() => {
-    const make = (layer: "all" | "noText" | "bg" | "photo") => {
-      const big = document.createElement("canvas");
-      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, guides: false, layer });
-      const small = document.createElement("canvas");
-      small.width = 594;
-      small.height = 420;
-      small.getContext("2d")?.drawImage(big, 0, 0, 594, 420);
-      return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.85);
-    };
-    const ok = addDesign({
-      id: `D-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
-      withText: make("all"),
-      noText: make("noText"),
-      bgOnly: make("bg"),
-      photoOnly: make("photo"),
-    });
-    setToast(ok ? "管理者画面に登録しました（文字付き・文字なし・背景のみ・画像のみ）" : "保存容量が不足しているため登録できませんでした");
-    window.setTimeout(() => setToast(""), 4000);
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage]);
 
   // 背景画像の生成（AI API → 未設定なら簡易生成）
   const generateBg = useCallback(async () => {
@@ -837,6 +886,88 @@ export default function DesignPage() {
     img.src = cands[i];
   };
 
+  // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
+  const registerDesign = useCallback(() => {
+    const make = (layer: "all" | "noText" | "bg" | "photo") => {
+      const big = document.createElement("canvas");
+      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, overflow, guides: false, layer });
+      const small = document.createElement("canvas");
+      small.width = 594;
+      small.height = 420;
+      small.getContext("2d")?.drawImage(big, 0, 0, 594, 420);
+      return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.85);
+    };
+    const ok = addDesign({
+      id: `D-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
+      withText: make("all"),
+      noText: make("noText"),
+      bgOnly: make("bg"),
+      photoOnly: make("photo"),
+    });
+    setToast(ok ? "管理者画面に登録しました（文字付き・文字なし・背景のみ・画像のみ）" : "保存容量が不足しているため登録できませんでした");
+    window.setTimeout(() => setToast(""), 4000);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, overflow]);
+
+  // ---- 元に戻す / やり直す（Ctrl+Z / Ctrl+Y）----
+  const snap = { texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow };
+  type Snap = typeof snap;
+  const sameSnap = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => a[k] === b[k]);
+  const hist = useRef<{ stack: Snap[]; idx: number } | null>(null);
+  if (!hist.current) hist.current = { stack: [snap], idx: 0 };
+  photoRef.current = { zoom, offX, offY, has: !!photo };
+  const snapRef = useRef(snap);
+  snapRef.current = snap;
+  const commit = () => {
+    const h = hist.current as { stack: Snap[]; idx: number };
+    if (sameSnap(snapRef.current, h.stack[h.idx])) return;
+    h.stack = h.stack.slice(0, h.idx + 1);
+    h.stack.push(snapRef.current);
+    if (h.stack.length > 100) h.stack.shift();
+    h.idx = h.stack.length - 1;
+    setHistTick((n) => n + 1);
+  };
+  useEffect(() => {
+    const t = window.setTimeout(commit, 350);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow]);
+  const applySnap = (sn: Snap) => {
+    setTexts(sn.texts); setOps(sn.ops); setBgStrength(sn.bgStrength); setZoom(sn.zoom); setOffX(sn.offX); setOffY(sn.offY);
+    setTaste(sn.taste); setExtend(sn.extend); setFit(sn.fit); setBgImage(sn.bgImage); setPhotoSrc(sn.photoSrc); setOverflow(sn.overflow);
+    setPending(null);
+    setHistTick((n) => n + 1);
+  };
+  const undo = () => {
+    commit();
+    const h = hist.current as { stack: Snap[]; idx: number };
+    if (h.idx > 0) { h.idx--; applySnap(h.stack[h.idx]); }
+  };
+  const redo = () => {
+    const h = hist.current as { stack: Snap[]; idx: number };
+    if (h.idx < h.stack.length - 1) { h.idx++; applySnap(h.stack[h.idx]); }
+  };
+  const undoRef = useRef(undo), redoRef = useRef(redo);
+  undoRef.current = undo;
+  redoRef.current = redo;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const el = e.target as HTMLElement;
+      const typing = el.tagName === "TEXTAREA" || el.isContentEditable || (el.tagName === "INPUT" && !["range", "color", "checkbox", "radio", "button", "file"].includes((el as HTMLInputElement).type));
+      if (typing) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); undoRef.current(); }
+      else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); redoRef.current(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  void histTick;
+  const canUndo = (hist.current?.idx ?? 0) > 0 || !sameSnap(snap, (hist.current as { stack: Snap[]; idx: number }).stack[(hist.current as { idx: number }).idx]);
+  const canRedo = (hist.current?.idx ?? 0) < (hist.current?.stack.length ?? 1) - 1;
+
   // 3D: 初回のみ three.js / main.js を読み込む
   const startThree = useCallback(async () => {
     if (threeStarted) return;
@@ -861,7 +992,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, guides: false });
+    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, overflow, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -871,7 +1002,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, fontTick]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, overflow, fontTick]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -953,6 +1084,10 @@ export default function DesignPage() {
           {/* ===== 2D ===== */}
           <section hidden={tab !== "2d"}>
             <div style={{ position: "relative" }}>
+              <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+                <button onClick={undo} disabled={!canUndo} aria-label="元に戻す（Ctrl+Z）" style={{ flex: 1, minHeight: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: canUndo ? "#f4efe4" : "#666", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>↶ 元に戻す（Ctrl+Z）</button>
+                <button onClick={redo} disabled={!canRedo} aria-label="やり直す（Ctrl+Y）" style={{ flex: 1, minHeight: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: canRedo ? "#f4efe4" : "#666", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>↷ やり直す（Ctrl+Y）</button>
+              </div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
                 <button
                   aria-pressed={hideText}
@@ -987,7 +1122,7 @@ export default function DesignPage() {
               全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
             </p>
             <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
-              文字をドラッグで移動 ／ 2本指ピンチ（PCはホイール）でサイズ変更
+              文字をドラッグで移動 ／ 写真もドラッグで移動 ／ 2本指ピンチ（PCはホイール）で文字・写真のサイズ変更
             </p>
 
             <div role="tablist" style={{ display: "flex", borderBottom: "1px solid #2a2a2f", marginTop: 8 }}>
@@ -1031,48 +1166,85 @@ export default function DesignPage() {
                         <span>左右の位置</span>
                         <span style={{ color: GOLD, fontWeight: 700 }}>{offX}</span>
                       </label>
-                      <input id="offx" type="range" min={-100} max={100} step={1} value={offX} onChange={(e) => setOffX(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
+                      <input id="offx" type="range" min={-200} max={200} step={1} value={offX} onChange={(e) => setOffX(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
                       <label htmlFor="offy" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
                         <span>上下の位置</span>
                         <span style={{ color: GOLD, fontWeight: 700 }}>{offY}</span>
                       </label>
-                      <input id="offy" type="range" min={-100} max={100} step={1} value={offY} onChange={(e) => setOffY(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
+                      <input id="offy" type="range" min={-200} max={200} step={1} value={offY} onChange={(e) => setOffY(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
+                      <label htmlFor="overflow" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 13, color: "#d7d1c6" }}>
+                        <input id="overflow" type="checkbox" checked={overflow} onChange={(e) => setOverflow(e.target.checked)} style={{ width: 20, height: 20, accentColor: GOLD }} />
+                        ガイド（黒枠）からはみ出して表示する（A4全面まで）
+                      </label>
                       <button onClick={() => { setZoom(100); setOffX(0); setOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>拡大・位置をリセット</button>
                     </div>
                   )}
                   {photoSrc && (
                     <div style={{ marginTop: 14, border: "1px solid #2a2a2f", borderRadius: 8, padding: 12 }}>
-                      <div style={{ fontSize: 13, color: "#d7d1c6", fontWeight: 700 }}>クリックした箇所を透過</div>
+                      <div style={{ fontSize: 13, color: "#d7d1c6", fontWeight: 700 }}>透過する箇所を選択</div>
                       <p style={{ fontSize: 11, color: "#a9a39a", margin: "2px 0 8px" }}>
-                        残ってしまった背景を下の画像でクリック／タップすると、その色の部分が透明になります（市松模様＝透過部分）。
+                        画像をクリック／タップすると、対象が<b style={{ color: "#ff5a5a" }}>赤</b>く表示されます。確認して「透過する」を押すと反映されます（市松模様＝透過部分）。
                       </p>
-                      <canvas
-                        ref={eraseCanvas}
-                        role="img"
-                        aria-label="透過編集用の画像。クリックした箇所を透明にします"
-                        onClick={(e) => {
-                          const r = e.currentTarget.getBoundingClientRect();
-                          setSeeds((a) => [...a, { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }]);
-                        }}
-                        style={{ display: "block", width: "100%", maxHeight: 360, objectFit: "contain", cursor: "crosshair", borderRadius: 6, background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
-                      />
-                      <label htmlFor="seedtol" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
-                        <span>クリック透過の範囲（色の近さ）</span>
-                        <span style={{ color: GOLD, fontWeight: 700 }}>{seedTol}</span>
-                      </label>
-                      <input id="seedtol" type="range" min={5} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
-                      <label htmlFor="seedglobal" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 13, color: "#d7d1c6" }}>
-                        <input id="seedglobal" type="checkbox" checked={seedGlobal} onChange={(e) => setSeedGlobal(e.target.checked)} style={{ width: 20, height: 20, accentColor: GOLD }} />
-                        画像内の同じ色をすべて透過（文字の内側など離れた部分も）
-                      </label>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button disabled={seeds.length === 0} onClick={() => setSeeds((a) => a.slice(0, -1))} style={{ flex: 1, minHeight: 44, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: seeds.length ? "#d7d1c6" : "#666", cursor: "pointer" }}>1つ戻す</button>
-                        <button disabled={seeds.length === 0} onClick={() => setSeeds([])} style={{ flex: 1, minHeight: 44, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: seeds.length ? "#d7d1c6" : "#666", cursor: "pointer" }}>クリック透過をリセット（{seeds.length}）</button>
+                      <div role="radiogroup" aria-label="選択方法" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 8 }}>
+                        {([
+                          ["connected", "色で選択（つながった部分）"],
+                          ["global", "色で選択（同じ色すべて）"],
+                          ["brush", "ブラシで選択（円）"],
+                          ["restore", "ブラシで元に戻す"],
+                        ] as const).map(([m, l]) => (
+                          <button key={m} role="radio" aria-checked={selMode === m} onClick={() => { setSelMode(m); setPending(null); }} style={{ minHeight: 44, borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>{l}</button>
+                        ))}
                       </div>
+                      <div style={{ maxHeight: 420, overflow: "auto", borderRadius: 6 }}>
+                        <canvas
+                          ref={eraseCanvas}
+                          role="img"
+                          aria-label="透過編集用の画像。クリックした箇所を選択します"
+                          onClick={(e) => {
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setPending({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+                          }}
+                          style={{ display: "block", width: `${eraseZoom}%`, cursor: "crosshair", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
+                        />
+                      </div>
+                      {pendingOp && (
+                        <div role="alertdialog" aria-label="透過の確認" style={{ marginTop: 8, padding: 10, borderRadius: 8, background: "#2a1416", border: "1px solid #ff5a5a" }}>
+                          <div style={{ fontSize: 13, fontWeight: 700 }}>
+                            {selMode === "restore" ? "緑の部分を元に戻しますか？" : "赤くなっている部分を透過しますか？"}
+                          </div>
+                          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                            <button onClick={() => { setOps((a) => [...a, pendingOp]); setPending(null); }} style={{ ...btnGold, flex: 2, minHeight: 44, fontSize: 13 }}>{selMode === "restore" ? "元に戻す" : "透過する"}</button>
+                            <button onClick={() => setPending(null)} style={{ flex: 1, minHeight: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
+                          </div>
+                        </div>
+                      )}
+                      <label htmlFor="eraseZoom" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
+                        <span>編集画像の拡大（細かい箇所用）</span>
+                        <span style={{ color: GOLD, fontWeight: 700 }}>{eraseZoom}%</span>
+                      </label>
+                      <input id="eraseZoom" type="range" min={100} max={400} step={25} value={eraseZoom} onChange={(e) => setEraseZoom(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                      {(selMode === "connected" || selMode === "global") ? (
+                        <>
+                          <label htmlFor="seedtol" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
+                            <span>色の近さ（小さいほど細かく選択）</span>
+                            <span style={{ color: GOLD, fontWeight: 700 }}>{seedTol}</span>
+                          </label>
+                          <input id="seedtol" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                        </>
+                      ) : (
+                        <>
+                          <label htmlFor="brushr" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
+                            <span>ブラシの大きさ</span>
+                            <span style={{ color: GOLD, fontWeight: 700 }}>{brushR}%</span>
+                          </label>
+                          <input id="brushr" type="range" min={1} max={20} step={1} value={brushR} onChange={(e) => setBrushR(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
+                        </>
+                      )}
+                      <button disabled={ops.length === 0} onClick={() => { setOps([]); setPending(null); }} style={{ width: "100%", minHeight: 44, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", marginTop: 4 }}>選択した透過をすべてリセット（{ops.length}）</button>
                     </div>
                   )}
                   {photoSrc && (
-                    <button onClick={() => { setPhotoSrc(null); setSeeds([]); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                    <button onClick={() => { setPhotoSrc(null); setOps([]); setPending(null); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                       写真を外す
                     </button>
                   )}
@@ -1319,16 +1491,13 @@ export default function DesignPage() {
 
           <section aria-labelledby="pv" style={{ marginTop: 28, borderTop: "1px solid #2a2a2f", paddingTop: 16 }}>
             <h2 id="pv" style={{ fontSize: 15, color: GOLD, margin: "0 0 8px" }}>プレビュー（サンプルマスク）</h2>
-            <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 10px" }}>ボトル正面（横130×縦155mm）をラベル形状のサンプルマスクで切り抜いた仕上がりイメージです。</p>
+            <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 10px" }}>ボトル正面（横130mm）を正方形に切り出した仕上がりイメージ（SAMPLE 表示）です。</p>
             <canvas
               ref={maskCanvas}
               role="img"
               aria-label="サンプルマスクをかけたラベルのプレビュー"
-              style={{ display: "block", margin: "0 auto", width: "70%", maxWidth: 320, aspectRatio: `${FRONT_W}/${FRONT_H}`, background: "#16161a", borderRadius: 8 }}
+              style={{ display: "block", margin: "0 auto", width: "70%", maxWidth: 320, aspectRatio: "1/1", background: "#16161a" }}
             />
-            <p style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 8 }}>
-              <Link href="/admin" style={{ color: GOLD }}>管理画面で保存したデザインを確認 ›</Link>
-            </p>
           </section>
         </div>
         {toast && (
