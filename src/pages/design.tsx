@@ -1,0 +1,484 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import Head from "next/head";
+
+/**
+ * AIオリシャンメーカー（2Dデザイン編集 / 3Dボトルプレビュー）
+ * - 2D: A4横 297×210mm の元画像の上に、推奨サイズガイドを重ねて表示
+ *   黒枠（ボトル正面）= 横130mm × 縦155mm 固定
+ * - 3D: /bottle-maker と同じ three.js ボトルに、2Dで作った画像を反映
+ */
+
+// ---- サイズ定義（mm）。必ずこのサイズ ----
+const PX_PER_MM = 5;
+const A4_W = 297;
+const A4_H = 210;
+const FRONT_W = 130;
+const FRONT_H = 155;
+const FRONT_X = (A4_W - FRONT_W) / 2; // 83.5
+const FRONT_Y = (A4_H - FRONT_H) / 2; // 27.5
+const NECK_H = 20; // ネックシール箇所
+const BOTTOM_H = 10; // ボトル底巻き込み箇所
+const SIDE_W = 27; // 貼り合わせ（文字不可）
+
+const GOLD = "#e8c36a";
+
+const TASTES = [
+  { id: "neon", name: "ネオン・夜景", c: ["#ff2d95", "#2b1bff", "#0b0420"] },
+  { id: "lux", name: "ラグジュアリー", c: ["#f0cf79", "#9a6a1c", "#2a1a06"] },
+  { id: "pink", name: "姫系ピンク", c: ["#ffd1e4", "#ff7fb0", "#7a1f4d"] },
+  { id: "wa", name: "和風・モダン", c: ["#d9b27a", "#7a2a22", "#1a1410"] },
+];
+
+const CAPS = [
+  "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
+  "pastelBlue", "yellow", "blue", "orange", "green", "pastelPurple", "bronze",
+];
+const LABELS = [
+  { value: "label-gold", src: "label-gold" },
+  { value: "label-black", src: "label-black" },
+  { value: "label-silver", src: "label-white" },
+  { value: "label-pink", src: "label-pink" },
+];
+
+type Tab = "2d" | "3d";
+type Panel = "upload" | "ai" | "text";
+
+function drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number, tasteId: string, extend: boolean) {
+  const t = TASTES.find((x) => x.id === tasteId) ?? TASTES[1];
+  const g = ctx.createRadialGradient(w * 0.3, h * 0.2, 0, w * 0.5, h * 0.5, w * 0.8);
+  g.addColorStop(0, t.c[0]);
+  g.addColorStop(0.45, t.c[1]);
+  g.addColorStop(1, t.c[2]);
+  ctx.fillStyle = extend ? g : t.c[2];
+  ctx.fillRect(0, 0, w, h);
+  // 装飾（バラ・泡を円で表現）
+  const dots: [number, number, number, number][] = [
+    [0.15, 0.78, 0.13, 0.85], [0.86, 0.72, 0.12, 0.85],
+    [0.2, 0.3, 0.035, 0.5], [0.82, 0.34, 0.045, 0.5], [0.92, 0.15, 0.03, 0.4],
+  ];
+  if (extend) {
+    dots.forEach(([x, y, r, a]) => {
+      ctx.globalAlpha = a;
+      ctx.fillStyle = t.c[0];
+      ctx.beginPath();
+      ctx.arc(x * w, y * h, r * w, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = a * 0.6;
+      ctx.fillStyle = t.c[2];
+      ctx.beginPath();
+      ctx.arc(x * w, y * h, r * w * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawLabel(
+  canvas: HTMLCanvasElement,
+  opts: {
+    taste: string;
+    extend: boolean;
+    fit: boolean;
+    photo: HTMLImageElement | null;
+    line1: string;
+    line2: string;
+    line3: string;
+    guides: boolean;
+  },
+) {
+  const W = A4_W * PX_PER_MM;
+  const H = A4_H * PX_PER_MM;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const mm = (v: number) => v * PX_PER_MM;
+
+  drawBackground(ctx, W, H, opts.taste, opts.extend);
+
+  // ボトル正面エリア（130×155mm）
+  const fx = mm(FRONT_X), fy = mm(FRONT_Y), fw = mm(FRONT_W), fh = mm(FRONT_H);
+  ctx.fillStyle = "rgba(14,10,6,0.92)";
+  ctx.fillRect(fx, fy, fw, fh);
+
+  if (opts.photo) {
+    const iw = opts.photo.naturalWidth, ih = opts.photo.naturalHeight;
+    const s = opts.fit ? Math.max(fw / iw, fh / ih) : Math.min(fw / iw, fh / ih);
+    const dw = iw * s, dh = ih * s;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(fx, fy, fw, fh);
+    ctx.clip();
+    ctx.drawImage(opts.photo, fx + (fw - dw) / 2, fy + (fh - dh) / 2, dw, dh);
+    ctx.restore();
+    // 文字を読みやすく
+    const sh = ctx.createLinearGradient(0, fy + fh * 0.55, 0, fy + fh);
+    sh.addColorStop(0, "rgba(0,0,0,0)");
+    sh.addColorStop(1, "rgba(0,0,0,0.75)");
+    ctx.fillStyle = sh;
+    ctx.fillRect(fx, fy + fh * 0.55, fw, fh * 0.45);
+  } else {
+    ctx.fillStyle = "#3a2d22";
+    ctx.beginPath();
+    ctx.ellipse(W / 2, mm(80), mm(24), mm(30), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0a0806";
+    ctx.beginPath();
+    ctx.moveTo(mm(110), mm(140));
+    ctx.bezierCurveTo(mm(116), mm(108), mm(181), mm(108), mm(187), mm(140));
+    ctx.fill();
+  }
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#f6dc92";
+  ctx.font = `900 ${mm(12)}px "Noto Serif JP", serif`;
+  ctx.fillText(opts.line1, W / 2, mm(147));
+  ctx.fillStyle = "#fff";
+  ctx.font = `900 ${mm(20)}px "Noto Serif JP", serif`;
+  ctx.fillText(opts.line2, W / 2, mm(167));
+  ctx.fillStyle = "#f6dc92";
+  ctx.font = `700 ${mm(8)}px "Noto Serif JP", serif`;
+  ctx.fillText(opts.line3, W / 2, mm(178));
+
+  if (!opts.guides) return;
+
+  // ---- 推奨サイズガイド（元画像の上に重ねる）----
+  ctx.fillStyle = "rgba(255,31,154,0.72)";
+  ctx.fillRect(0, 0, W, mm(NECK_H));
+  ctx.fillRect(0, H - mm(BOTTOM_H), W, mm(BOTTOM_H));
+  ctx.fillRect(0, mm(NECK_H), mm(SIDE_W), H - mm(NECK_H + BOTTOM_H));
+  ctx.fillRect(W - mm(SIDE_W), mm(NECK_H), mm(SIDE_W), H - mm(NECK_H + BOTTOM_H));
+
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = mm(1.2);
+  ctx.strokeRect(fx, fy, fw, fh);
+
+  ctx.fillStyle = "#fff";
+  ctx.font = `700 ${mm(7)}px "Noto Sans JP", sans-serif`;
+  ctx.fillText("ネックシール箇所(この下の模様等は隠れます)", W / 2, mm(13));
+  ctx.font = `700 ${mm(6)}px "Noto Sans JP", sans-serif`;
+  ctx.fillText("ボトル底巻き込み箇所 10mm", W / 2, mm(207));
+  ctx.fillText("↑ 写真・文字はこのラインまで", W / 2, fy - mm(3.5));
+  ctx.fillText("↓ 写真・文字はこのラインまで", W / 2, fy + fh + mm(8));
+  ctx.font = `700 ${mm(5.5)}px "Noto Sans JP", sans-serif`;
+  ctx.fillText("黒枠内がボトル正面に表示されます", W / 2, fy + mm(10));
+  ctx.font = `700 ${mm(6.5)}px "Noto Sans JP", sans-serif`;
+  ctx.save();
+  ctx.translate(mm(18), H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText("背景はA4横サイズ全面にお願いします", 0, 0);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(W - mm(18), H / 2);
+  ctx.rotate(Math.PI / 2);
+  ctx.fillText("背景はA4横サイズ全面にお願いします", 0, 0);
+  ctx.restore();
+}
+
+function loadScript(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error(src));
+    document.body.appendChild(s);
+  });
+}
+
+const btnGold: React.CSSProperties = {
+  border: 0,
+  borderRadius: 999,
+  background: "linear-gradient(180deg,#f3d68a,#b8862e)",
+  color: "#1a1205",
+  fontWeight: 900,
+  cursor: "pointer",
+};
+
+export default function DesignPage() {
+  const [tab, setTab] = useState<Tab>("2d");
+  const [panel, setPanel] = useState<Panel>("ai");
+  const [taste, setTaste] = useState("lux");
+  const [prompt, setPrompt] = useState("きらびやかなゴールド、夜のパーティー、薔薇、シャンパン");
+  const [fit, setFit] = useState(true);
+  const [extend, setExtend] = useState(true);
+  const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+  const [line1, setLine1] = useState("Happy Birthday");
+  const [line2, setLine2] = useState("涼介");
+  const [line3, setLine3] = useState("2026.12.24");
+  const [threeStarted, setThreeStarted] = useState(false);
+  const [threeError, setThreeError] = useState("");
+
+  const labelCanvas = useRef<HTMLCanvasElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+
+  const render = useCallback(() => {
+    if (labelCanvas.current)
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, line1, line2, line3, guides: true });
+  }, [taste, extend, fit, photo, line1, line2, line3]);
+
+  useEffect(() => {
+    render();
+    document.fonts?.ready.then(render);
+  }, [render]);
+
+  const onPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => setPhoto(img);
+    img.src = URL.createObjectURL(f);
+  };
+
+  // 3D: 初回のみ three.js / main.js を読み込む
+  const startThree = useCallback(async () => {
+    if (threeStarted) return;
+    setThreeStarted(true);
+    try {
+      const w = window as unknown as { __bmLoaded?: boolean };
+      if (w.__bmLoaded) return;
+      w.__bmLoaded = true;
+      const base = "https://unpkg.com/three@0.128.0";
+      await loadScript(`${base}/build/three.min.js`);
+      await loadScript(`${base}/examples/js/loaders/GLTFLoader.js`);
+      await loadScript(`${base}/examples/js/controls/OrbitControls.js`);
+      await loadScript(`${base}/examples/js/loaders/RGBELoader.js`);
+      await loadScript("/bottle-maker/main.js");
+    } catch {
+      (window as unknown as { __bmLoaded?: boolean }).__bmLoaded = false;
+      setThreeStarted(false);
+      setThreeError("3Dの読み込みに失敗しました。通信環境を確認してください。");
+    }
+  }, [threeStarted]);
+
+  // 2Dデザイン（ガイド無し）を3Dボトルへ反映
+  const applyTo3D = useCallback(() => {
+    const c = document.createElement("canvas");
+    drawLabel(c, { taste, extend, fit, photo, line1, line2, line3, guides: false });
+    c.toBlob((blob) => {
+      if (!blob) return;
+      const input = document.getElementById("labelUpload") as HTMLInputElement | null;
+      if (!input) return;
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], "design.png", { type: "image/png" }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, "image/png");
+  }, [taste, extend, fit, photo, line1, line2, line3]);
+
+  const goTo3D = useCallback(async () => {
+    setTab("3d");
+    await startThree();
+  }, [startThree]);
+
+  // 3Dタブ表示のたびに最新の2Dを反映（main.js の初期化完了を待つ）
+  useEffect(() => {
+    if (tab !== "3d" || !threeStarted) return;
+    let n = 0;
+    const t = window.setInterval(() => {
+      n++;
+      if (document.getElementById("labelUpload") && (window as unknown as { THREE?: unknown }).THREE) {
+        window.clearInterval(t);
+        window.setTimeout(applyTo3D, 600);
+      } else if (n > 40) window.clearInterval(t);
+    }, 250);
+    return () => window.clearInterval(t);
+  }, [tab, threeStarted, applyTo3D]);
+
+  const Toggle = ({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) => (
+    <button
+      role="switch"
+      aria-checked={on}
+      onClick={() => set(!on)}
+      style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", minHeight: 40, background: "none", border: 0, color: "#f4efe4", fontSize: 13, cursor: "pointer" }}
+    >
+      {label}
+      <span style={{ width: 48, height: 28, borderRadius: 14, background: on ? "#2fc16a" : "#555", position: "relative", transition: ".2s" }}>
+        <span style={{ position: "absolute", top: 3, left: on ? 23 : 3, width: 22, height: 22, borderRadius: "50%", background: "#fff", transition: ".2s" }} />
+      </span>
+    </button>
+  );
+
+  const tabBtn = (active: boolean): React.CSSProperties => ({
+    flex: 1, minHeight: 44, border: 0, borderRadius: 10, fontWeight: 700, fontSize: 14, cursor: "pointer",
+    background: active ? GOLD : "transparent", color: active ? "#1a1205" : "#a9a39a",
+  });
+  const panelBtn = (active: boolean): React.CSSProperties => ({
+    flex: 1, minHeight: 52, background: "none", border: 0, cursor: "pointer", fontWeight: 700, fontSize: 12,
+    color: active ? GOLD : "#d7d1c6", borderBottom: active ? `3px solid ${GOLD}` : "3px solid transparent",
+  });
+
+  return (
+    <>
+      <Head>
+        <title>AIオリシャンメーカー</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@700;900&display=swap"
+          rel="stylesheet"
+        />
+        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}`}</style>
+      </Head>
+      <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
+        <div style={{ maxWidth: 560, margin: "0 auto", padding: "12px 16px 32px" }}>
+          <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>AIオリシャンメーカー</h1>
+            <button
+              style={{ ...btnGold, height: 44, minWidth: 110, fontSize: 13 }}
+              onClick={() => alert("ご注文手続きは準備中です。完成画像は3Dプレビューの「画像を保存」から保存できます。")}
+            >
+              完了・注文
+            </button>
+          </header>
+
+          <nav aria-label="手順" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#a9a39a", margin: "10px 0" }}>
+            <span>1.素材アップ</span><span aria-hidden>→</span>
+            <span style={{ color: "#fff", fontWeight: 700 }}>2. AIデザイン作成</span><span aria-hidden>→</span>
+            <span>3. 3Dプレビュー</span>
+          </nav>
+
+          <div role="tablist" style={{ display: "flex", background: "#1c1c20", borderRadius: 12, padding: 3, marginBottom: 12 }}>
+            <button role="tab" aria-selected={tab === "2d"} style={tabBtn(tab === "2d")} onClick={() => setTab("2d")}>2Dデザイン編集</button>
+            <button role="tab" aria-selected={tab === "3d"} style={tabBtn(tab === "3d")} onClick={goTo3D}>3Dボトルプレビュー</button>
+          </div>
+
+          {/* ===== 2D ===== */}
+          <section hidden={tab !== "2d"}>
+            <div style={{ position: "relative" }}>
+              <span style={{ position: "absolute", top: -9, right: 6, zIndex: 1, background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
+                ガイドラインに自動適合中 ✨
+              </span>
+              <canvas
+                ref={labelCanvas}
+                role="img"
+                aria-label="A4横 297mm×210mm のラベル。元画像の上に推奨サイズガイドを重ねた表示"
+                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4 }}
+              />
+            </div>
+            <p style={{ margin: "6px 0 0", textAlign: "center", fontSize: 11, color: GOLD, fontWeight: 700 }}>
+              全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
+            </p>
+
+            <div role="tablist" style={{ display: "flex", borderBottom: "1px solid #2a2a2f", marginTop: 8 }}>
+              <button role="tab" aria-selected={panel === "upload"} style={panelBtn(panel === "upload")} onClick={() => setPanel("upload")}>写真・ロゴを<br />アップロード</button>
+              <button role="tab" aria-selected={panel === "ai"} style={panelBtn(panel === "ai")} onClick={() => setPanel("ai")}>AI背景生成・拡張</button>
+              <button role="tab" aria-selected={panel === "text"} style={panelBtn(panel === "text")} onClick={() => setPanel("text")}>文字を追加</button>
+            </div>
+
+            <div style={{ paddingTop: 10 }}>
+              {panel === "upload" && (
+                <div>
+                  <input ref={photoInput} type="file" accept="image/*" onChange={onPhoto} hidden />
+                  <button style={{ ...btnGold, width: "100%", height: 48, fontSize: 14 }} onClick={() => photoInput.current?.click()}>
+                    写真・ロゴを選択（黒枠内に配置）
+                  </button>
+                  {photo && (
+                    <button onClick={() => setPhoto(null)} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                      写真を外す
+                    </button>
+                  )}
+                </div>
+              )}
+              {panel === "ai" && (
+                <div>
+                  <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6" }}>プロンプト</label>
+                  <input
+                    id="prompt"
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 13, color: "#d7d1c6", background: "#151518" }}
+                  />
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "10px 0 4px" }}>テイスト</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 8 }}>
+                    {TASTES.map((t) => (
+                      <button
+                        key={t.id}
+                        aria-pressed={taste === t.id}
+                        onClick={() => setTaste(t.id)}
+                        style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 11, fontWeight: 700, cursor: "pointer", border: `2px solid ${taste === t.id ? GOLD : "transparent"}` }}
+                      >
+                        <div style={{ height: 44, background: `linear-gradient(135deg,${t.c[0]},${t.c[1]} 55%,${t.c[2]})` }} />
+                        <div style={{ padding: "5px 2px" }}>{t.name}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <Toggle on={fit} set={setFit} label="正面エリアに自動フィット" />
+                  <Toggle on={extend} set={setExtend} label="不要な背景をAIで拡張する" />
+                </div>
+              )}
+              {panel === "text" && (
+                <div style={{ display: "grid", gap: 8 }}>
+                  {[
+                    ["l1", "1行目", line1, setLine1],
+                    ["l2", "お名前", line2, setLine2],
+                    ["l3", "日付", line3, setLine3],
+                  ].map(([id, label, val, set]) => (
+                    <label key={id as string} htmlFor={id as string} style={{ fontSize: 12, color: "#d7d1c6" }}>
+                      {label as string}
+                      <input
+                        id={id as string}
+                        value={val as string}
+                        onChange={(e) => (set as (v: string) => void)(e.target.value)}
+                        style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button style={{ ...btnGold, width: "100%", height: 52, fontSize: 16, marginTop: 12 }} onClick={goTo3D}>
+              3Dボトルで確認する ›
+            </button>
+          </section>
+
+          {/* ===== 3D（/bottle-maker と同じ three.js ボトル）===== */}
+          <section hidden={tab !== "3d"}>
+            <div id="bottleContainer" style={{ position: "relative", height: 440, borderRadius: 12, overflow: "hidden", background: "#f0f0f0" }}>
+              <canvas id="bottleCanvas" style={{ width: "100%", height: "100%", display: "block" }} />
+              <div id="loadingIndicator" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#333", fontSize: 14 }}>
+                {threeError || "読み込み中..."}
+              </div>
+            </div>
+            <p style={{ textAlign: "center", fontSize: 11, color: "#a9a39a", margin: "6px 0 0" }}>ドラッグで回転・ホイール/ピンチで拡大縮小</p>
+
+            <input id="labelUpload" type="file" accept="image/*" hidden />
+
+            <div style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 12, color: "#d7d1c6", marginBottom: 6 }}>キャップシールの色</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {CAPS.map((c) => (
+                  <label key={c} style={{ cursor: "pointer" }}>
+                    <input type="radio" name="cap-color" id={`cap-${c}`} value={`cap-${c}`} defaultChecked={c === "silver"} style={{ position: "absolute", opacity: 0 }} />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/bottle-maker/assets/main-image/cap-${c}.png`} alt={`cap-${c}`} width={44} height={44} style={{ borderRadius: "50%", display: "block" }} />
+                  </label>
+                ))}
+              </div>
+              <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>ラベルの地色</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                {LABELS.map((l) => (
+                  <label key={l.value} style={{ cursor: "pointer" }}>
+                    <input type="radio" name="label-color" id={l.value} value={l.value} defaultChecked={l.value === "label-black"} style={{ position: "absolute", opacity: 0 }} />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/bottle-maker/assets/main-image/${l.src}.png`} alt={l.value} width={44} height={44} style={{ borderRadius: "50%", display: "block" }} />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+              <button style={{ flex: 1, height: 50, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }} onClick={() => setTab("2d")}>
+                2Dに戻って編集
+              </button>
+              <button id="saveBtn" style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>画像を保存</button>
+            </div>
+            <button style={{ ...btnGold, width: "100%", height: 44, fontSize: 13, marginTop: 10, background: "#26262b", color: GOLD }} onClick={applyTo3D}>
+              2Dの最新デザインを3Dに反映
+            </button>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
