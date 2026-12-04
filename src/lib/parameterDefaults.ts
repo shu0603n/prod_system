@@ -83,6 +83,7 @@ export const PARAM_DEFAULTS: Record<string, string[]> = {
   "media": [
     "LINE",
     "Instagram",
-    "個人"
+    "個人",
+    "HP"
   ]
 };

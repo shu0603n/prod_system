@@ -59,7 +59,7 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
               <label key={k} style={row}>{c.label}
                 <select style={inp} value={String(v[k])} onChange={(e) => set(k, e.target.value)}>
                   <option value="">未選択</option>
-                  {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                  {(v[k] && !opts.includes(String(v[k])) ? [...opts, String(v[k])] : opts).map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
               </label>
             );
