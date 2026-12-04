@@ -613,6 +613,28 @@ const btnGold: React.CSSProperties = {
   cursor: "pointer",
 };
 
+function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "eyeOff" | "guide" | "guideOff" | "close"; size?: number }) {
+  const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  switch (name) {
+    case "upload":
+      return <svg {...p}><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>;
+    case "bg":
+      return <svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-8 9" /><path d="M18 3v3M16.5 4.5h3" /></svg>;
+    case "text":
+      return <svg {...p}><path d="M5 6V4h14v2" /><path d="M12 4v16" /><path d="M9 20h6" /></svg>;
+    case "eye":
+      return <svg {...p}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
+    case "eyeOff":
+      return <svg {...p}><path d="M3 3l18 18" /><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9M6.6 7.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4-.9" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>;
+    case "guide":
+      return <svg {...p}><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><rect x="8" y="8" width="8" height="8" rx="1" /></svg>;
+    case "guideOff":
+      return <svg {...p}><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><path d="M3 3l18 18" /></svg>;
+    case "close":
+      return <svg {...p}><path d="M6 6l12 12M18 6 6 18" /></svg>;
+  }
+}
+
 export default function DesignPage() {
   const [tab, setTab] = useState<Tab>("2d");
   const [panel, setPanel] = useState<Panel>("ai");
@@ -649,6 +671,12 @@ export default function DesignPage() {
   const [bgZoom, setBgZoom] = useState(100);
   const [bgOffX, setBgOffX] = useState(0);
   const [bgOffY, setBgOffY] = useState(0);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [headerH, setHeaderH] = useState(96);
+  const [sheetMax, setSheetMax] = useState(300);
+  const headRef = useRef<HTMLDivElement>(null);
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const [dragTarget, setDragTarget] = useState<"photo" | "bg">("photo");
   const bgInput = useRef<HTMLInputElement>(null);
   const shownTexts = hideText ? [] : texts;
@@ -1140,26 +1168,60 @@ export default function DesignPage() {
     flex: 1, minHeight: 44, border: 0, borderRadius: 10, fontWeight: 700, fontSize: 14, cursor: "pointer",
     background: active ? GOLD : "transparent", color: active ? "#1a1205" : "#a9a39a",
   });
-  const panelBtn = (active: boolean): React.CSSProperties => ({
-    flex: 1, minHeight: 52, background: "none", border: 0, cursor: "pointer", fontWeight: 700, fontSize: 12,
-    color: active ? GOLD : "#d7d1c6", borderBottom: active ? `3px solid ${GOLD}` : "3px solid transparent",
+  const toolBtn = (active: boolean): React.CSSProperties => ({
+    flex: 1, minHeight: 64, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3,
+    background: "none", border: 0, cursor: "pointer", fontWeight: 700, fontSize: 10.5,
+    color: active ? GOLD : "#cfc9be", borderTop: active ? `3px solid ${GOLD}` : "3px solid transparent",
   });
+
+  useEffect(() => {
+    const measure = () => {
+      const h = headRef.current?.offsetHeight ?? 96;
+      const c = stickyRef.current?.offsetHeight ?? 280;
+      setHeaderH(h);
+      setSheetMax(Math.max(170, window.innerHeight - h - c - 136));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const ro = new ResizeObserver(measure);
+    if (headRef.current) ro.observe(headRef.current);
+    if (stickyRef.current) ro.observe(stickyRef.current);
+    return () => {
+      window.removeEventListener("resize", measure);
+      ro.disconnect();
+    };
+  }, [tab, showGuide, sheetOpen]);
+
+  const openSheet = (p: Panel) => {
+    if (sheetOpen && panel === p) setSheetOpen(false);
+    else {
+      setPanel(p);
+      setSheetOpen(true);
+      // プレビューがヘッダー直下に来るまでスクロール（シートで隠れないように）
+      const a = anchorRef.current;
+      if (a) {
+        const top = a.getBoundingClientRect().top + window.scrollY - headerH;
+        if (window.scrollY < top) window.scrollTo({ top, behavior: "smooth" });
+      }
+    }
+  };
 
   return (
     <>
       <Head>
         <title>AIオリシャンメーカー</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap"
           rel="stylesheet"
         />
-        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}`}</style>
+        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
       </Head>
       <div style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
-        <div style={{ maxWidth: 560, margin: "0 auto", padding: "12px 16px 32px" }}>
-          <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 16px calc(96px + env(safe-area-inset-bottom))" }}>
+          <div ref={headRef} style={{ position: "sticky", top: 0, zIndex: 40, background: "#0d0d0f", margin: "0 -16px", padding: "calc(8px + env(safe-area-inset-top)) 16px 4px", boxShadow: "0 2px 8px rgba(0,0,0,.5)" }}>
+                    <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>AIオリシャンメーカー</h1>
             <button
               style={{ ...btnGold, height: 44, minWidth: 110, fontSize: 13 }}
@@ -1168,20 +1230,19 @@ export default function DesignPage() {
               完了・注文
             </button>
           </header>
-
-          <nav aria-label="手順" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#a9a39a", margin: "10px 0" }}>
+          <div role="tablist" style={{ display: "flex", background: "#1c1c20", borderRadius: 12, padding: 3, marginBottom: 8 }}>
+            <button role="tab" aria-selected={tab === "2d"} style={tabBtn(tab === "2d")} onClick={() => setTab("2d")}>2Dデザイン編集</button>
+            <button role="tab" aria-selected={tab === "3d"} style={tabBtn(tab === "3d")} onClick={goTo3D}>3Dボトルプレビュー</button>
+          </div>
+          </div>
+          <nav aria-label="手順" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#a9a39a", margin: "10px 0 8px" }}>
             <span>1.素材アップ</span><span aria-hidden>→</span>
             <span style={{ color: "#fff", fontWeight: 700 }}>2. AIデザイン作成</span><span aria-hidden>→</span>
             <span>3. 3Dプレビュー</span>
           </nav>
 
-          <div role="tablist" style={{ display: "flex", background: "#1c1c20", borderRadius: 12, padding: 3, marginBottom: 12 }}>
-            <button role="tab" aria-selected={tab === "2d"} style={tabBtn(tab === "2d")} onClick={() => setTab("2d")}>2Dデザイン編集</button>
-            <button role="tab" aria-selected={tab === "3d"} style={tabBtn(tab === "3d")} onClick={goTo3D}>3Dボトルプレビュー</button>
-          </div>
-
           {/* ===== 2D ===== */}
-          <section hidden={tab !== "2d"}>
+          <section style={{ display: tab === "2d" ? "contents" : "none" }}>
             <figure style={{ margin: "0 0 10px" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -1191,26 +1252,9 @@ export default function DesignPage() {
               />
               <figcaption style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 4 }}>サイズ・注意事項（このガイドに沿ってデザインしてください）</figcaption>
             </figure>
-            <div style={{ position: "relative" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
-                <button
-                  aria-pressed={hideText}
-                  onClick={() => setHideText((v) => !v)}
-                  style={{ minHeight: 44, padding: "0 14px", borderRadius: 999, border: `1px solid ${GOLD}`, background: hideText ? GOLD : "none", color: hideText ? "#1a1205" : GOLD, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
-                >
-                  {hideText ? "文字を表示する" : "文字を表示しない"}
-                </button>
-                <button
-                  aria-pressed={!showGuide}
-                  onClick={() => setShowGuide((v) => !v)}
-                  style={{ minHeight: 44, padding: "0 14px", borderRadius: 999, border: `1px solid ${GOLD}`, background: !showGuide ? GOLD : "none", color: !showGuide ? "#1a1205" : GOLD, fontWeight: 700, fontSize: 12, cursor: "pointer" }}
-                >
-                  {showGuide ? "ガイドを非表示" : "ガイドを表示"}
-                </button>
-                <span hidden={!showGuide} style={{ display: showGuide ? "block" : "none", background: "#2fa86a", color: "#fff", fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8 }}>
-                ガイドラインに自動適合中 ✨
-              </span>
-              </div>
+            <div ref={anchorRef} aria-hidden style={{ height: 0 }} />
+            <div ref={stickyRef} style={{ position: "sticky", top: headerH, zIndex: 20, background: "#0d0d0f", padding: "6px 0" }}>
+              <div style={{ position: "relative" }}>
               <canvas
                 ref={labelCanvas}
                 role="img"
@@ -1226,6 +1270,7 @@ export default function DesignPage() {
                 aria-hidden="true"
                 style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: `${A4_W}/${A4_H}`, pointerEvents: "none", borderRadius: 4 }}
               />
+              </div>
             </div>
             <p style={{ margin: "6px 0 0", textAlign: "center", fontSize: 11, color: GOLD, fontWeight: 700 }}>
               全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
@@ -1234,13 +1279,19 @@ export default function DesignPage() {
               文字をドラッグで移動 ／ 写真もドラッグで移動 ／ 2本指ピンチ（PCはホイール）で文字・写真のサイズ変更
             </p>
 
-            <div role="tablist" style={{ display: "flex", borderBottom: "1px solid #2a2a2f", marginTop: 8 }}>
-              <button role="tab" aria-selected={panel === "upload"} style={panelBtn(panel === "upload")} onClick={() => setPanel("upload")}>写真・ロゴを<br />アップロード</button>
-              <button role="tab" aria-selected={panel === "ai"} style={panelBtn(panel === "ai")} onClick={() => setPanel("ai")}>AI背景生成・拡張</button>
-              <button role="tab" aria-selected={panel === "text"} style={panelBtn(panel === "text")} onClick={() => setPanel("text")}>文字を追加</button>
-            </div>
-
-            <div style={{ paddingTop: 10 }}>
+            <div
+              role="dialog"
+              aria-label="設定"
+              hidden={!sheetOpen}
+              style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: sheetOpen ? "block" : "none", animation: "sheetUp .22s ease-out" }}
+            >
+             <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px" }}>
+                <div aria-hidden style={{ position: "absolute", left: "50%", top: 6, width: 40, height: 4, borderRadius: 2, background: "#44444c", transform: "translateX(-50%)" }} />
+                <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "写真・ロゴをアップロード" : panel === "ai" ? "AI背景生成・拡張" : "文字を追加"}</b>
+                <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
+              </div>
+              <div style={{ maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
               {panel === "upload" && (
                 <div>
                   <input ref={photoInput} type="file" accept="image/*" onChange={onPhoto} hidden />
@@ -1586,11 +1637,43 @@ export default function DesignPage() {
                   })()}
                 </div>
               )}
+              </div>
+             </div>
             </div>
 
             <button style={{ ...btnGold, width: "100%", height: 52, fontSize: 16, marginTop: 12 }} onClick={goTo3D}>
               3Dボトルで確認する ›
             </button>
+
+            <nav
+              aria-label="編集メニュー"
+              style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}
+            >
+              <div style={{ maxWidth: 560, margin: "0 auto", display: "flex" }}>
+                {([
+                  ["upload", "アップロード", "upload"],
+                  ["ai", "背景", "bg"],
+                  ["text", "文字", "text"],
+                ] as const).map(([p, label, icon]) => {
+                  const active = sheetOpen && panel === p;
+                  return (
+                    <button key={p} aria-pressed={active} onClick={() => openSheet(p)} style={toolBtn(active)}>
+                      <Icon name={icon} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+                <span aria-hidden style={{ width: 1, background: "#2a2a2f", margin: "10px 2px" }} />
+                <button aria-pressed={hideText} onClick={() => setHideText((v) => !v)} style={toolBtn(hideText)}>
+                  <Icon name={hideText ? "eyeOff" : "eye"} />
+                  <span>{hideText ? "文字OFF" : "文字ON"}</span>
+                </button>
+                <button aria-pressed={!showGuide} onClick={() => setShowGuide((v) => !v)} style={toolBtn(!showGuide)}>
+                  <Icon name={showGuide ? "guide" : "guideOff"} />
+                  <span>{showGuide ? "ガイドON" : "ガイドOFF"}</span>
+                </button>
+              </div>
+            </nav>
           </section>
 
           {/* ===== 3D（/bottle-maker と同じ three.js ボトル）===== */}
