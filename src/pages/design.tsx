@@ -79,7 +79,10 @@ function drawLabel(
     taste: string;
     extend: boolean;
     fit: boolean;
-    photo: HTMLImageElement | null;
+    photo: HTMLCanvasElement | null;
+    zoom: number;
+    offX: number;
+    offY: number;
     line1: string;
     line2: string;
     line3: string;
@@ -98,18 +101,20 @@ function drawLabel(
 
   // ボトル正面エリア（130×155mm）
   const fx = mm(FRONT_X), fy = mm(FRONT_Y), fw = mm(FRONT_W), fh = mm(FRONT_H);
-  ctx.fillStyle = "rgba(14,10,6,0.92)";
-  ctx.fillRect(fx, fy, fw, fh);
+  if (!opts.photo) {
+    ctx.fillStyle = "rgba(14,10,6,0.92)";
+    ctx.fillRect(fx, fy, fw, fh);
+  }
 
   if (opts.photo) {
-    const iw = opts.photo.naturalWidth, ih = opts.photo.naturalHeight;
+    const iw = opts.photo.width, ih = opts.photo.height;
     const s = opts.fit ? Math.max(fw / iw, fh / ih) : Math.min(fw / iw, fh / ih);
-    const dw = iw * s, dh = ih * s;
+    const dw = iw * s * opts.zoom, dh = ih * s * opts.zoom;
     ctx.save();
     ctx.beginPath();
     ctx.rect(fx, fy, fw, fh);
     ctx.clip();
-    ctx.drawImage(opts.photo, fx + (fw - dw) / 2, fy + (fh - dh) / 2, dw, dh);
+    ctx.drawImage(opts.photo, fx + (fw - dw) / 2 + (opts.offX / 100) * fw, fy + (fh - dh) / 2 + (opts.offY / 100) * fh, dw, dh);
     ctx.restore();
     // 文字を読みやすく
     const sh = ctx.createLinearGradient(0, fy + fh * 0.55, 0, fy + fh);
@@ -209,6 +214,62 @@ function drawLabel(
   });
 }
 
+/** 背景透過: 画像の四辺の色を背景とみなし、端から連続して近い色を透明にする（強さ 0-100）*/
+function removeBackground(img: HTMLImageElement, strength: number): HTMLCanvasElement {
+  const MAX = 900;
+  const sc = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * sc));
+  const h = Math.max(1, Math.round(img.naturalHeight * sc));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return c;
+  ctx.drawImage(img, 0, 0, w, h);
+  if (strength <= 0) return c;
+  const im = ctx.getImageData(0, 0, w, h);
+  const d = im.data;
+  // 四辺の平均色 = 背景色
+  let r = 0, g = 0, b = 0, n = 0;
+  const add = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+  };
+  for (let x = 0; x < w; x++) { add(x, 0); add(x, h - 1); }
+  for (let y = 0; y < h; y++) { add(0, y); add(w - 1, y); }
+  r /= n; g /= n; b /= n;
+  const tol = (strength / 100) * 220;
+  const feather = 24;
+  const dist = (i: number) => Math.hypot(d[i] - r, d[i + 1] - g, d[i + 2] - b);
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const push = (x: number, y: number) => {
+    const k = y * w + x;
+    if (seen[k]) return;
+    if (dist(k * 4) >= tol + feather) return;
+    seen[k] = 1;
+    stack.push(k);
+  };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+  while (stack.length) {
+    const k = stack.pop() as number;
+    const x = k % w, y = (k / w) | 0;
+    if (x > 0) push(x - 1, y);
+    if (x < w - 1) push(x + 1, y);
+    if (y > 0) push(x, y - 1);
+    if (y < h - 1) push(x, y + 1);
+  }
+  for (let k = 0; k < w * h; k++) {
+    if (!seen[k]) continue;
+    const dd = dist(k * 4);
+    const a = Math.min(1, Math.max(0, (dd - tol) / feather));
+    d[k * 4 + 3] = Math.round(d[k * 4 + 3] * a);
+  }
+  ctx.putImageData(im, 0, 0);
+  return c;
+}
+
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const s = document.createElement("script");
@@ -235,7 +296,12 @@ export default function DesignPage() {
   const [prompt, setPrompt] = useState("きらびやかなゴールド、夜のパーティー、薔薇、シャンパン");
   const [fit, setFit] = useState(true);
   const [extend, setExtend] = useState(true);
-  const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+  const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
+  const [bgStrength, setBgStrength] = useState(60);
+  const [zoom, setZoom] = useState(100);
+  const [offX, setOffX] = useState(0);
+  const [offY, setOffY] = useState(0);
+  const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
   const [line1, setLine1] = useState("Happy Birthday");
   const [line2, setLine2] = useState("涼介");
   const [line3, setLine3] = useState("2026.12.24");
@@ -247,8 +313,8 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo, line1, line2, line3, guides: true });
-  }, [taste, extend, fit, photo, line1, line2, line3]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, line1, line2, line3, guides: true });
+  }, [taste, extend, fit, photo, zoom, offX, offY, line1, line2, line3]);
 
   useEffect(() => {
     render();
@@ -259,9 +325,19 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => setPhoto(img);
+    img.onload = () => setPhotoSrc(img);
     img.src = URL.createObjectURL(f);
   };
+
+  // 背景透過（スライダー操作に追従）
+  useEffect(() => {
+    if (!photoSrc) {
+      setPhoto(null);
+      return;
+    }
+    const t = window.setTimeout(() => setPhoto(removeBackground(photoSrc, bgStrength)), 60);
+    return () => window.clearTimeout(t);
+  }, [photoSrc, bgStrength]);
 
   // 3D: 初回のみ three.js / main.js を読み込む
   const startThree = useCallback(async () => {
@@ -287,7 +363,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo, line1, line2, line3, guides: false });
+    drawLabel(c, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, line1, line2, line3, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -297,7 +373,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, photo, line1, line2, line3]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, line1, line2, line3]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -406,8 +482,45 @@ export default function DesignPage() {
                   <button style={{ ...btnGold, width: "100%", height: 48, fontSize: 14 }} onClick={() => photoInput.current?.click()}>
                     写真・ロゴを選択（黒枠内に配置）
                   </button>
-                  {photo && (
-                    <button onClick={() => setPhoto(null)} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                  {photoSrc && (
+                    <div style={{ marginTop: 12 }}>
+                      <label htmlFor="bgstrength" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
+                        <span>背景透過の強さ</span>
+                        <span style={{ color: GOLD, fontWeight: 700 }}>{bgStrength === 0 ? "なし" : `${bgStrength}%`}</span>
+                      </label>
+                      <input
+                        id="bgstrength"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={bgStrength}
+                        onChange={(e) => setBgStrength(Number(e.target.value))}
+                        style={{ width: "100%", height: 36, accentColor: GOLD }}
+                      />
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#a9a39a" }}>
+                        <span>0%（そのまま）</span><span>100%（強く透過）</span>
+                      </div>
+                      <label htmlFor="zoom" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
+                        <span>画像の拡大・縮小</span>
+                        <span style={{ color: GOLD, fontWeight: 700 }}>{zoom}%</span>
+                      </label>
+                      <input id="zoom" type="range" min={20} max={300} step={1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
+                      <label htmlFor="offx" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
+                        <span>左右の位置</span>
+                        <span style={{ color: GOLD, fontWeight: 700 }}>{offX}</span>
+                      </label>
+                      <input id="offx" type="range" min={-100} max={100} step={1} value={offX} onChange={(e) => setOffX(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
+                      <label htmlFor="offy" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
+                        <span>上下の位置</span>
+                        <span style={{ color: GOLD, fontWeight: 700 }}>{offY}</span>
+                      </label>
+                      <input id="offy" type="range" min={-100} max={100} step={1} value={offY} onChange={(e) => setOffY(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
+                      <button onClick={() => { setZoom(100); setOffX(0); setOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>拡大・位置をリセット</button>
+                    </div>
+                  )}
+                  {photoSrc && (
+                    <button onClick={() => setPhotoSrc(null)} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                       写真を外す
                     </button>
                   )}
