@@ -628,6 +628,78 @@ const btnGold: React.CSSProperties = {
   cursor: "pointer",
 };
 
+/** 色選び（OS標準のカラーピッカーは画面が暗くなって本当の色味が分からないため、シート内に展開する自前の選択UI） */
+function hexToHsv(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  const n = m ? parseInt(m[1], 16) : 0xffffff;
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(((h * 60) + 360) % 360), mx ? Math.round((d / mx) * 100) : 0, Math.round(mx * 100)];
+}
+function hsvToHex(h: number, s: number, v: number): string {
+  const S = s / 100, V = v / 100;
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round((V - V * S * Math.max(0, Math.min(k, 4 - k, 1))) * 255).toString(16).padStart(2, "0");
+  };
+  return `#${f(5)}${f(3)}${f(1)}`;
+}
+const COLOR_PRESETS = ["#ffffff", "#f4efe4", "#f6dc92", "#e8c36a", "#d4a017", "#b8862e", "#ff5a5a", "#e60073", "#ff9bd2", "#ff8a3d", "#ffe14d", "#7ddc6b", "#2fa86a", "#4fd1ff", "#3a6bff", "#8a4dff", "#b0b0b8", "#6b6b73", "#2a2a2f", "#000000"];
+function ColorField({ id, value, onChange }: { id: string; value: string; onChange: (hex: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [hsv, setHsv] = useState<[number, number, number]>(() => hexToHsv(value));
+  const [hexText, setHexText] = useState(value);
+  useEffect(() => {
+    setHexText(value);
+    // 外部変更（他の文字へ切替など）に追従。自分が出した値のときは色相を保つ
+    if (hsvToHex(...hsv).toLowerCase() !== value.toLowerCase()) setHsv(hexToHsv(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  const set = (n: [number, number, number]) => {
+    setHsv(n);
+    onChange(hsvToHex(...n));
+  };
+  const track = (bg: string): React.CSSProperties => ({ ["--cf-bg" as string]: bg } as React.CSSProperties);
+  return (
+    <div>
+      <button
+        id={id}
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", boxSizing: "border-box", height: 44, marginTop: 4, padding: "0 10px", border: "1px solid #3a3a40", borderRadius: 8, background: "#151518", color: "#d7d1c6", cursor: "pointer", fontSize: 13 }}
+      >
+        <span style={{ width: 26, height: 26, borderRadius: 6, background: value, border: "1px solid #fff6", flexShrink: 0 }} />
+        <span style={{ flex: 1, textAlign: "left" }}>{value.toUpperCase()}</span>
+        <span aria-hidden style={{ color: GOLD }}>{open ? "▴" : "▾"}</span>
+      </button>
+      {open && (
+        <div style={{ marginTop: 6, padding: 10, borderRadius: 10, background: "#101013", border: "1px solid #2f2f36", gridColumn: "1 / -1" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(10, 1fr)", gap: 6 }}>
+            {COLOR_PRESETS.map((c) => (
+              <button key={c} type="button" aria-label={c} onClick={() => { setHsv(hexToHsv(c)); onChange(c); }} style={{ aspectRatio: "1", borderRadius: 6, background: c, cursor: "pointer", border: value.toLowerCase() === c ? `2px solid ${GOLD}` : "1px solid #ffffff40", padding: 0 }} />
+            ))}
+          </div>
+          <input className="cf-range" aria-label="色相" type="range" min={0} max={360} value={hsv[0]} onChange={(e) => set([Number(e.target.value), hsv[1], hsv[2]])} style={track("linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)")} />
+          <input className="cf-range" aria-label="あざやかさ" type="range" min={0} max={100} value={hsv[1]} onChange={(e) => set([hsv[0], Number(e.target.value), hsv[2]])} style={track(`linear-gradient(90deg,${hsvToHex(hsv[0], 0, hsv[2])},${hsvToHex(hsv[0], 100, hsv[2])})`)} />
+          <input className="cf-range" aria-label="明るさ" type="range" min={0} max={100} value={hsv[2]} onChange={(e) => set([hsv[0], hsv[1], Number(e.target.value)])} style={track(`linear-gradient(90deg,#000,${hsvToHex(hsv[0], hsv[1], 100)})`)} />
+          <input
+            aria-label="カラーコード"
+            value={hexText}
+            maxLength={7}
+            onChange={(e) => {
+              setHexText(e.target.value);
+              if (/^#[0-9a-f]{6}$/i.test(e.target.value)) { setHsv(hexToHsv(e.target.value)); onChange(e.target.value.toLowerCase()); }
+            }}
+            style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 8, height: 40, padding: "0 10px", border: "1px solid #3a3a40", borderRadius: 8, background: "#151518", color: "#f4efe4", fontSize: 14 }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "eyeOff" | "guide" | "guideOff" | "close" | "wand" | "undo" | "eraser" | "brush" | "hand" | "drop"; size?: number }) {
   const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
@@ -716,6 +788,7 @@ export default function DesignPage() {
   const anchorRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const sheetHeadRef = useRef<HTMLDivElement>(null);
+  const sheetFootRef = useRef<HTMLDivElement>(null);
   const [dragTarget, setDragTarget] = useState<"photo" | "bg">("photo");
   const bgInput = useRef<HTMLInputElement>(null);
   const shownTexts = hideText ? [] : texts;
@@ -1240,7 +1313,7 @@ export default function DesignPage() {
       // シートの上端が、固定表示されている画像の下端より上に出ないように高さを決める
       const imgBottom = stickyRef.current?.getBoundingClientRect().bottom ?? 0;
       const navTop = navRef.current?.getBoundingClientRect().top ?? window.innerHeight - 64;
-      const headH = sheetHeadRef.current?.offsetHeight ?? 56;
+      const headH = (sheetHeadRef.current?.offsetHeight ?? 56) + (sheetFootRef.current?.offsetHeight ?? 0);
       setSheetMax(Math.max(120, Math.floor(navTop - imgBottom - headH - 2)));
     };
     measure();
@@ -1254,7 +1327,7 @@ export default function DesignPage() {
       window.removeEventListener("scroll", measure);
       ro.disconnect();
     };
-  }, [tab, showGuide, sheetOpen, panel]);
+  }, [tab, showGuide, sheetOpen, panel, textIdx]);
 
   // 精密モード・フォント選択中は、ページ全体のピンチ拡大（iOS）を止めてフッターが動かないようにする
   useEffect(() => {
@@ -1317,7 +1390,7 @@ export default function DesignPage() {
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap"
           rel="stylesheet"
         />
-        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
+        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
       </Head>
       <div onContextMenu={(e) => { if ((e.target as HTMLElement).closest("canvas,img")) e.preventDefault(); }} style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
         <div style={{ maxWidth: 560, margin: "0 auto", padding: "0 16px calc(96px + env(safe-area-inset-bottom))" }}>
@@ -1586,19 +1659,6 @@ export default function DesignPage() {
               )}
               {panel === "text" && (
                 <div>
-                  <div role="tablist" style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-                    {texts.map((t, i) => (
-                      <button
-                        key={i}
-                        role="tab"
-                        aria-selected={textIdx === i}
-                        onClick={() => setTextIdx(i)}
-                        style={{ flex: 1, minHeight: 44, borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer", border: `1px solid ${textIdx === i ? GOLD : "#3a3a40"}`, background: textIdx === i ? GOLD : "#151518", color: textIdx === i ? "#1a1205" : "#d7d1c6" }}
-                      >
-                        文字{i + 1}
-                      </button>
-                    ))}
-                  </div>
                   {(() => {
                     const t = texts[textIdx];
                     const fieldStyle: React.CSSProperties = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "0 12px", height: 44, fontSize: 14, color: "#f4efe4", background: "#151518" };
@@ -1642,10 +1702,9 @@ export default function DesignPage() {
                               <option value={900}>極太</option>
                             </select>
                           </label>
-                          <label htmlFor="t-color" style={lab}>
+                          <div style={{ ...lab, gridColumn: "1 / -1" }}>
                             色
-                            <input id="t-color" type="color" value={t.color} onChange={(e) => patchText({ color: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
-                          </label>
+                            <ColorField id="t-color" value={t.color} onChange={(c) => patchText({ color: c })} /></div>
                         </div>
                         {Range({ id: "t-size", label: "サイズ", value: t.size, min: 3, max: 50, unit: "mm", onChange: (v) => patchText({ size: v }) })}
                         {["curve", "angle"].map((k) => {
@@ -1685,27 +1744,24 @@ export default function DesignPage() {
                             </label>
                             {t.grad && (
                               <div>
-                                <label htmlFor="t-color2" style={lab}>
+                                <div style={lab}>
                                   グラデーションの終わりの色（始まりは「色」）
-                                  <input id="t-color2" type="color" value={t.color2} onChange={(e) => patchText({ color2: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
-                                </label>
+                                  <ColorField id="t-color2" value={t.color2} onChange={(c) => patchText({ color2: c })} /></div>
                                 {Range({ id: "t-gangle", label: "角度（0°=左→右 / 90°=上→下）", value: t.gradAngle, min: 0, max: 360, unit: "°", onChange: (v) => patchText({ gradAngle: v }) })}
                               </div>
                             )}
                             {Range({ id: "t-strokew", label: "縁取りの太さ", value: t.strokeW, min: 0, max: 5, unit: "mm", onChange: (v) => patchText({ strokeW: v }) })}
                             {t.strokeW > 0 && (
-                              <label htmlFor="t-strokec" style={lab}>
+                              <div style={lab}>
                                 縁取りの色
-                                <input id="t-strokec" type="color" value={t.strokeColor} onChange={(e) => patchText({ strokeColor: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
-                              </label>
+                                <ColorField id="t-strokec" value={t.strokeColor} onChange={(c) => patchText({ strokeColor: c })} /></div>
                             )}
                             {Range({ id: "t-sblur", label: "影のぼかし", value: t.shadowBlur, min: 0, max: 10, unit: "mm", onChange: (v) => patchText({ shadowBlur: v }) })}
                             {Range({ id: "t-sdist", label: "影の距離", value: t.shadowDist, min: 0, max: 10, unit: "mm", onChange: (v) => patchText({ shadowDist: v }) })}
                             {(t.shadowBlur > 0 || t.shadowDist > 0) && (
-                              <label htmlFor="t-shadowc" style={lab}>
+                              <div style={lab}>
                                 影の色
-                                <input id="t-shadowc" type="color" value={t.shadowColor} onChange={(e) => patchText({ shadowColor: e.target.value })} style={{ ...fieldStyle, padding: 4 }} />
-                              </label>
+                                <ColorField id="t-shadowc" value={t.shadowColor} onChange={(c) => patchText({ shadowColor: c })} /></div>
                             )}
                             <button onClick={() => patchText({ ...DETAIL_DEFAULT, visible: true })} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>詳細設定をリセット</button>
                           </div>
@@ -1717,6 +1773,21 @@ export default function DesignPage() {
                 </div>
               )}
               </div>
+              {panel === "text" && (
+                <div ref={sheetFootRef} role="tablist" style={{ display: "flex", gap: 6, padding: "8px 16px", borderTop: "1px solid #2f2f36", background: "#18181c" }}>
+                  {texts.map((t, i) => (
+                      <button
+                        key={i}
+                        role="tab"
+                        aria-selected={textIdx === i}
+                        onClick={() => setTextIdx(i)}
+                        style={{ flex: 1, minHeight: 44, borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer", border: `1px solid ${textIdx === i ? GOLD : "#3a3a40"}`, background: textIdx === i ? GOLD : "#151518", color: textIdx === i ? "#1a1205" : "#d7d1c6" }}
+                      >
+                        文字{i + 1}
+                      </button>
+                    ))}
+                </div>
+              )}
              </div>
             </div>
 
