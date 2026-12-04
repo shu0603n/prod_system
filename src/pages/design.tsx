@@ -617,7 +617,7 @@ function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "e
   const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   switch (name) {
     case "upload":
-      return <svg {...p}><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>;
+      return <svg {...p}><rect x="3" y="3" width="18" height="18" rx="2.5" /><circle cx="12" cy="10" r="3" /><path d="M6.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5" /></svg>;
     case "bg":
       return <svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-8 9" /><path d="M18 3v3M16.5 4.5h3" /></svg>;
     case "text":
@@ -1302,7 +1302,7 @@ export default function DesignPage() {
               全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
             </p>
             <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
-              下のメニューで「アップロード／背景／文字1〜3」を選ぶと、選んだものだけをドラッグで移動・2本指ピンチ（PCはホイール）で拡大縮小できます
+              下のメニューで「写真／背景／文字1〜3」を選ぶと、選んだものだけをドラッグで移動・2本指ピンチ（PCはホイール）で拡大縮小できます
             </p>
 
             <div
@@ -1707,7 +1707,7 @@ export default function DesignPage() {
             >
               <div style={{ maxWidth: 560, margin: "0 auto", display: "flex" }}>
                 {([
-                  ["upload", "アップロード", "upload"],
+                  ["upload", "写真", "upload"],
                   ["ai", "背景", "bg"],
                   ["text", "文字", "text"],
                 ] as const).map(([p, label, icon]) => {
