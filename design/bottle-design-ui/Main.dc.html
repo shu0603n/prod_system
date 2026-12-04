@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ボトルデザイン作成</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@700;900&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:'Noto Sans JP',sans-serif}
+button{font-family:inherit;cursor:pointer}
+input[type=range]{width:100%;accent-color:#e8c36a}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0d0d0f;color:#f4efe4;display:flex;flex-direction:column;overflow:hidden;position:relative">
+
+<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px">
+<button aria-label="戻る" style="width:44px;height:44px;border:0;background:none;color:#f4efe4;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<h1 style="margin:0;font-size:17px;font-weight:700;letter-spacing:.02em;flex:1;padding-left:4px">AIオリシャンメーカー</h1>
+<button style="height:44px;min-width:110px;border:0;border-radius:22px;background:linear-gradient(180deg,#f3d68a,#c8963a);color:#1a1205;font-weight:900;font-size:13px">完了・注文</button>
+</div>
+
+<div style="display:flex;justify-content:space-between;padding:0 16px 10px;font-size:11px;color:#a9a39a"><span>1.素材アップ</span><span aria-hidden="true">→</span><span style="color:#fff;font-weight:700">2. AIデザイン作成</span><span aria-hidden="true">→</span><span>3. 3Dプレビュー</span></div>
+
+<div style="display:flex;margin:0 16px 10px;background:#1c1c20;border-radius:12px;padding:3px">
+<button onClick="{{go2d}}" style="flex:1;height:44px;border:0;border-radius:10px;font-weight:700;font-size:13px;background:{{bg2d}};color:{{fg2d}}">2Dデザイン編集</button>
+<button onClick="{{go3d}}" style="flex:1;height:44px;border:0;border-radius:10px;font-weight:700;font-size:13px;background:{{bg3d}};color:{{fg3d}}">3Dボトルプレビュー</button>
+</div>
+
+<sc-if value="{{is2d}}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;display:flex;flex-direction:column;min-height:0">
+<div style="margin:0 16px;position:relative;height:262px;border-radius:6px;background:repeating-linear-gradient(135deg,#6e3050 0 3px,#a85a82 3px 6px);padding:8px 56px 20px;box-sizing:border-box">
+<div style="position:absolute;top:-8px;right:0;background:#2fa86a;color:#fff;font-size:10px;font-weight:700;padding:4px 8px;border-radius:6px">ガイドラインに自動適合中 ✨</div>
+<div style="position:absolute;left:0;top:0;bottom:0;width:50px;display:flex;align-items:center;justify-content:center"><div style="writing-mode:vertical-rl;font-size:10px;font-weight:700;color:#fff;white-space:nowrap">27mm貼り合わせ (文字不可)</div></div>
+<div style="position:absolute;right:0;top:0;bottom:0;width:50px;display:flex;align-items:center;justify-content:center"><div style="writing-mode:vertical-rl;font-size:10px;font-weight:700;color:#fff;white-space:nowrap">27mm貼り合わせ (文字不可)</div></div>
+<div style="height:100%;overflow:hidden;position:relative;background:radial-gradient(circle at 20% 15%,#f0cf79 0,#9a6a1c 40%,#2a1a06 100%)">
+<svg viewBox="0 0 200 220" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0" aria-hidden="true">
+<circle cx="20" cy="170" r="34" fill="#d9a441" opacity=".85"/><circle cx="20" cy="170" r="18" fill="#8a5a14" opacity=".6"/>
+<circle cx="182" cy="180" r="30" fill="#d9a441" opacity=".85"/><circle cx="182" cy="180" r="15" fill="#8a5a14" opacity=".6"/>
+<circle cx="30" cy="40" r="10" fill="#f6dc92" opacity=".5"/><circle cx="175" cy="50" r="14" fill="#f6dc92" opacity=".5"/>
+</svg>
+<div style="position:absolute;left:14px;right:14px;top:0;bottom:0;background:#14100c;box-shadow:0 0 0 1px #e8c36a55">
+<div style="text-align:center;font-size:8px;color:#fff;padding:3px 0 0">正面 (横130mm×縦155mm)</div>
+<svg viewBox="0 0 120 120" width="100%" height="120" aria-label="写真プレースホルダー" role="img" style="display:block"><ellipse cx="60" cy="52" rx="24" ry="30" fill="#3a2d22"/><path d="M26 120c4-34 64-34 68 0z" fill="#0a0806"/></svg>
+<div style="text-align:center;font-family:'Noto Serif JP',serif;font-weight:900;color:#f6dc92;font-size:13px;margin-top:-4px">Happy Birthday</div>
+<div style="text-align:center;font-family:'Noto Serif JP',serif;font-weight:900;color:#fff;font-size:28px;line-height:1.1">涼介</div>
+<div style="text-align:center;font-family:'Noto Serif JP',serif;font-weight:700;color:#f6dc92;font-size:11px">2026.12.24</div>
+</div>
+</div>
+<div style="position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:9px;color:#fff">ボトル底巻き込み</div>
+</div>
+
+<div style="display:flex;margin:10px 16px 0;border-bottom:1px solid #2a2a2f">
+<button style="flex:1;min-height:52px;background:none;border:0;color:#d7d1c6;font-size:11px;font-weight:700;line-height:1.3">写真・ロゴを<br>アップロード</button>
+<button style="flex:1;min-height:52px;background:none;border:0;border-bottom:3px solid #e8c36a;color:#e8c36a;font-size:12px;font-weight:900">AI背景生成・拡張</button>
+<button style="flex:1;min-height:52px;background:none;border:0;color:#d7d1c6;font-size:11px;font-weight:700">文字を追加</button>
+</div>
+
+<div style="margin:6px 16px 0">
+<div style="font-size:11px;color:#d7d1c6">プロンプト</div>
+<div style="margin-top:4px;border:1px solid #3a3a40;border-radius:8px;padding:8px 10px;font-size:12px;color:#d7d1c6;background:#151518;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">きらびやかなゴールド、夜のパーティー、薔薇、シャンパン</div>
+<div style="font-size:11px;color:#d7d1c6;margin:8px 0 4px">テイスト</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+<sc-for list="{{tastes}}" as="t" hint-placeholder-count="4">
+<button onClick="{{t.pick}}" style="padding:0;border-radius:6px;overflow:hidden;background:#151518;border:2px solid {{t.ring}};color:#f4efe4;font-size:10px;font-weight:700">
+<div style="height:40px;background:{{t.bg}}"></div><div style="padding:4px 2px">{{t.name}}</div></button>
+</sc-for>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-top:8px;min-height:30px">正面エリアに自動フィット<span aria-hidden="true" style="width:46px;height:26px;border-radius:13px;background:#2fc16a;position:relative"><span style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff"></span></span></div>
+<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;min-height:30px">不要な背景をAIで拡張する<span aria-hidden="true" style="width:46px;height:26px;border-radius:13px;background:#2fc16a;position:relative"><span style="position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff"></span></span></div>
+<button onClick="{{go3d}}" style="width:100%;height:50px;margin-top:6px;border:0;border-radius:25px;background:linear-gradient(180deg,#f3d68a,#b8862e);color:#1a1205;font-weight:900;font-size:15px">3Dボトルで確認する ›</button>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{is3d}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;min-height:0">
+<div style="margin:0 16px;height:340px;border-radius:12px;background:radial-gradient(circle at 50% 35%,#2b2b31,#0a0a0c 75%);position:relative;display:flex;justify-content:center;overflow:hidden">
+<div style="position:absolute;bottom:0;left:0;right:0;height:30px;background:linear-gradient(#0000,#c8963a22)"></div>
+<div style="position:relative;width:130px;height:330px;margin-top:6px">
+<svg viewBox="0 0 130 330" width="130" height="330" aria-label="ボトルの3Dプレビュー" role="img" style="position:absolute;inset:0">
+<defs><linearGradient id="gl" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".3" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></linearGradient></defs>
+<path d="M52 4h26v8h-2v30c0 22 38 40 38 82v196c0 6-4 8-8 8H24c-4 0-8-2-8-8V124c0-42 38-60 38-82V12h-2z" fill="{{glass}}"/>
+<path d="M52 4h26v8h-2v30c0 22 38 40 38 82v196c0 6-4 8-8 8H24c-4 0-8-2-8-8V124c0-42 38-60 38-82V12h-2z" fill="url(#gl)"/>
+<rect x="52" y="4" width="26" height="40" fill="#c8963a" opacity=".85"/>
+</svg>
+<div style="position:absolute;top:150px;height:130px;overflow:hidden;left:{{labelLeft}}px;width:{{labelW}}px;background:linear-gradient(120deg,#e9c46a,#7a4e12 60%,#2a1a06);border-radius:2px;display:{{labelShow}};align-items:center;justify-content:center;flex-direction:column;box-shadow:inset 0 0 14px #0008">
+<div style="font-family:'Noto Serif JP',serif;font-weight:900;color:#f6dc92;font-size:9px;white-space:nowrap;transform:scaleX({{scl}})">Happy Birthday</div>
+<div style="font-family:'Noto Serif JP',serif;font-weight:900;color:#fff;font-size:24px;white-space:nowrap;transform:scaleX({{scl}})">涼介</div>
+<div style="font-size:7px;color:#f6dc92;white-space:nowrap;transform:scaleX({{scl}})">2026.12.24</div>
+</div>
+</div>
+<div style="position:absolute;top:10px;left:12px;font-size:10px;color:#a9a39a;background:#0008;padding:3px 8px;border-radius:10px">{{deg}}°</div>
+</div>
+
+<div style="margin:12px 16px 0">
+<label for="rot" style="font-size:11px;color:#a9a39a">ボトルを回転</label>
+<input id="rot" type="range" min="0" max="359" value="{{rotVal}}" onInput="{{onRot}}" style="height:32px">
+</div>
+
+<div style="margin:6px 16px 0">
+<div style="font-size:11px;color:#a9a39a;margin-bottom:6px">ボトルカラー</div>
+<div style="display:flex;gap:10px">
+<sc-for list="{{colors}}" as="c" hint-placeholder-count="4">
+<button aria-label="{{c.name}}" onClick="{{c.pick}}" style="width:44px;height:44px;border-radius:50%;background:{{c.hex}};border:3px solid {{c.ring}}"></button>
+</sc-for>
+</div>
+</div>
+
+<div style="display:flex;gap:10px;margin:12px 16px 0">
+<button style="flex:1;height:48px;border-radius:24px;border:1px solid #e8c36a;background:none;color:#e8c36a;font-weight:700;font-size:13px">2Dに戻って編集</button>
+<button style="flex:1;height:48px;border-radius:24px;border:0;background:linear-gradient(180deg,#f3d68a,#c8963a);color:#1a1205;font-weight:900;font-size:13px">この内容で保存</button>
+</div>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(p){super(p);this.state={tab:'2d',rot:0,taste:0,color:0};}
+renderVals(){
+const s=this.state, is2d=s.tab==='2d';
+const a=s.rot*Math.PI/180, cs=Math.cos(a), sn=Math.sin(a);
+const tastes=[['ネオン・夜景','linear-gradient(135deg,#ff2d95,#2b1bff)'],['ラグジュアリー','linear-gradient(135deg,#e9c46a,#3a2606)'],['姫系ピンク','linear-gradient(135deg,#ffb3d1,#ff6fa5)'],['和風・モダン','linear-gradient(135deg,#d9b27a,#1a1410)']];
+const colors=[['クリア','#6f8f7a'],['ブラック','#1a1a1d'],['ゴールド','#b88a2c'],['ホワイト','#d9d9d9']];
+const w=Math.max(0,92*Math.abs(cs));
+return {
+is2d, is3d:!is2d,
+go2d:()=>this.setState({tab:'2d'}), go3d:()=>this.setState({tab:'3d'}),
+bg2d:is2d?'#e8c36a':'transparent', fg2d:is2d?'#1a1205':'#a9a39a',
+bg3d:!is2d?'#e8c36a':'transparent', fg3d:!is2d?'#1a1205':'#a9a39a',
+tastes:tastes.map((t,i)=>({name:t[0],bg:t[1],ring:s.taste===i?'#e8c36a':'transparent',pick:()=>this.setState({taste:i})})),
+colors:colors.map((c,i)=>({name:c[0],hex:c[1],ring:s.color===i?'#e8c36a':'#3a3a40',pick:()=>this.setState({color:i})})),
+glass:colors[s.color][1],
+rotVal:s.rot, deg:s.rot, onRot:(e)=>this.setState({rot:Number(e.target.value)}),
+labelW:w, labelLeft:65+sn*34-w/2, labelShow:cs>0.05?'flex':'none', scl:Math.max(0.3,Math.abs(cs))>0?1:1
+};
+}
+}
+</script>
+</body>
+</html>
