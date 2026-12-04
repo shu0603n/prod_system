@@ -803,7 +803,7 @@ export default function DesignPage() {
       drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
     // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）
     if (guideCanvas.current)
-      drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, maskOutside: !showGuide, layer: "guide" });
+      drawLabel(guideCanvas.current, { taste, extend, fit, photo: null, zoom: 1, offX: 0, offY: 0, texts: [], overflow: false, guides: showGuide, layer: "guide" });
   }, [taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, showGuide, fontTick]);
 
   useEffect(() => {
