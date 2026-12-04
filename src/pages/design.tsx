@@ -1273,17 +1273,28 @@ export default function DesignPage() {
     await startThree();
   }, [startThree]);
 
+  // 3D は裏で先読みしておく（切り替え時の待ち時間を減らす）
+  useEffect(() => {
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    const run = () => void startThree();
+    if (w.requestIdleCallback) w.requestIdleCallback(run, { timeout: 4000 });
+    else window.setTimeout(run, 2500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 3Dタブ表示のたびに最新の2Dを反映（main.js の初期化完了を待つ）
   useEffect(() => {
     if (tab !== "3d" || !threeStarted) return;
     let n = 0;
+    window.dispatchEvent(new Event("resize")); // 非表示中に初期化された場合のサイズ補正
     const t = window.setInterval(() => {
       n++;
       if (document.getElementById("labelUpload") && (window as unknown as { THREE?: unknown }).THREE) {
         window.clearInterval(t);
-        window.setTimeout(applyTo3D, 600);
-      } else if (n > 40) window.clearInterval(t);
-    }, 250);
+        window.dispatchEvent(new Event("resize"));
+        window.setTimeout(applyTo3D, 50);
+      } else if (n > 150) window.clearInterval(t);
+    }, 80);
     return () => window.clearInterval(t);
   }, [tab, threeStarted, applyTo3D]);
 
