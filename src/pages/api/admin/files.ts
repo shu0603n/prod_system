@@ -1,0 +1,16 @@
+import type { NextApiRequest, NextApiResponse } from "next";
+import { readLocal, safeKey, storageDriver, viewUrl } from "../../../lib/storage";
+
+/** 管理者専用の画像配信（middlewareで認証済み）。s3 の場合は署名付きURLへリダイレクト */
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  try {
+    const key = safeKey(String(req.query.key ?? ""));
+    if (storageDriver() === "s3") return res.redirect(302, await viewUrl(key));
+    const buf = await readLocal(key);
+    res.setHeader("Content-Type", key.endsWith(".png") ? "image/png" : "image/jpeg");
+    res.setHeader("Cache-Control", "private, max-age=300");
+    return res.status(200).send(buf);
+  } catch {
+    return res.status(404).json({ error: "Not Found" });
+  }
+}

@@ -984,17 +984,30 @@ export default function DesignPage() {
       small.getContext("2d")?.drawImage(big, 0, 0, 594, 420);
       return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.85);
     };
-    const ok = addDesign({
-      id: `D-${Date.now()}`,
-      createdAt: new Date().toISOString(),
+    const payload = {
       summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
       withText: make("all"),
       noText: make("noText"),
       bgOnly: make("bg"),
       photoOnly: make("photo"),
-    });
-    setToast(ok ? "管理者画面に登録しました（文字付き・文字なし・背景のみ・画像のみ）" : "保存容量が不足しているため登録できませんでした");
-    window.setTimeout(() => setToast(""), 4000);
+    };
+    (async () => {
+      let ok = false;
+      let server = false;
+      try {
+        const r = await fetch("/api/designs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        ok = r.ok;
+        server = r.ok;
+      } catch {
+        /* サーバー未接続 */
+      }
+      if (!ok) {
+        // DB未接続の間はブラウザ内に仮保存
+        ok = addDesign({ id: `D-${Date.now()}`, createdAt: new Date().toISOString(), ...payload });
+      }
+      setToast(ok ? `管理者画面に登録しました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
+      window.setTimeout(() => setToast(""), 4000);
+    })();
   }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
 
   // ---- 元に戻す / やり直す（Ctrl+Z / Ctrl+Y）----

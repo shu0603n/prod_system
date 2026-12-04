@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { loadDesigns, removeDesign, type SavedDesign } from "../lib/savedDesigns";
+import { loadDesigns, removeDesign, type SavedDesign } from "../../lib/savedDesigns";
 import Head from "next/head";
 import Link from "next/link";
 
@@ -57,7 +57,39 @@ function buildUrl(href: string, params: Param[], values: Record<string, string>)
 
 export default function AdminPage() {
   const [designs, setDesigns] = useState<SavedDesign[]>([]);
-  useEffect(() => setDesigns(loadDesigns()), []);
+  const [source, setSource] = useState<"server" | "local">("local");
+  const [serverOrders, setServerOrders] = useState<typeof ORDERS | null>(null);
+  const reloadDesigns = async () => {
+    try {
+      const r = await fetch("/api/admin/designs");
+      if (r.ok) {
+        const j = (await r.json()) as { designs: SavedDesign[] };
+        setDesigns(j.designs);
+        setSource("server");
+        return;
+      }
+    } catch {
+      /* DB未接続 → ローカル保存を表示 */
+    }
+    setDesigns(loadDesigns());
+    setSource("local");
+  };
+  useEffect(() => {
+    reloadDesigns();
+    fetch("/api/admin/orders")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || j.orders.length === 0) return;
+        const MAP: Record<string, Status> = { NEW: "新規", DESIGN_CHECK: "デザイン確認中", IN_PRODUCTION: "製作中", SHIPPED: "発送済み", CANCELED: "キャンセル" };
+        setServerOrders(j.orders.map((o: { id: string; date: string; customer: string; product: string; qty: number; status: string }) => ({ ...o, total: 0, status: MAP[o.status] ?? "新規" })));
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const logout = async () => {
+    await fetch("/api/admin/logout", { method: "POST" });
+    window.location.href = "/admin/login";
+  };
   const [dlg, setDlg] = useState<LinkItem | null>(null);
   const [vals, setVals] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
@@ -73,12 +105,12 @@ export default function AdminPage() {
 
   const rows = useMemo(
     () =>
-      ORDERS.filter(
+      (serverOrders ?? ORDERS).filter(
         (o) =>
           (status === "すべて" || o.status === status) &&
           (q === "" || [o.id, o.customer, o.product].some((v) => v.toLowerCase().includes(q.toLowerCase()))),
       ),
-    [q, status],
+    [q, status, serverOrders],
   );
   const total = rows.reduce((s, o) => (o.status === "キャンセル" ? s : s + o.total), 0);
 
@@ -95,7 +127,10 @@ export default function AdminPage() {
         <div style={{ maxWidth: 1040, margin: "0 auto", padding: "20px 16px 48px" }}>
           <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
             <h1 style={{ margin: 0, fontSize: 22 }}>管理画面</h1>
-            <span style={{ fontSize: 12, color: "#1a1205", background: GOLD, padding: "4px 10px", borderRadius: 999, fontWeight: 700 }}>仮</span>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 12, color: "#1a1205", background: GOLD, padding: "4px 10px", borderRadius: 999, fontWeight: 700 }}>仮</span>
+              <button onClick={logout} style={{ minHeight: 44, padding: "0 14px", borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer", fontSize: 13 }}>ログアウト</button>
+            </div>
           </header>
 
           <section aria-labelledby="links" style={{ marginTop: 20 }}>
@@ -123,7 +158,7 @@ export default function AdminPage() {
 
           <section aria-labelledby="designs" style={{ marginTop: 28 }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-              <h2 id="designs" style={{ fontSize: 15, color: GOLD, margin: 0 }}>保存されたデザイン（仮：このブラウザ内に保存）</h2>
+              <h2 id="designs" style={{ fontSize: 15, color: GOLD, margin: 0 }}>保存されたデザイン{source === "server" ? "（DB・S3）" : "（仮：DB未接続のためこのブラウザ内に保存）"}</h2>
               <span style={{ fontSize: 12, color: "#a9a39a" }}>{designs.length}件</span>
             </div>
             {designs.length === 0 && (
@@ -134,7 +169,11 @@ export default function AdminPage() {
                 <article key={d.id} style={{ ...card, padding: 14 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 13 }}>
                     <span><b>{d.id}</b>　{new Date(d.createdAt).toLocaleString("ja-JP")}</span>
-                    <button onClick={() => { removeDesign(d.id); setDesigns(loadDesigns()); }} style={{ background: "none", border: "1px solid #3a3a40", borderRadius: 8, color: "#d7d1c6", minHeight: 36, padding: "0 12px", cursor: "pointer" }}>削除</button>
+                    <button onClick={async () => {
+                      if (source === "server") await fetch(`/api/admin/designs?id=${encodeURIComponent(d.id)}`, { method: "DELETE" });
+                      else removeDesign(d.id);
+                      reloadDesigns();
+                    }} style={{ background: "none", border: "1px solid #3a3a40", borderRadius: 8, color: "#d7d1c6", minHeight: 36, padding: "0 12px", cursor: "pointer" }}>削除</button>
                   </div>
                   <div style={{ fontSize: 12, color: "#a9a39a", margin: "4px 0 10px" }}>文字: {d.summary || "（なし）"}</div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))", gap: 10 }}>
@@ -156,7 +195,7 @@ export default function AdminPage() {
 
           <section aria-labelledby="orders" style={{ marginTop: 28 }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-              <h2 id="orders" style={{ fontSize: 15, color: GOLD, margin: 0 }}>注文一覧（仮データ）</h2>
+              <h2 id="orders" style={{ fontSize: 15, color: GOLD, margin: 0 }}>注文一覧{serverOrders ? "（DB）" : "（仮データ）"}</h2>
               <span style={{ fontSize: 12, color: "#a9a39a" }}>{rows.length}件 ／ 合計 {yen(total)}（キャンセル除く）</span>
             </div>
 
@@ -213,7 +252,7 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
-            <p style={{ fontSize: 11, color: "#a9a39a", marginTop: 8 }}>※ サンプルデータです。データベース・認証は未接続です。</p>
+            <p style={{ fontSize: 11, color: "#a9a39a", marginTop: 8 }}>{serverOrders ? "※ DBの注文を表示しています（金額は未集計）。" : "※ サンプルデータです。DBに注文が無い／未接続のため表示しています。"}</p>
           </section>
         </div>
 

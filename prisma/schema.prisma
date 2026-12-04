@@ -1,9 +1,10 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"] // rhel-openssl-3.0.x = AWS Amplify(Amazon Linux 2023)
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -50,12 +51,30 @@ model Option {
 }
 
 model Order {
-  id        Int           @id @default(autoincrement())
-  productId Int?
-  quantity  Int?
-  createdAt DateTime      @default(now())
-  product   Product?      @relation(fields: [productId], references: [id])
-  options   OrderOption[]
+  id           Int           @id @default(autoincrement())
+  productId    Int?
+  quantity     Int?
+  customerName String?
+  status       String        @default("NEW") // NEW / DESIGN_CHECK / IN_PRODUCTION / SHIPPED / CANCELED
+  createdAt    DateTime      @default(now())
+  product      Product?      @relation(fields: [productId], references: [id])
+  options      OrderOption[]
+  designs      Design[]
+}
+
+/// /design で「画像を保存」した内容。画像本体は S3（または開発時はローカル）に置き、キーだけ保持する
+model Design {
+  id           String   @id @default(cuid())
+  summary      String   @default("")
+  withTextKey  String
+  noTextKey    String
+  bgOnlyKey    String
+  photoOnlyKey String
+  orderId      Int?
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model OrderOption {

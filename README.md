@@ -32,3 +32,15 @@ URLパラメータでページの見た目をカスタマイズできます。
 # Prisma Client の再生成
 
 `yarn prisma generate`
+
+
+---
+
+## 構成と AWS 接続（後日対応）
+
+Next.js + Prisma / RDS(PostgreSQL) / S3 / AWS Amplify 構成です。
+現在は AWS 未接続でも動くようにしてあり、接続手順は **[docs/aws-setup.md](docs/aws-setup.md)** にまとめています。
+
+- 環境変数は `.env`（git 管理・仮の値のみ）。本番の秘密値は Amplify の環境変数で上書き
+- 管理者画面: `/admin`（ID/パスワードでログイン。`ADMIN_USER` / `ADMIN_PASSWORD`）
+- ローカル起動: `yarn install && yarn db:deploy && yarn db:seed && yarn dev`
