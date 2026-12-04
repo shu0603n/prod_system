@@ -122,12 +122,8 @@ export default function OrdersPage() {
                   <td style={{ whiteSpace: "nowrap" }}>{o.deliveryDate || <span style={{ color: "#9caeb8" }}>-</span>}</td>
                   <td>
                     {o.design ? (
-                      <div style={{ display: "flex", gap: 6 }}>
-                        {IMAGES.map(([k, label]) => (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img key={k} className="adm-thumb" src={o.design?.[k]} alt={`${o.no} ${label}`} title={label} onClick={() => setView(o)} />
-                        ))}
-                      </div>
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className="adm-thumb" src={o.design.withText} alt={`${o.no} 文字あり`} title="押すと詳細を表示" onClick={() => (source === "server" ? router.push(`/admin/orders/${o.id}`) : setView(o))} />
                     ) : <span style={{ color: "#9caeb8" }}>-</span>}
                   </td>
                   <td style={{ whiteSpace: "nowrap" }}>{new Date(o.createdAt).toLocaleDateString("ja-JP")}</td>
