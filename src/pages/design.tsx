@@ -668,6 +668,8 @@ export default function DesignPage() {
   const [bgOffY, setBgOffY] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
+  const [fontPicker, setFontPicker] = useState(false);
+  const fontPrev = useRef<HTMLCanvasElement>(null);
   const [sheetDy, setSheetDy] = useState(0);
   const [sheetDragging, setSheetDragging] = useState(false);
   const sheetStartY = useRef<number | null>(null);
@@ -900,6 +902,13 @@ export default function DesignPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photo, precise, pending, selMode, seedTol, brushR]);
 
+
+  // フォント選択中のライブプレビュー
+  useEffect(() => {
+    if (!fontPicker || !fontPrev.current) return;
+    drawLabel(fontPrev.current, { taste, extend, fit, photo: shownPhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fontPicker, taste, extend, fit, shownPhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow, fontTick]);
 
   // サンプル付きプレビュー（ボトル正面を正方形に切り出した普通の画像）
   const renderMask = useCallback(() => {
@@ -1539,13 +1548,15 @@ export default function DesignPage() {
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 4 }}>
                           <label htmlFor="t-font" style={lab}>
                             フォント
-                            <select id="t-font" value={t.font} onChange={(e) => patchText({ font: e.target.value })} style={fieldStyle}>
-                              {["日本語", "英字"].map((g) => (
-                                <optgroup key={g} label={g}>
-                                  {FONTS.filter((f) => f.group === g).map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}
-                                </optgroup>
-                              ))}
-                            </select>
+<button
+                              id="t-font"
+                              type="button"
+                              onClick={() => { FONTS.forEach((f) => void ensureFont(f.name)); setFontPicker(true); }}
+                              style={{ ...fieldStyle, display: "flex", alignItems: "center", justifyContent: "space-between", textAlign: "left", cursor: "pointer", fontFamily: `"${t.font}", serif` }}
+                            >
+                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{FONTS.find((f) => f.name === t.font)?.label ?? t.font}</span>
+                              <span aria-hidden style={{ color: GOLD }}>▾</span>
+                            </button>
                           </label>
                           <label htmlFor="t-weight" style={lab}>
                             太さ
@@ -1632,6 +1643,45 @@ export default function DesignPage() {
               </div>
              </div>
             </div>
+
+            {fontPicker && (() => {
+              const cur = texts[textIdx];
+              return (
+                <div role="dialog" aria-modal="true" aria-label="フォントを選ぶ" style={{ position: "fixed", inset: 0, zIndex: 110, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px" }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>フォントを選ぶ（文字{textIdx + 1}）</div>
+                      <div style={{ fontSize: 11, color: "#a9a39a" }}>タップすると上のプレビューにすぐ反映されます</div>
+                    </div>
+                    <button onClick={() => setFontPicker(false)} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>決定</button>
+                  </div>
+                  <div style={{ padding: "0 12px 8px" }}>
+                    <canvas ref={fontPrev} aria-label="プレビュー" style={{ display: "block", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, borderRadius: 6 }} />
+                  </div>
+                  <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", borderTop: "1px solid #2a2a2f", padding: "0 12px calc(12px + env(safe-area-inset-bottom))" }}>
+                    {["日本語", "英字"].map((g) => (
+                      <div key={g}>
+                        <div style={{ position: "sticky", top: 0, background: "#0d0d0f", padding: "10px 0 4px", fontSize: 12, color: GOLD, fontWeight: 700 }}>{g}</div>
+                        {FONTS.filter((f) => f.group === g).map((f) => {
+                          const on = cur.font === f.name;
+                          return (
+                            <button
+                              key={f.name}
+                              aria-pressed={on}
+                              onClick={() => patchText({ font: f.name })}
+                              style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 12px", marginBottom: 6, borderRadius: 10, cursor: "pointer", border: `1px solid ${on ? GOLD : "#2f2f36"}`, background: on ? "#2a2412" : "#151518", color: "#f4efe4" }}
+                            >
+                              <span style={{ display: "block", fontSize: 11, color: on ? GOLD : "#a9a39a" }}>{f.label}</span>
+                              <span style={{ display: "block", fontSize: 24, lineHeight: 1.3, fontFamily: `"${f.name}", serif`, fontWeight: cur.weight, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cur.text || "サンプル Abc 123"}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {precise && photoSrc && (
               <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
