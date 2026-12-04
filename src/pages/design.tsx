@@ -922,21 +922,21 @@ export default function DesignPage() {
     if (!c) return;
     const src = document.createElement("canvas");
     drawLabel(src, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, overflow, guides: false });
-    const side = FRONT_W * PX_PER_MM; // 130mm 四方
-    c.width = side;
-    c.height = side;
+    const w = A4_W * PX_PER_MM; // A4横 全体（ガイド無し）
+    const h = A4_H * PX_PER_MM;
+    c.width = w;
+    c.height = h;
     const ctx = c.getContext("2d");
     if (!ctx) return;
-    const sy = (FRONT_Y + (FRONT_H - FRONT_W) / 2) * PX_PER_MM; // 縦は中央を切り出し
-    ctx.drawImage(src, FRONT_X * PX_PER_MM, sy, side, side, 0, 0, side, side);
+    ctx.drawImage(src, 0, 0, w, h);
     // SAMPLE 透かし
     ctx.save();
     ctx.fillStyle = "rgba(255,255,255,.16)";
     ctx.font = `900 ${6 * PX_PER_MM}px "Noto Sans JP", sans-serif`;
     ctx.textAlign = "center";
     ctx.rotate(-Math.PI / 6);
-    for (let yy = -side; yy < side * 1.6; yy += 28 * PX_PER_MM)
-      for (let xx = -side; xx < side * 1.6; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
+    for (let yy = -w; yy < w * 1.2; yy += 28 * PX_PER_MM)
+      for (let xx = -w * 0.5; xx < w * 1.4; xx += 48 * PX_PER_MM) ctx.fillText("SAMPLE", xx, yy);
     ctx.restore();
   }, [taste, extend, fit, photo, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, overflow]);
 
@@ -1743,12 +1743,12 @@ export default function DesignPage() {
 
           <section aria-labelledby="pv" style={{ marginTop: 28, borderTop: "1px solid #2a2a2f", paddingTop: 16 }}>
             <h2 id="pv" style={{ fontSize: 15, color: GOLD, margin: "0 0 8px" }}>プレビュー（サンプルマスク）</h2>
-            <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 10px" }}>ボトル正面（横130mm）を正方形に切り出した仕上がりイメージ（SAMPLE 表示）です。</p>
+            <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 10px" }}>A4横の画面全体（ガイドなし）に SAMPLE 透かしを重ねた仕上がりイメージです。</p>
             <canvas
               ref={maskCanvas}
               role="img"
               aria-label="サンプルマスクをかけたラベルのプレビュー"
-              style={{ display: "block", margin: "0 auto", width: "70%", maxWidth: 320, aspectRatio: "1/1", background: "#16161a" }}
+              style={{ display: "block", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, background: "#16161a" }}
             />
           </section>
         </div>
