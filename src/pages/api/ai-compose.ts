@@ -148,7 +148,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     form.append("model", model);
     form.append("prompt", prompt);
     form.append("size", "1536x1024");
-    form.append("quality", "medium");
+    // 3パターン（おまかせ）はAmplifyの約30秒の制限に収めるため、既定を low にする（環境変数 AI_QUALITY_SIMPLE / AI_QUALITY で変更可）
+    form.append("quality", b.mode === "simple" ? (process.env.AI_QUALITY_SIMPLE || "low") : (process.env.AI_QUALITY || "medium"));
     form.append("n", "1");
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });

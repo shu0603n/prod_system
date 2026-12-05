@@ -1361,7 +1361,7 @@ export default function DesignPage() {
       throw new Error("サーバーに接続できませんでした（通信エラー）");
     }
     const j = (await r.json().catch(() => null)) as { image?: string; error?: string } | null;
-    if (!j) throw new Error(`サーバーから正しい応答がありませんでした（HTTP ${r.status}）。${r.status === 504 || r.status === 502 || r.status === 500 ? "処理に時間がかかりすぎた可能性があります。" : ""}`);
+    if (!j) throw new Error(`サーバーから正しい応答がありませんでした（HTTP ${r.status}）。${r.status === 504 || r.status === 502 || r.status === 500 || r.status === 408 ? "処理に時間がかかりすぎた可能性があります。" : ""}`);
     if (!r.ok || !j.image) {
       // OpenAIの安全基準で拒否されたときは、英語のエラーではなく対処がわかる文にする
       if (/safety system|safety_violations|content_policy/i.test(j.error ?? "")) throw new Error("AIの安全基準により、この内容では生成できませんでした。写真・プロンプト（言葉づかい）・文字を変えてお試しください");
