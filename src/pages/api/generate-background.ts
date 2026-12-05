@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
  * 背景画像生成API。
@@ -15,6 +16,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!text) return res.status(400).json({ error: "prompt が空です" });
   const count = Math.min(4, Math.max(1, Number(n) || 3));
 
+  const started = Date.now();
   try {
     const r = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST",
@@ -27,11 +29,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         n: count,
       }),
     });
-    const data = (await r.json()) as { data?: { b64_json?: string }[]; error?: { message?: string } };
+    const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
+    await logAiUsage({ kind: "background", ok: r.ok, usage: data.usage, images: data.data?.length ?? 0, started, error: r.ok ? undefined : data.error?.message });
     if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" });
     const images = (data.data ?? []).map((d) => `data:image/png;base64,${d.b64_json}`);
     return res.status(200).json({ images });
   } catch (e) {
+    await logAiUsage({ kind: "background", ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました" });
   }
 }

@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
  * AI合成API（画像→画像）。OpenAI の画像編集API（gpt-image-1）に、写真・背景イメージ・（生成済みの画像）を渡して合成する。
@@ -63,6 +64,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ].filter(Boolean).join("\n");
   }
 
+  const started = Date.now();
+  const kind = b.mode === "text" ? "text" : "scene";
   try {
     const form = new FormData();
     form.append("model", "gpt-image-1");
@@ -72,12 +75,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     form.append("n", "1");
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
-    const data = (await r.json()) as { data?: { b64_json?: string }[]; error?: { message?: string } };
-    if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" });
+    const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
+    if (!r.ok) { await logAiUsage({ kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" }); }
     const img = data.data?.[0]?.b64_json;
+    await logAiUsage({ kind, ok: !!img, usage: data.usage, images: img ? 1 : 0, started, error: img ? undefined : "画像なし" });
     if (!img) return res.status(502).json({ error: "画像が生成されませんでした" });
     return res.status(200).json({ image: `data:image/png;base64,${img}` });
   } catch (e) {
+    await logAiUsage({ kind, ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました" });
   }
 }

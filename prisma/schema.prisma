@@ -262,3 +262,21 @@ model OrderItem {
 
   @@index([orderId])
 }
+
+// AI（OpenAI画像API）の利用記録: 回数・使用トークン
+model AiUsage {
+  id           Int      @id @default(autoincrement())
+  createdAt    DateTime @default(now())
+  kind         String // scene=背景合成 / text=文字入れ / background=背景生成 / removebg=背景除去
+  model        String
+  ok           Boolean  @default(true)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  totalTokens  Int      @default(0)
+  images       Int      @default(0) // 生成した枚数
+  ms           Int      @default(0) // 所要時間（ミリ秒）
+  error        String?
+
+  @@index([createdAt])
+  @@index([kind, createdAt])
+}

@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
  * AIで写真の背景を除去するAPI。OPENAI_API_KEY が設定されているときだけ動く。
@@ -15,6 +16,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const buf = Buffer.from(m[2], "base64");
   if (buf.length > 4 * 1024 * 1024) return res.status(413).json({ error: "画像が大きすぎます" });
 
+  const started = Date.now();
   try {
     const form = new FormData();
     form.append("model", "gpt-image-1");
@@ -28,12 +30,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     form.append("quality", "high");
     form.append("input_fidelity", "high");
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
-    const data = (await r.json()) as { data?: { b64_json?: string }[]; error?: { message?: string } };
-    if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "背景除去に失敗しました" });
+    const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
     const b64 = data.data?.[0]?.b64_json;
+    await logAiUsage({ kind: "removebg", ok: r.ok && !!b64, usage: data.usage, images: b64 ? 1 : 0, started, error: r.ok ? undefined : data.error?.message });
+    if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "背景除去に失敗しました" });
     if (!b64) return res.status(502).json({ error: "結果を受け取れませんでした" });
     return res.status(200).json({ image: `data:image/png;base64,${b64}` });
   } catch (e) {
+    await logAiUsage({ kind: "removebg", ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "背景除去に失敗しました" });
   }
 }

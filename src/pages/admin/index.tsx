@@ -17,9 +17,14 @@ export default function Dashboard() {
   const [lowStock, setLowStock] = useState<{ name: string; stock: number; point: number }[] | null>(null);
   const [customers, setCustomers] = useState<number | null>(null);
   const { features } = useFeatures();
+  type Agg = { calls: number; fails: number; tokens: number; input: number; output: number; images: number };
+  const [ai, setAi] = useState<{ today: Agg; month: Agg; total: { calls: number; tokens: number; input: number; output: number }; byKind: (Agg & { kind: string; label: string })[]; days: { day: string; calls: number; tokens: number }[] } | null | "error">(null);
   useEffect(() => {
     void fetchOrders().then((r) => { setOrders(r.orders); setSource(r.source); setLoaded(true); });
     void fetch("/api/admin/customers").then((r) => (r.ok ? r.json() : null)).then((j: { customers: unknown[] } | null) => j && setCustomers(j.customers.length)).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    void fetch("/api/admin/ai-usage").then((r) => (r.ok ? r.json() : Promise.reject())).then(setAi).catch(() => setAi("error"));
   }, []);
   useEffect(() => {
     if (features.inventory !== "on") return;
@@ -177,6 +182,54 @@ export default function Dashboard() {
             );
           })}
         </svg>
+      </section>
+
+      {/* AI利用状況 */}
+      <section style={{ ...card, padding: 20, marginTop: 20 }} aria-labelledby="aiuse">
+        <h2 id="aiuse" className="adm-h2">AIの利用状況</h2>
+        {ai === null ? <p style={{ color: "#77878f", fontSize: 13 }}>読み込み中…</p> : ai === "error" ? <p style={{ color: "#77878f", fontSize: 13 }}>AIの利用記録を読み込めません（データベース未接続、またはマイグレーション前）。</p> : (() => {
+          const n = (v: number) => v.toLocaleString("ja-JP");
+          const max = Math.max(1, ...ai.days.map((d) => d.calls));
+          const tiles = [
+            { l: "今日のAI利用", v: `${n(ai.today.calls)}回`, s: `トークン ${n(ai.today.tokens)}` },
+            { l: "今月のAI利用", v: `${n(ai.month.calls)}回`, s: `失敗 ${n(ai.month.fails)}回 ／ 画像 ${n(ai.month.images)}枚` },
+            { l: "今月の使用トークン", v: n(ai.month.tokens), s: `入力 ${n(ai.month.input)} ／ 出力 ${n(ai.month.output)}` },
+            { l: "累計", v: `${n(ai.total.calls)}回`, s: `トークン ${n(ai.total.tokens)}` },
+          ];
+          return (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginTop: 12 }}>
+                {tiles.map((t) => (
+                  <div key={t.l} style={{ border: "1px solid #e6edf1", borderRadius: 12, padding: "12px 14px" }}>
+                    <div style={{ fontSize: 12, color: "#77878f" }}>{t.l}</div>
+                    <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{t.v}</div>
+                    <div style={{ fontSize: 11, color: "#77878f", marginTop: 2 }}>{t.s}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(320px,100%),1fr))", gap: 20, marginTop: 16 }}>
+                <div style={{ overflowX: "auto" }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>今月の種類別</div>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                    <thead><tr style={{ color: "#77878f", textAlign: "right" }}><th style={{ textAlign: "left", padding: "4px 6px" }}>種類</th><th style={{ padding: "4px 6px" }}>回数</th><th style={{ padding: "4px 6px" }}>失敗</th><th style={{ padding: "4px 6px" }}>トークン</th></tr></thead>
+                    <tbody>
+                      {ai.byKind.length === 0 && <tr><td colSpan={4} style={{ padding: 8, color: "#77878f" }}>今月の利用はまだありません</td></tr>}
+                      {ai.byKind.map((k) => (
+                        <tr key={k.kind} style={{ borderTop: "1px solid #eef2f5", textAlign: "right" }}><td style={{ textAlign: "left", padding: "6px" }}>{k.label}</td><td style={{ padding: "6px" }}>{n(k.calls)}</td><td style={{ padding: "6px", color: k.fails ? "#c62d33" : undefined }}>{n(k.fails)}</td><td style={{ padding: "6px" }}>{n(k.tokens)}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>直近30日の利用回数</div>
+                  <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 90 }} role="img" aria-label="直近30日のAI利用回数">
+                    {ai.days.map((d) => <div key={d.day} title={`${d.day}: ${d.calls}回 / ${n(d.tokens)}トークン`} style={{ flex: 1, minHeight: 2, height: `${Math.max(2, (d.calls / max) * 100)}%`, background: d.calls ? "#3385f0" : "#e6edf1", borderRadius: 2 }} />)}
+                  </div>
+                </div>
+              </div>
+            </>
+          );
+        })()}
       </section>
 
       {/* 最近の注文 */}
