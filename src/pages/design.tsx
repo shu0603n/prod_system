@@ -832,6 +832,35 @@ export default function DesignPage() {
   const sheetStartY = useRef<number | null>(null);
   const [headerH, setHeaderH] = useState(96);
   const [sheetMax, setSheetMax] = useState(300);
+  // スマホのキーボード表示中: 設定シートをキーボードの上に出し、下のメニューは隠す（iOSで固定表示がずれるのを防ぐ）
+  const [kb, setKb] = useState(0);
+  const [vvH, setVvH] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const f = () => {
+      const k = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      setKb(k > 80 ? k : 0);
+      setVvH(vv.height);
+    };
+    f();
+    vv.addEventListener("resize", f);
+    vv.addEventListener("scroll", f);
+    return () => { vv.removeEventListener("resize", f); vv.removeEventListener("scroll", f); };
+  }, []);
+  // キーボードが閉じたら、入力で動いたページの位置を元に戻す
+  const wasKb = useRef(0);
+  useEffect(() => {
+    if (wasKb.current > 0 && kb === 0) {
+      const id = window.setTimeout(() => {
+        const a = anchorRef.current;
+        if (a) window.scrollTo({ top: a.getBoundingClientRect().top + window.scrollY });
+      }, 60);
+      wasKb.current = kb;
+      return () => window.clearTimeout(id);
+    }
+    wasKb.current = kb;
+  }, [kb]);
   const headRef = useRef<HTMLDivElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -1748,7 +1777,7 @@ export default function DesignPage() {
               role="dialog"
               aria-label="設定"
               hidden={!sheetOpen}
-              style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: sheetOpen ? "block" : "none", animation: "sheetUp .22s ease-out" }}
+              style={{ position: "fixed", left: 0, right: 0, bottom: kb ? kb : "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: sheetOpen ? "block" : "none", animation: "sheetUp .22s ease-out" }}
             >
              <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)", transform: `translateY(${sheetDy}px)`, transition: sheetDragging ? "none" : "transform .2s ease-out" }}>
               <div
@@ -1777,7 +1806,7 @@ export default function DesignPage() {
                 <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "① 写真・ロゴを選ぶ" : panel === "ai" ? "② 背景イメージを選んで合成" : panel === "text" ? "③ 文字を入れて完成" : "おまかせで作る"}</b>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
               </div>
-              <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
+              <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: kb && vvH ? Math.max(120, Math.min(sheetMax, vvH - 110)) : sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
               {panel === "upload" && (
                 <div>
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>デザインに使う写真・ロゴを選びます。位置や大きさはAIが自動で整えます。</p>
@@ -1907,7 +1936,7 @@ export default function DesignPage() {
             <nav
               ref={navRef}
               aria-label="編集メニュー"
-              style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}
+              style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)", display: kb ? "none" : "block" }}
             >
               <div style={{ maxWidth: 560, margin: "0 auto", display: "flex" }}>
                 {([
