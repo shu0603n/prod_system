@@ -32,12 +32,6 @@ const TASTES = [
 ];
 
 
-// おまかせ画面で試せるAIモデル（[モデルID, ボタンの表示名]）
-const AI_MODELS: { provider: "openai" | "gemini"; label: string; models: [string, string][] }[] = [
-  { provider: "openai", label: "ChatGPT", models: [["gpt-image-2.5-flare", "ChatGPT 2.5 flare"], ["gpt-image-1.5", "ChatGPT 1.5"], ["gpt-image-1", "ChatGPT 1"]] },
-  { provider: "gemini", label: "Gemini", models: [["gemini-2.5-flash-image", "Gemini 2.5 Flash"], ["gemini-3.1-flash-image", "Gemini 3.1 Flash"], ["gemini-3-pro-image", "Gemini 3 Pro"]] },
-];
-
 const CAPS = [
   "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
   "pastelBlue", "yellow", "blue", "orange", "green", "pastelPurple", "bronze",
@@ -770,11 +764,8 @@ export default function DesignPage() {
   const [fit, setFit] = useState(true);
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
-  const [skipCut, setSkipCut] = useState(false); // 背景除去をせず、選んだ画像のまま進めると決めた
-  const [cutCache, setCutCache] = useState<HTMLImageElement | null>(null); // 背景除去済みの画像（切り替えで再生成しない）
   const [bgStrength, setBgStrength] = useState(0);
   const [aiState, setAiState] = useState<"idle" | "loading">("idle");
-  const [photoBackup, setPhotoBackup] = useState<HTMLImageElement | null>(null);
   const [ops, setOps] = useState<Op[]>([]);
   const [redoStack, setRedoStack] = useState<{ op: Op; to: "pend" | "ops" }[]>([]);
   const [cursorOff, setCursorOff] = useState(80); // タッチ時、ペンの位置を指よりどれだけ上にずらすか(px)
@@ -830,11 +821,7 @@ export default function DesignPage() {
   const [textStyle, setTextStyle] = useState("");
   const [textAdv, setTextAdv] = useState(false);
   const refInput = useRef<HTMLInputElement>(null);
-  const [sceneRefine, setSceneRefine] = useState(false); // false=最初から作り直す / true=今の画像を元に微調整
-  const [textRefine, setTextRefine] = useState(false);
   const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  type Cmp = { busy: boolean; items: { src: string; model: string }[]; error: string };
-  const [cmp, setCmp] = useState<Record<string, Cmp>>({});
   const [orderDlg, setOrderDlg] = useState(false);
   const [orderMode, setOrderMode] = useState<"" | "order" | "consult">(""); // 注文内容が決まっている／見積・相談
   const [consult, setConsult] = useState({ name: "", tel: "", note: "" });
@@ -1158,40 +1145,8 @@ export default function DesignPage() {
     e.target.value = ""; // 同じ写真を選び直しても反応するように
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setCutCache(null); setSkipCut(false); setPhotoSrc(img); resetFrom("photo"); };
+    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoSrc(img); resetFrom("photo"); };
     img.src = URL.createObjectURL(f);
-  };
-
-  // AIで背景を除去（OpenAI）。元の写真は photoBackup に保持して「元に戻す」で復元できる
-  const aiRemoveBg = async () => {
-    if (!photoSrc || aiState === "loading") return;
-    setAiState("loading");
-    try {
-      const k = Math.min(1, 1280 / Math.max(photoSrc.width, photoSrc.height));
-      const c = document.createElement("canvas");
-      c.width = Math.round(photoSrc.width * k);
-      c.height = Math.round(photoSrc.height * k);
-      const cx = c.getContext("2d");
-      if (!cx) throw new Error("canvas");
-      cx.fillStyle = "#fff";
-      cx.fillRect(0, 0, c.width, c.height);
-      cx.drawImage(photoSrc, 0, 0, c.width, c.height);
-      const r = await fetch("/api/remove-background", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: c.toDataURL("image/jpeg", 0.92) }) });
-      const j = (await r.json().catch(() => ({}))) as { image?: string; error?: string };
-      if (!r.ok || !j.image) throw new Error(j.error ?? "背景除去に失敗しました");
-      const img = new Image();
-      await new Promise<void>((ok, ng) => { img.onload = () => ok(); img.onerror = () => ng(new Error("結果の画像を読み込めませんでした")); img.src = j.image as string; });
-      setPhotoBackup((b) => b ?? photoSrc);
-      setCutCache(img);
-      setRedoStack([]); setOps([]); setBgStrength(0); setPend([]);
-      setPhotoSrc(img);
-      resetFrom("photo");
-      setToast("AIで背景を除去しました");
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : "背景除去に失敗しました");
-    }
-    setAiState("idle");
-    window.setTimeout(() => setToast(""), 4000);
   };
 
   // 背景透過（スライダー操作に追従）
@@ -1413,98 +1368,27 @@ export default function DesignPage() {
     x.drawImage(src, bx + (bw - dw) / 2, by + (bh - dh), dw, dh); // 枠の下寄せ
     return c.toDataURL("image/jpeg", 0.92);
   };
-  /** ② 写真 + 背景イメージ → 合成画像 */
-  const runScene = async (): Promise<HTMLImageElement | null> => {
-    if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください"); setPanel("upload"); return null; }
+  /** AI生成（1回）: ガイド・写真・背景イメージ・色味・雰囲気・文字を1回で渡して、文字入りの完成画像を作る（gpt-image-2.5-flare） */
+  const runGenerate = async () => {
+    if (!photo) { flash("先に「写真」タブで写真を選んでください", false); setPanel("upload"); setSheetOpen(true); return; }
     setAiBusy("scene");
     setAiMsg(null);
-    let out: HTMLImageElement | null = null;
-    try {
-      const refine = sceneRefine && !!aiScene;
-      const images = refine ? [dataOf(aiScene as HTMLImageElement, 1280, false), dataOf(photo, 1024, true)] : [layoutOf(photo)];
-      const ref = refImg ?? bgImage; // 画像を選んだときだけ画像を渡す。テイストを選んだときはイメージ（言葉）だけ渡す
-      if (!refine && ref) images.push(dataOf(ref, 1024, false));
-      const tasteHint = !refine && !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
-      const colors = aiColors;
-      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods, refine, placed: !refine, tasteHint });
-      say(true, "AIで写真と背景を合成しました");
-    } catch (e) {
-      const keep = sceneRefine && !!aiScene; // 微調整に失敗したときは、今の画像をそのまま残す
-      if (!keep) { try { out = await loadImg(renderBase().toDataURL("image/jpeg", 0.9)); } catch { out = null; } }
-      say(false, `AI合成に失敗しました: ${e instanceof Error ? e.message : ""}　→ ${keep ? "今の画像のままです" : "写真と背景を重ねた簡易表示にしています"}`);
-    }
-    if (out) { setAiScene(out); resetFrom("scene"); }
-    setAiBusy("");
-    return out;
-  };
-  /** おまかせと同じ入力（ガイド・写真・背景イメージ・色味・雰囲気・文字）で、ChatGPT / Gemini それぞれ1枚作る（違いを比べるため） */
-  const runCompare = async (provider: "openai" | "gemini", model: string) => {
-    if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください", false); setPanel("upload"); return; }
-    setAiMsg(null);
-    setCmp((c) => ({ ...c, [model]: { busy: true, items: [], error: "" } }));
     try {
       const guide = await loadImg("/design/guide-info.jpg");
       const ref = refImg ?? bgImage;
       const imgs = [dataOf(guide, 1280, false), dataOf(photo, 1024, true)];
       if (ref) imgs.push(dataOf(ref, 1024, false));
-      const meta: { model?: string } = {};
-      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint: "", provider, model }, meta);
-      setCmp((c) => ({ ...c, [model]: { busy: false, items: [{ src: img.src, model: meta.model ?? model }], error: "" } }));
+      const tasteHint = !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
+      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
+      setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false);
+      setSheetOpen(false);
+      say(true, "AIで画像を作成しました");
     } catch (e) {
-      setCmp((c) => ({ ...c, [model]: { busy: false, items: [], error: e instanceof Error ? e.message : "生成に失敗しました" } }));
-    }
-  };
-  /** 全モデルを同時（並列）に実行 */
-  const runAll = () => Promise.all(AI_MODELS.flatMap((g) => g.models.map(([id]) => runCompare(g.provider, id))));
-  const allBusy = AI_MODELS.every((g) => g.models.every(([id]) => cmp[id]?.busy));
-  const pickCompare = async (src: string) => {
-    const img = await loadImg(src);
-    pickCandidate(img);
-    say(true, "選んだ画像にしました");
-  };
-  /** ③ 合成画像 + 文字情報 → 文字入りの完成画像 */
-  const runText = async (base?: HTMLImageElement | null) => {
-    const text = infoText.trim();
-    const refining = textRefine && !!aiFinal && !base;
-    if (refining && !textStyle.trim()) { flash("修正したい内容をプロンプトに入力してください"); return; }
-    if (!refining && !text) { flash("文字を入力してください"); return; }
-    setAiBusy("text");
-    setAiMsg(null);
-    try {
-      const refine = textRefine && !!aiFinal && !base;
-      const src = refine ? (aiFinal as HTMLImageElement) : (base ?? aiScene ?? (await loadImg(renderBase().toDataURL("image/jpeg", 0.9))));
-      const img = await callAi({ mode: "text", images: refine && aiScene ? [dataOf(src, 1280, false), dataOf(aiScene, 1280, false)] : photo ? [dataOf(src, 1280, false), dataOf(photo, 1024, true)] : [dataOf(src, 1280, false)], text, layout, style: textStyle, refine });
-      setAiFinal(img);
-      if (!aiScene && !base) setAiScene(src);
-      say(true, "文字を入れた完成画像を作成しました");
-    } catch (e) {
-      if (textRefine && aiFinal && !base) { say(false, `AI生成に失敗しました: ${e instanceof Error ? e.message : ""}　→ 今の画像のままです`); setAiBusy(""); return; }
-      // AIが使えないときは、通常の文字レイヤーで入れる
-      // 黒枠（横130×縦155mm）の内側に収まるよう、文字の幅に合わせて大きさを自動で小さくする
-      const preset = { arch: { curve: 110, angle: 0, x: 148.5, y: 78, max: 110 }, rise: { curve: 0, angle: -10, x: 148.5, y: 150, max: 115 }, vertical: { curve: 0, angle: 90, x: 200, y: 122, max: 130 } }[layout || "arch"];
-      const mctx = document.createElement("canvas").getContext("2d");
-      let size = 14;
-      if (mctx) {
-        mctx.font = `900 ${14 * PX_PER_MM}px "Noto Serif JP", serif`;
-        const w = mctx.measureText(text).width / PX_PER_MM;
-        if (w > preset.max) size = Math.max(4, Math.floor((14 * preset.max) / w * 10) / 10);
-      }
-      const { max: _max, ...pos } = preset;
-      void _max;
-      setTexts((a) => a.map((t, i) => (i === 0 ? { ...t, text, size, ...pos, visible: true } : { ...t, text: "" })));
-      setHideText(false);
-      setAiFinal(null);
-      say(false, `AI生成に失敗しました: ${e instanceof Error ? e.message : ""}　→ 通常の文字として入れました`);
+      say(false, `AI生成に失敗しました: ${e instanceof Error ? e.message : ""}`);
     }
     setAiBusy("");
   };
-  const pickCandidate = (img: HTMLImageElement) => { setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false); };
-  const runAuto = async () => {
-    const scene = await runScene();
-    if (scene && infoText.trim()) await runText(scene);
-  };
   const clearAi = () => { setAiScene(null); setAiFinal(null); };
-  /** 前のステップを変えたら、その先（背景の合成・文字入れ）をリセットする */
   const resetFrom = (from: "photo" | "bg" | "scene" | "text") => {
     const clearScene = from === "photo" || from === "bg";
     const had = !!(aiFinal || (clearScene && aiScene) || texts.some((t) => t.text));
@@ -1544,8 +1428,8 @@ export default function DesignPage() {
       small.getContext("2d")?.drawImage(big, 0, 0, small.width, small.height);
       return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.92);
     };
-    const origImg = photoBackup ?? photoSrc;
-    const cutImg = photoBackup ? photoSrc : cutCache ?? photoSrc; // 背景除去をしていないときは、選んだ画像をそのまま入れる
+    const origImg = photoSrc;
+    const cutImg = photoSrc;
     const material = (img: HTMLImageElement | null, png: boolean, width: number) => {
       if (!img) return make("photo", width);
       const k = Math.min(1, width / Math.max(img.width, img.height));
@@ -1594,7 +1478,7 @@ export default function DesignPage() {
       window.setTimeout(() => setToast(""), 4000);
       return { ok, no, error: ok ? undefined : "登録できませんでした" };
     })();
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, aiScene, aiFinal, hidePhoto, hideText, photoSrc, photoBackup, cutCache]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, aiScene, aiFinal, hidePhoto, hideText, photoSrc]);
 
   /** 注文の確認画面に出すデザイン画像（文字あり／素材のみ） */
   const makeOrderImages = () => {
@@ -1874,40 +1758,15 @@ export default function DesignPage() {
 
   // 下の大きなボタン: 今の進み具合に合わせて、次にやることを案内する
   const openPanel = (p: Panel) => { setPanel(p); setSheetOpen(true); };
-  // 必須は「写真」だけ。背景除去・背景合成は、先のタブへ進んだら飛ばしてよい（任意）
-  const cutDone = !!photoBackup || !!cutCache || skipCut;
   const textDone = !!aiFinal || texts.some((t) => t.text);
-  const cur: Panel | null = sheetOpen ? panel : null; // いま開いているタブ
-  const cutOk = cutDone || !!aiScene || textDone || (cur !== null && cur !== "upload");
-  const sceneOk = !!aiScene || textDone;
   type Act = { label: string; run: () => void; edit?: { label: string; run: () => void } };
-  const textStep: Act = infoText.trim()
-    ? { label: "AIで作成する", run: () => { void runText(); } }
-    : { label: "文字を入力してください", run: () => { openPanel("text"); window.setTimeout(() => document.getElementById("infotext")?.focus(), 80); } };
-  const sceneStep: Act = cur === "ai"
-    ? { label: "AIで画像生成する", run: () => { void runScene(); } }
-    : { label: "背景イメージを選択してください", run: () => openPanel("ai") };
   const nextAction: Act = !photoSrc
     ? { label: "写真を選択してください", run: () => { openPanel("upload"); photoInput.current?.click(); } }
+    : textDone && !sheetOpen
+    ? { label: "3Dプレビュー", run: () => { void goTo3D(); }, edit: { label: "編集する", run: () => openPanel("auto") } }
     : textDone
-    ? {
-        label: "3Dプレビュー",
-        run: () => { setSheetOpen(false); void goTo3D(); },
-        edit: sheetOpen ? { label: "閉じる", run: () => setSheetOpen(false) } : { label: "編集する", run: () => openPanel("text") },
-      }
-    : cur === "auto"
-    ? { label: "おまかせで作成する", run: () => { void runAuto(); } }
-    : cur === "text"
-    ? textStep
-    : !cutOk
-    ? {
-        label: "背景除去をしてください",
-        run: () => { openPanel("upload"); void aiRemoveBg(); },
-        edit: { label: "スキップ", run: () => { setSkipCut(true); openPanel("ai"); } },
-      }
-    : !sceneOk
-    ? sceneStep
-    : textStep;
+    ? { label: "3Dプレビュー", run: () => { setSheetOpen(false); void goTo3D(); }, edit: { label: "閉じる", run: () => setSheetOpen(false) } }
+    : { label: "AIで画像を作成する", run: () => { void runGenerate(); } };
 
   const bgPicker = (
     <>
@@ -2055,32 +1914,7 @@ export default function DesignPage() {
                   </button>
                   {photoSrc && (
                     <>
-                      <div role="group" aria-label="写真の表示" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
-                        {([
-                          { k: "orig", label: "選んだ画像のまま", on: !photoBackup },
-                          { k: "cut", label: aiState === "loading" ? "背景除去中…" : "背景を除去した画像", on: !!photoBackup },
-                        ] as const).map((o) => (
-                          <button
-                            key={o.k}
-                            type="button"
-                            aria-pressed={o.on}
-                            disabled={aiState === "loading"}
-                            onClick={() => {
-                              if (o.k === "orig") setSkipCut(true);
-                              if (o.on) return;
-                              if (o.k === "orig") {
-                                if (!photoBackup) return;
-                                setCutCache(photoSrc); setPhotoSrc(photoBackup); setPhotoBackup(null); resetFrom("photo");
-                              } else if (cutCache && photoSrc) {
-                                setPhotoBackup(photoSrc); setPhotoSrc(cutCache); resetFrom("photo");
-                              } else aiRemoveBg();
-                            }}
-                            style={{ minHeight: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: o.on ? GOLD : "none", color: o.on ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 13, cursor: "pointer", opacity: aiState === "loading" ? 0.6 : 1 }}
-                          >{o.label}</button>
-                        ))}
-                      </div>
-                      <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 6 }}>背景除去はAIで行います（数十秒かかります）。</div>
-                      <button onClick={() => { setPhotoSrc(null); setPhotoBackup(null); setCutCache(null); resetFrom("photo"); }} style={{ display: "block", background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                      <button onClick={() => { setPhotoSrc(null); resetFrom("photo"); }} style={{ display: "block", background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                         写真を外す
                       </button>
                     </>
@@ -2089,12 +1923,9 @@ export default function DesignPage() {
               )}
               {panel === "ai" && (
                 <div>
-                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>①の写真と、選んだ背景イメージをAIで合成します。人物は黒枠（ボトル正面）の内側に収まるよう、ガイドの寸法をAIに伝えます。</p>
-                  <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>プロンプト（自由入力）</label>
-                  <input id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例：夜空に打ち上がる花火と金箔が舞う華やかな背景" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
-                  
-                  {!(aiScene && sceneRefine) && (
-                  <>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>背景のイメージを決めます。写真と一緒に、AIが1回で画像を作ります。</p>
+                  <label htmlFor="prompt" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>プロンプト（自由入力）</label>
+                  <input id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例：夜空に打ち上がる花火と金箔が舞う華やかな背景" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（複数選択可）</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 6))} style={chip(aiColors.includes(c))}>{c}</button>)}
@@ -2104,64 +1935,28 @@ export default function DesignPage() {
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
                   {bgPicker}
-                  </>
-                  )}
-                  {aiScene && (
-                    <div style={{ marginTop: 14 }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, background: "#1c1c20", borderRadius: 12, padding: 4 }}>
-                        {([[false, "最初から作り直す"], [true, "この画像を微調整"]] as const).map(([v, l]) => (
-                          <button key={l} aria-pressed={sceneRefine === v} onClick={() => setSceneRefine(v)} style={{ minHeight: 42, borderRadius: 9, border: 0, fontWeight: 800, fontSize: 13, cursor: "pointer", background: sceneRefine === v ? "#3a3220" : "transparent", color: sceneRefine === v ? GOLD : "#d7d1c6" }}>{l}</button>
-                        ))}
-                      </div>
-                      <p style={{ margin: "6px 2px 0", fontSize: 11, color: "#a9a39a" }}>{sceneRefine ? "今の合成画像を元に、プロンプトの内容だけを少し直します（人物・構図は維持）。" : "写真と背景イメージから、新しく合成し直します。"}</p>
-                    </div>
-                  )}
-                  <button onClick={runScene} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "scene" ? "AIが合成中…（30秒〜1分ほど）" : aiScene ? (sceneRefine ? "この画像を微調整する" : "最初から作り直す") : "AIで写真と背景を合成する"}</button>
+                  <button onClick={runGenerate} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {aiScene && aiMsg?.ok && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 合成できました。気に入らなければ「もう一度」を押してください。<button onClick={clearAi} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>合成をやめる</button></p>}
+                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真」タブで写真を選んでください。</p>}
                 </div>
               )}
               {panel === "text" && (
                 <div>
-                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>文字は黒枠（横130×縦155mm）の内側・貼り合わせ／ネックシール／底の外に入るよう、AIに指示します。</p>
-                  {!(aiFinal && textRefine) && (
-                  <>
-                  <label htmlFor="infotext" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>テキスト入力</label>
-                  <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置（未選択ならAIにおまかせ。もう一度押すと解除）</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
-                    {([["arch", "頭の上にアーチ", "⌒"], ["rise", "右上がり", "↗"], ["vertical", "右側に縦書き", "縦"]] as const).map(([v, l, g]) => (
-                      <button key={v} aria-pressed={layout === v} onClick={() => { setLayout(layout === v ? "" : v); resetFrom("text"); }} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
-                    ))}
-                  </div>
-                  </>
-                  )}
-                  <label htmlFor="textstyle" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>文字の雰囲気・プロンプト（自由入力）</label>
-                  <input id="textstyle" value={textStyle} onChange={(e) => setTextStyle(e.target.value)} placeholder="空欄＝背景・雰囲気に自動で合わせる（例：キラキラ輝くゴールド3Dの立体文字）" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
-                  {aiFinal && (
-                    <div style={{ marginTop: 14 }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, background: "#1c1c20", borderRadius: 12, padding: 4 }}>
-                        {([[false, "最初から作り直す"], [true, "この画像を微調整"]] as const).map(([v, l]) => (
-                          <button key={l} aria-pressed={textRefine === v} onClick={() => setTextRefine(v)} style={{ minHeight: 42, borderRadius: 9, border: 0, fontWeight: 800, fontSize: 13, cursor: "pointer", background: textRefine === v ? "#3a3220" : "transparent", color: textRefine === v ? GOLD : "#d7d1c6" }}>{l}</button>
-                        ))}
-                      </div>
-                      <p style={{ margin: "6px 2px 0", fontSize: 11, color: "#a9a39a" }}>{textRefine ? "今の完成画像を元に、文字の部分だけを直します（人物・背景は維持）。" : "文字を入れる前の画像から、文字を入れ直します。"}</p>
-                    </div>
-                  )}
-                  <button onClick={() => runText()} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "text" ? "AIが文字を入れています…（30秒〜1分ほど）" : aiFinal ? (textRefine ? "この画像の文字を微調整する" : "最初から作り直す") : "テキストを反映してAI生成"}</button>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>ラベルに入れる文字を入力します。AIが背景に合わせてデザインして入れます。</p>
+                  <label htmlFor="infotext" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>テキスト入力</label>
+                  <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
+                  <button onClick={runGenerate} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {aiFinal && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 完成しました。<button onClick={() => setAiFinal(null)} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>文字を入れる前に戻す</button></p>}
+                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真」タブで写真を選んでください。</p>}
                 </div>
               )}
-
               {panel === "auto" && (
                 <div>
-                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>写真・色味・雰囲気・文字を決めるだけで、AIが3パターンのデザインを作ります。気に入ったものを選んでください。</p>
-                  <label htmlFor="auto-text" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>入れたい文字</label>
-                  <input id="auto-text" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
-                  <label htmlFor="auto-prompt" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>イメージ（自由入力）</label>
-                  <input id="auto-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
-                  
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>写真・背景・文字をまとめて決めて、AIが1回で完成画像を作ります。</p>
+                  <label htmlFor="auto-text" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>入れたい文字</label>
+                  <input id="auto-text" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
+                  <label htmlFor="auto-prompt" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>イメージ（自由入力）</label>
+                  <input id="auto-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（複数選択可）</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 6))} style={chip(aiColors.includes(c))}>{c}</button>)}
@@ -2171,38 +1966,9 @@ export default function DesignPage() {
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
                   {bgPicker}
-                  <button onClick={runAll} disabled={aiBusy !== "" || allBusy} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" || allBusy ? 0.6 : 1 }}>{allBusy ? "全モデルで作成中…" : "全モデルを同時に作る"}</button>
-                  {AI_MODELS.map((g) => (
-                    <div key={g.provider} style={{ marginTop: 14 }}>
-                      <div style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700, marginBottom: 6 }}>{g.label}</div>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
-                        {g.models.map(([id, name]) => {
-                          const busy = !!cmp[id]?.busy;
-                          const any = busy || aiBusy !== ""; // 他のモデルが作成中でも押せる（並列実行）
-                          return (
-                            <button key={id} onClick={() => runCompare(g.provider, id)} disabled={any} title={id} style={{ ...btnGold, height: 54, fontSize: 11.5, lineHeight: 1.25, padding: "0 4px", opacity: any ? 0.6 : 1 }}>
-                              {busy ? "作成中…" : name}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-                  {AI_MODELS.flatMap((g) => g.models.map(([id, name]) => [g.label, id, name] as const)).filter(([, id]) => cmp[id] && (cmp[id].items.length > 0 || cmp[id].error)).map(([label, id, name]) => (
-                    <div key={id} style={{ marginTop: 12 }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#d7d1c6", marginBottom: 6 }}>{label}：{name}の結果</div>
-                      {cmp[id].error && <p role="alert" style={{ margin: 0, fontSize: 12, color: "#ffb4b4", wordBreak: "break-all" }}>{cmp[id].error}</p>}
-                      {cmp[id].items.map((it, i) => (
-                        <button key={i} onClick={() => pickCompare(it.src)} style={{ display: "block", width: "100%", padding: 0, background: "none", border: 0, cursor: "pointer", color: "inherit", textAlign: "left" }}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={it.src} alt={`${name}の結果`} style={{ display: "block", width: "100%", aspectRatio: "3/2", objectFit: "cover", borderRadius: 10, border: "2px solid #3a3a40" }} />
-                          <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 4, wordBreak: "break-all" }}>モデル: {it.model || id}　（押すとこの画像にする）</div>
-                        </button>
-                      ))}
-                    </div>
-                  ))}
+                  <button onClick={runGenerate} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真・ロゴ」で写真を選んでください。</p>}
+                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真」タブで写真を選んでください。</p>}
                 </div>
               )}
               </div>
