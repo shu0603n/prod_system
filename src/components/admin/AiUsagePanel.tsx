@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 const card: React.CSSProperties = { background: "#fff", border: "1px solid #dbe6eb", borderRadius: 12 };
 type Agg = { calls: number; fails: number; tokens: number; input: number; output: number; images: number };
-type Ai = { price: { inputPerM: number; outputPerM: number; usdJpy: number }; estimate: { todayUsd: number; monthUsd: number; totalUsd: number }; actual: { usd: number; days: { day: string; usd: number }[] } | null; actualError: string; actualConfigured: boolean; today: Agg; month: Agg; total: { calls: number; tokens: number; input: number; output: number }; byKind: (Agg & { kind: string; label: string })[]; days: { day: string; calls: number; tokens: number }[] };
+type Ai = { forecast: { progress: number; monthUsd: number }; price: { inputPerM: number; outputPerM: number; usdJpy: number }; estimate: { todayUsd: number; monthUsd: number; totalUsd: number }; actual: { usd: number; days: { day: string; usd: number }[] } | null; actualError: string; actualConfigured: boolean; today: Agg; month: Agg; total: { calls: number; tokens: number; input: number; output: number }; byKind: (Agg & { kind: string; label: string })[]; days: { day: string; calls: number; tokens: number }[] };
 
 
 type Period = "day" | "week" | "month" | "year";
@@ -16,14 +16,18 @@ function UsageChart() {
   const [period, setPeriod] = useState<Period>("day");
   const [metric, setMetric] = useState<"calls" | "tokens" | "yen">("calls");
   const [pts, setPts] = useState<Pt[] | null | "error">(null);
+  const [prog, setProg] = useState(1); // いまの区切りの進み具合（見込みの計算用）
   useEffect(() => {
     setPts(null);
-    void fetch(`/api/admin/ai-usage?period=${period}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((j: { series: Pt[] }) => setPts(j.series)).catch(() => setPts("error"));
+    void fetch(`/api/admin/ai-usage?period=${period}`).then((r) => (r.ok ? r.json() : Promise.reject())).then((j: { series: Pt[]; progress: number }) => { setPts(j.series); setProg(j.progress); }).catch(() => setPts("error"));
   }, [period]);
   const n = (v: number) => v.toLocaleString("ja-JP");
   const tab = (on: boolean): React.CSSProperties => ({ border: "1px solid " + (on ? "#3385f0" : "#dbe6eb"), background: on ? "#3385f0" : "#fff", color: on ? "#fff" : "#4d595e", borderRadius: 999, padding: "4px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" });
   const list = Array.isArray(pts) ? pts : [];
-  const max = Math.max(1, ...list.map((d) => d[metric]));
+  // いまの区切り（最後の棒）は途中なので、これまでのペースが続いた場合の見込みを出す
+  const last = list.length ? list[list.length - 1] : null;
+  const proj = last && prog < 1 ? last[metric] / prog : 0;
+  const max = Math.max(1, ...list.map((d) => d[metric]), proj);
   const total = list.reduce((t, d) => t + d[metric], 0);
   const W = 640, H = 170, L = 44, B = 26, T = 8, bw = list.length ? (W - L) / list.length : 0;
   const step = Math.ceil(list.length / (period === "day" ? 10 : 12));
@@ -42,6 +46,7 @@ function UsageChart() {
       {pts === null ? <p style={{ color: "#77878f", fontSize: 13 }}>読み込み中…</p> : pts === "error" ? <p style={{ color: "#77878f", fontSize: 13 }}>グラフを読み込めません。</p> : (
         <>
           <div style={{ fontSize: 12, color: "#77878f", margin: "8px 0 2px" }}>{PERIODS.find(([k]) => k === period)?.[1]}の{metric === "calls" ? "利用回数" : metric === "tokens" ? "使用トークン" : "概算金額"}（表示期間の合計 {metric === "yen" ? "約¥" : ""}{n(total)}{metric === "calls" ? "回" : ""}）</div>
+          {proj > 0 && <div style={{ fontSize: 11, color: "#3385f0", marginBottom: 2 }}>点線の枠＝いまの期間の見込み（これまでのペースが続いた場合：{metric === "yen" ? "約¥" : ""}{n(Math.round(proj))}{metric === "calls" ? "回" : ""}）</div>}
           <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", maxHeight: 200 }} role="img" aria-label="AI利用の推移">
             {[0, 0.5, 1].map((f) => {
               const y = T + (H - T - B) * (1 - f);
@@ -49,9 +54,12 @@ function UsageChart() {
             })}
             {list.map((d, i) => {
               const h = (H - T - B) * (d[metric] / max);
+              const isLast = i === list.length - 1 && proj > 0;
+              const ph = isLast ? (H - T - B) * (proj / max) : 0;
               const x = L + i * bw;
               return (
                 <g key={d.key}>
+                  {isLast && <rect x={x + bw * 0.15} y={H - B - ph} width={bw * 0.7} height={ph} rx={2} fill="#eaf2fe" stroke="#3385f0" strokeDasharray="4 3"><title>{`見込み: ${metric === "yen" ? "約¥" : ""}${n(Math.round(proj))}${metric === "calls" ? "回" : ""}（これまでのペースが続いた場合）`}</title></rect>}
                   <rect x={x + bw * 0.15} y={H - B - Math.max(h, d[metric] ? 1 : 0)} width={bw * 0.7} height={Math.max(h, d[metric] ? 1 : 0)} rx={2} fill={d[metric] ? "#3385f0" : "#e6edf1"}>
                     <title>{`${titleOf(period, d.key)}: ${n(d.calls)}回 ／ ${n(d.tokens)}トークン ／ 約¥${n(d.yen)} ／ 失敗 ${n(d.fails)}回`}</title>
                   </rect>
@@ -111,6 +119,7 @@ export default function AiUsagePanel() {
             { l: "今日の概算", v: jpy(ai.estimate.todayUsd), s: usd(ai.estimate.todayUsd), tone: true },
             { l: "今月の概算", v: jpy(ai.estimate.monthUsd), s: usd(ai.estimate.monthUsd), tone: true },
             { l: "累計の概算", v: jpy(ai.estimate.totalUsd), s: usd(ai.estimate.totalUsd), tone: true },
+            { l: "今月の見込み（平均から）", v: jpy(ai.forecast.monthUsd), s: `これまでの平均ペース ×${Math.round(1 / ai.forecast.progress * 10) / 10}`, tone: true, tip: "今月これまでの概算を、経過した割合で割って月末までの合計を見込んだ金額です" },
             { l: "1回あたり（今日）", v: per(ai.estimate.todayUsd, ai.today.calls), s: `概算 ÷ ${n(ai.today.calls)}回`, tone: true },
             { l: "1回あたり（今月）", v: per(ai.estimate.monthUsd, ai.month.calls), s: `概算 ÷ ${n(ai.month.calls)}回`, tone: true },
             { l: "1回あたり（累計）", v: per(ai.estimate.totalUsd, ai.total.calls), s: `概算 ÷ ${n(ai.total.calls)}回`, tone: true },

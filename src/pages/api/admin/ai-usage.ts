@@ -22,6 +22,18 @@ function bucketKeys(period: Period): string[] {
   }
   return out;
 }
+/** いまの区切り（今日・今週・今月・今年）が、どれだけ進んだか（0〜1）。見込みの計算に使う（日本時間） */
+function progressOf(period: Period): number {
+  const j = new Date(Date.now() + 9 * 3600000);
+  const y = j.getUTCFullYear(), m = j.getUTCMonth(), d = j.getUTCDate();
+  const dayFrac = (j.getUTCHours() * 60 + j.getUTCMinutes()) / 1440;
+  let p: number;
+  if (period === "day") p = dayFrac;
+  else if (period === "week") p = (((j.getUTCDay() + 6) % 7) + dayFrac) / 7;
+  else if (period === "month") p = (d - 1 + dayFrac) / new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  else p = ((Date.UTC(y, m, d) - Date.UTC(y, 0, 1)) / 86400000 + dayFrac) / ((Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86400000);
+  return Math.min(1, Math.max(0.02, p));
+}
 async function series(period: Period) {
   const keys = bucketKeys(period);
   const since = new Date(new Date(keys[0] + "T00:00:00Z").getTime() - 9 * 3600000);
@@ -58,7 +70,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const q = String(req.query.period ?? "");
     if (q) {
       if (!["day", "week", "month", "year"].includes(q)) return res.status(400).json({ error: "period が不正です" });
-      return res.status(200).json({ period: q, series: await series(q as Period) });
+      return res.status(200).json({ period: q, series: await series(q as Period), progress: progressOf(q as Period) });
     }
     // 集計は日本時間（JST）の日付・月で区切る
     const j = new Date(Date.now() + 9 * 3600000);
@@ -107,6 +119,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     return res.status(200).json({
       price,
+      forecast: { progress: progressOf("month"), monthUsd: est(month) / progressOf("month") },
       estimate: { todayUsd: est(today), monthUsd: est(month), totalUsd: est({ input: all._sum.inputTokens ?? 0, output: all._sum.outputTokens ?? 0 }) },
       actual, actualError, actualConfigured: !!adminKey,
       today, month,
