@@ -7,9 +7,9 @@ export interface SavedDesign {
   createdAt: string;
   summary: string; // 文字内容の要約
   withText: string; // 文字付き（dataURL）
-  noText: string; // 文字なし（背景+画像）
-  bgOnly: string; // 背景のみ
-  photoOnly: string; // 画像のみ（透過PNG）
+  noText: string; // 文字無し
+  bgOnly: string; // 素材（背景除去）
+  photoOnly: string; // 素材（オリジナル）
 }
 
 const KEY = "oricham-saved-designs";

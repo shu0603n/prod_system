@@ -1462,7 +1462,21 @@ export default function DesignPage() {
       small.getContext("2d")?.drawImage(big, 0, 0, small.width, small.height);
       return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.92);
     };
-    // 文字あり／文字なし／背景のみ／素材のみ の4枚。サーバーの受信上限（約5MB）に収まる最大の解像度で送る
+    const origImg = photoBackup ?? photoSrc;
+    const cutImg = photoBackup ? photoSrc : cutCache ?? photoSrc; // 背景除去をしていないときは、選んだ画像をそのまま入れる
+    const material = (img: HTMLImageElement | null, png: boolean, width: number) => {
+      if (!img) return make("photo", width);
+      const k = Math.min(1, width / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      const x = c.getContext("2d");
+      if (!x) return make("photo", width);
+      if (!png) { x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); }
+      x.drawImage(img, 0, 0, c.width, c.height);
+      return png ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.92);
+    };
+    // 素材（オリジナル）／素材（背景除去）／文字無し／文字あり の4枚。DBの列名は従来のまま（photoOnly=オリジナル、bgOnly=背景除去）。サーバーの受信上限（約5MB）に収まる最大の解像度で送る
     let payload: Record<string, unknown> & { withText: string; noText: string; bgOnly: string; photoOnly: string; summary: string } = { summary: "", customerName, quantity, withText: "", noText: "", bgOnly: "", photoOnly: "" };
     for (const w of [1485, 1100, 800, 594]) {
       payload = {
@@ -1472,8 +1486,8 @@ export default function DesignPage() {
         summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
         withText: make("all", w),
         noText: make("noText", w),
-        bgOnly: make("bg", w),
-        photoOnly: make("photo", w),
+        bgOnly: material(cutImg, true, w),
+        photoOnly: material(origImg, false, w),
       };
       if (payload.withText.length + payload.noText.length + payload.bgOnly.length + payload.photoOnly.length < 5_000_000) break;
     }
@@ -1498,7 +1512,7 @@ export default function DesignPage() {
       window.setTimeout(() => setToast(""), 4000);
       return { ok, no, error: ok ? undefined : "登録できませんでした" };
     })();
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, aiScene, aiFinal, hidePhoto, hideText]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, aiScene, aiFinal, hidePhoto, hideText, photoSrc, photoBackup, cutCache]);
 
   /** 注文の確認画面に出すデザイン画像（文字あり／素材のみ） */
   const makeOrderImages = () => {

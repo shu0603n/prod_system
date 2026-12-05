@@ -8,10 +8,10 @@ import { STATUS_LIST, statusOf, type AdminOrder } from "../../../lib/adminOrders
 import { makeZip } from "../../../lib/zip";
 
 const IMAGES = [
+  ["photoOnly", "素材（オリジナル）", "jpg"],
+  ["bgOnly", "素材（背景除去）", "png"],
+  ["noText", "文字無し", "jpg"],
   ["withText", "文字あり", "jpg"],
-  ["noText", "文字なし", "jpg"],
-  ["bgOnly", "背景のみ", "jpg"],
-  ["photoOnly", "素材のみ（透過）", "png"],
 ] as const;
 
 export default function OrderDetail() {
