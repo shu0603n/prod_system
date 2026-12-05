@@ -1767,7 +1767,9 @@ export default function DesignPage() {
     : !cutDone
     ? { label: "背景除去をしてください", run: () => { openPanel("upload"); aiRemoveBg(); } }
     : !aiScene
-    ? { label: "背景イメージを選択してください", run: () => openPanel("ai") }
+    ? sheetOpen && panel === "ai"
+      ? { label: "AIで画像生成する", run: () => { void runScene(); } }
+      : { label: "背景イメージを選択してください", run: () => openPanel("ai") }
     : !textDone
     ? { label: "文字を入力してください", run: () => openPanel("text") }
     : { label: "注文する", run: () => { setSheetOpen(false); setOrderImages(makeOrderImages()); setOrderDlg(true); } };
