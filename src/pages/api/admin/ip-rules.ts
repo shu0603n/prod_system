@@ -3,19 +3,27 @@ import { prisma } from "../../../lib/prisma";
 import { requireAdmin } from "../../../lib/adminRole";
 import { clearGuardCache, DEFAULT_GUARD, loadGuardSettings, validIpRule, type GuardSettings } from "../../../lib/ipGuard";
 
+const NAMES_KEY = "ipnames";
+async function loadNames(): Promise<Record<string, string>> {
+  const row = await prisma.appSetting.findUnique({ where: { key: NAMES_KEY } });
+  try { return row ? (JSON.parse(row.value) as Record<string, string>) : {}; } catch { return {}; }
+}
+
 /** IPの許可/ブロックリストと、大量アクセスの自動ブロック設定（管理者のみ） */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (!(await requireAdmin(req, res))) return;
   try {
     if (req.method === "GET") {
       const since = new Date(Date.now() - 24 * 3600000);
-      const [rules, top, settings] = await Promise.all([
+      const [rules, top, settings, names] = await Promise.all([
         prisma.ipRule.findMany({ orderBy: { createdAt: "desc" }, take: 500 }),
         prisma.aiUsage.groupBy({ by: ["ip"], where: { createdAt: { gte: since }, ip: { not: null } }, _count: { _all: true }, _max: { createdAt: true }, orderBy: { _count: { ip: "desc" } }, take: 20 }),
         loadGuardSettings(),
+        loadNames(),
       ]);
       return res.status(200).json({
         settings,
+        names,
         rules: rules.map((r) => ({ id: r.id, ip: r.ip, kind: r.kind, note: r.note, auto: r.auto, expiresAt: r.expiresAt, createdAt: r.createdAt })),
         top: top.map((t) => ({ ip: t.ip, calls: t._count._all, last: t._max.createdAt })),
       });
@@ -44,6 +52,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       await prisma.appSetting.upsert({ where: { key: "ipguard" }, create: { key: "ipguard", value: JSON.stringify(s) }, update: { value: JSON.stringify(s) } });
       clearGuardCache();
       return res.status(200).json({ ok: true, settings: s });
+    }
+    if (req.method === "PATCH") {
+      // IPアドレスに名前（わかりやすい呼び名）を付ける。空にすると名前を消す
+      const b = (req.body ?? {}) as { ip?: string; name?: string };
+      const ip = String(b.ip ?? "").trim();
+      if (!ip || ip.length > 64) return res.status(400).json({ error: "IPアドレスが不正です" });
+      const names = await loadNames();
+      const name = String(b.name ?? "").trim().slice(0, 60);
+      if (name) names[ip] = name; else delete names[ip];
+      await prisma.appSetting.upsert({ where: { key: NAMES_KEY }, create: { key: NAMES_KEY, value: JSON.stringify(names) }, update: { value: JSON.stringify(names) } });
+      return res.status(200).json({ ok: true });
     }
     if (req.method === "DELETE") {
       const id = Number(req.query.id);

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 const card: React.CSSProperties = { background: "#fff", border: "1px solid #dbe6eb", borderRadius: 12, padding: 20 };
 type Rule = { id: number; ip: string; kind: "ALLOW" | "BLOCK"; note: string | null; auto: boolean; expiresAt: string | null; createdAt: string };
 type Settings = { enabled: boolean; max: number; windowMin: number; blockMin: number };
-type Data = { settings: Settings; rules: Rule[]; top: { ip: string; calls: number; last: string | null }[] };
+type Data = { names: Record<string, string>; settings: Settings; rules: Rule[]; top: { ip: string; calls: number; last: string | null }[] };
 const fmt = (s: string | null) => (s ? new Date(s).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
 const input: React.CSSProperties = { height: 36, border: "1px solid #cfdbe1", borderRadius: 8, padding: "0 10px", fontSize: 13, boxSizing: "border-box" };
 
@@ -16,6 +16,8 @@ export default function IpControlPanel() {
   const [kind, setKind] = useState<"ALLOW" | "BLOCK">("BLOCK");
   const [note, setNote] = useState("");
   const [minutes, setMinutes] = useState("");
+  const [editIp, setEditIp] = useState<string | null>(null); // 名前を編集中のIP
+  const [nameDraft, setNameDraft] = useState("");
   const load = useCallback(async () => {
     try {
       const r = await fetch("/api/admin/ip-rules");
@@ -37,6 +39,24 @@ export default function IpControlPanel() {
     if (await call("POST", "/api/admin/ip-rules", { ip: i, kind: k, note: n, minutes: Number(m) || 0 })) { flash(k === "ALLOW" ? "許可リストに追加しました" : "ブロックリストに追加しました"); setIp(""); setNote(""); setMinutes(""); await load(); }
   };
   const del = async (id: number) => { if (await call("DELETE", `/api/admin/ip-rules?id=${id}`)) { flash("削除しました"); await load(); } };
+  const saveName = async (ipAddr: string) => {
+    if (await call("PATCH", "/api/admin/ip-rules", { ip: ipAddr, name: nameDraft })) { setEditIp(null); flash("名前を保存しました"); await load(); }
+  };
+  /** IPの名前（クリックで編集）。名前がなければ「名前を付ける」を表示 */
+  const nameCell = (ipAddr: string) => {
+    const nm = d && d !== "error" ? d.names?.[ipAddr] : "";
+    if (editIp === ipAddr)
+      return (
+        <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+          <input autoFocus value={nameDraft} maxLength={60} onChange={(e) => setNameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void saveName(ipAddr); if (e.key === "Escape") setEditIp(null); }} placeholder="例: 本社 / ○○さん" style={{ ...input, height: 30, width: 150 }} aria-label="名前" />
+          <button className="adm-btn sm pri" onClick={() => void saveName(ipAddr)}>保存</button>
+          <button className="adm-btn sm" onClick={() => setEditIp(null)}>×</button>
+        </span>
+      );
+    return (
+      <button type="button" onClick={() => { setEditIp(ipAddr); setNameDraft(nm ?? ""); }} title="クリックして名前を編集" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit", color: nm ? "#1b2124" : "#3385f0", fontWeight: nm ? 700 : 400, textAlign: "left" }}>{nm || "＋ 名前を付ける"}</button>
+    );
+  };
   const save = async () => { if (set && (await call("PUT", "/api/admin/ip-rules", set))) { flash("設定を保存しました"); await load(); } };
 
   const now = Date.now();
@@ -47,12 +67,13 @@ export default function IpControlPanel() {
     return (
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-          <thead><tr style={{ color: "#77878f", textAlign: "left" }}><th style={{ padding: "4px 6px" }}>IPアドレス</th><th style={{ padding: "4px 6px" }}>メモ</th><th style={{ padding: "4px 6px" }}>期限</th><th /></tr></thead>
+          <thead><tr style={{ color: "#77878f", textAlign: "left" }}><th style={{ padding: "4px 6px" }}>IPアドレス</th><th style={{ padding: "4px 6px" }}>名前</th><th style={{ padding: "4px 6px" }}>メモ</th><th style={{ padding: "4px 6px" }}>期限</th><th /></tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={4} style={{ padding: 8, color: "#77878f" }}>登録はありません</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={5} style={{ padding: 8, color: "#77878f" }}>登録はありません</td></tr>}
             {rows.map((r) => (
               <tr key={r.id} style={{ borderTop: "1px solid #eef2f5", opacity: live(r) ? 1 : 0.5 }}>
                 <td style={{ padding: 6, fontFamily: "monospace" }}>{r.ip}{r.auto && <span style={{ marginLeft: 6, fontSize: 11, background: "#fff1e3", color: "#c76a00", padding: "1px 8px", borderRadius: 999, fontFamily: "inherit" }}>自動</span>}</td>
+                <td style={{ padding: 6 }}>{nameCell(r.ip)}</td>
                 <td style={{ padding: 6 }}>{r.note ?? ""}</td>
                 <td style={{ padding: 6, whiteSpace: "nowrap" }}>{r.expiresAt ? (live(r) ? `${fmt(r.expiresAt)} まで` : "期限切れ") : "無期限"}</td>
                 <td style={{ padding: 6, textAlign: "right" }}><button className="adm-btn sm" onClick={() => void del(r.id)}>{k === "BLOCK" ? "解除" : "削除"}</button></td>
@@ -112,14 +133,15 @@ export default function IpControlPanel() {
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>直近24時間のアクセスが多いIP</div>
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead><tr style={{ color: "#77878f", textAlign: "left" }}><th style={{ padding: "4px 6px" }}>IPアドレス</th><th style={{ padding: "4px 6px" }}>回数</th><th style={{ padding: "4px 6px" }}>最終アクセス</th><th style={{ padding: "4px 6px" }}>状態</th><th /></tr></thead>
+                <thead><tr style={{ color: "#77878f", textAlign: "left" }}><th style={{ padding: "4px 6px" }}>IPアドレス</th><th style={{ padding: "4px 6px" }}>名前</th><th style={{ padding: "4px 6px" }}>回数</th><th style={{ padding: "4px 6px" }}>最終アクセス</th><th style={{ padding: "4px 6px" }}>状態</th><th /></tr></thead>
                 <tbody>
-                  {d.top.length === 0 && <tr><td colSpan={5} style={{ padding: 8, color: "#77878f" }}>記録はまだありません</td></tr>}
+                  {d.top.length === 0 && <tr><td colSpan={6} style={{ padding: 8, color: "#77878f" }}>記録はまだありません</td></tr>}
                   {d.top.map((t) => {
                     const st = t.ip ? rules.find((r) => live(r) && r.ip === t.ip)?.kind : undefined;
                     return (
                       <tr key={t.ip} style={{ borderTop: "1px solid #eef2f5" }}>
                         <td style={{ padding: 6, fontFamily: "monospace" }}>{t.ip}</td>
+                        <td style={{ padding: 6 }}>{t.ip ? nameCell(t.ip) : "-"}</td>
                         <td style={{ padding: 6 }}>{t.calls.toLocaleString("ja-JP")}</td>
                         <td style={{ padding: 6, whiteSpace: "nowrap" }}>{fmt(t.last)}</td>
                         <td style={{ padding: 6 }}>{st === "BLOCK" ? <span style={{ color: "#c62d33", fontWeight: 700 }}>ブロック中</span> : st === "ALLOW" ? <span style={{ color: "#12803c", fontWeight: 700 }}>許可</span> : "-"}</td>
