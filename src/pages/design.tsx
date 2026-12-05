@@ -868,6 +868,8 @@ export default function DesignPage() {
   const anchorRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const sheetHeadRef = useRef<HTMLDivElement>(null);
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { sheetBodyRef.current?.scrollTo({ top: 0 }); }, [panel]); // タブを切り替えたら一番上から表示
   const sheetFootRef = useRef<HTMLDivElement>(null);
   const [dragTarget, setDragTarget] = useState<"photo" | "bg">("photo");
   const bgInput = useRef<HTMLInputElement>(null);
@@ -1898,7 +1900,7 @@ export default function DesignPage() {
                 </div>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
               </div>
-              <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: kb && vvH ? Math.max(120, Math.min(sheetMax, vvH - 110)) : sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
+              <div ref={sheetBodyRef} data-scroll-ok style={{ boxSizing: "border-box", maxHeight: kb && vvH ? Math.max(120, Math.min(sheetMax, vvH - 110)) : sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
               {panel === "upload" && (
                 <div>
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>デザインに使う写真・ロゴを選びます。位置や大きさはAIが自動で整えます。</p>
