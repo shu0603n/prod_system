@@ -1997,7 +1997,7 @@ export default function DesignPage() {
           </div>
         )}
         {toast && (
-          <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 20, maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 200, textAlign: "center" }}>{toast}</div>
+          <div role="status" style={{ position: "fixed", left: 16, right: 16, top: "calc(env(safe-area-inset-top) + 12px)", maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 200, textAlign: "center" }}>{toast}</div>
         )}
       </div>
     </>
