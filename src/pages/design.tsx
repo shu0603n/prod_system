@@ -765,7 +765,7 @@ function Icon({ name, size = 22 }: { name: "upload" | "bg" | "text" | "eye" | "e
 export default function DesignPage() {
   const [tab, setTab] = useState<Tab>("2d");
   const [panel, setPanel] = useState<Panel>("ai");
-  const [taste, setTaste] = useState("lux");
+  const [taste, setTaste] = useState(""); // 背景イメージ（既定は未選択）
   const [prompt, setPrompt] = useState("");
   const [fit, setFit] = useState(true);
   const [extend, setExtend] = useState(true);
@@ -1909,6 +1909,25 @@ export default function DesignPage() {
     ? sceneStep
     : textStep;
 
+  const bgPicker = (
+    <>
+                    <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>背景イメージ <span style={{ color: "#a9a39a", fontWeight: 400 }}>（未選択でもOK。もう一度押すと解除）</span></div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 8 }}>
+                      {TASTES.map((t) => (
+                        <button key={t.id} aria-pressed={!refImg && taste === t.id} onClick={() => { setTaste(!refImg && taste === t.id ? "" : t.id); setRefImg(null); setBgImage(null); setCandSel(-1); resetFrom("bg"); }} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${!refImg && taste === t.id ? GOLD : "transparent"}` }}>
+                          <div style={{ height: 44, background: `linear-gradient(135deg,${t.c[0]},${t.c[1]} 55%,${t.c[2]})` }} />
+                          <div style={{ padding: "4px 1px" }}>{t.name}</div>
+                        </button>
+                      ))}
+                      <input ref={refInput} type="file" accept="image/*" onChange={pickRef} hidden />
+                      <button aria-pressed={!!refImg} onClick={() => refInput.current?.click()} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${refImg ? GOLD : "#3a3a40"}` }}>
+                        <div style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, color: GOLD, backgroundImage: refImg ? `url(${refImg.src})` : "none", backgroundSize: "cover", backgroundPosition: "center" }}>{refImg ? "" : "＋"}</div>
+                        <div style={{ padding: "4px 1px" }}>画像を選ぶ</div>
+                      </button>
+                    </div>
+    </>
+  );
+
   const openSheet = (p: Panel) => {
     if (sheetOpen && panel === p) setSheetOpen(false);
     else {
@@ -2084,20 +2103,7 @@ export default function DesignPage() {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>背景イメージ</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 8 }}>
-                    {TASTES.map((t) => (
-                      <button key={t.id} aria-pressed={!refImg && taste === t.id} onClick={() => { setTaste(t.id); setRefImg(null); setBgImage(null); setCandSel(-1); resetFrom("bg"); }} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${!refImg && taste === t.id ? GOLD : "transparent"}` }}>
-                        <div style={{ height: 44, background: `linear-gradient(135deg,${t.c[0]},${t.c[1]} 55%,${t.c[2]})` }} />
-                        <div style={{ padding: "4px 1px" }}>{t.name}</div>
-                      </button>
-                    ))}
-                    <input ref={refInput} type="file" accept="image/*" onChange={pickRef} hidden />
-                    <button aria-pressed={!!refImg} onClick={() => refInput.current?.click()} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${refImg ? GOLD : "#3a3a40"}` }}>
-                      <div style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, color: GOLD, backgroundImage: refImg ? `url(${refImg.src})` : "none", backgroundSize: "cover", backgroundPosition: "center" }}>{refImg ? "" : "＋"}</div>
-                      <div style={{ padding: "4px 1px" }}>画像を選ぶ</div>
-                    </button>
-                  </div>
+                  {bgPicker}
                   </>
                   )}
                   {aiScene && (
@@ -2164,6 +2170,7 @@ export default function DesignPage() {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
+                  {bgPicker}
                   <button onClick={runAll} disabled={aiBusy !== "" || allBusy} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" || allBusy ? 0.6 : 1 }}>{allBusy ? "全モデルで作成中…" : "全モデルを同時に作る"}</button>
                   {AI_MODELS.map((g) => (
                     <div key={g.provider} style={{ marginTop: 14 }}>
