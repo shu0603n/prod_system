@@ -804,7 +804,6 @@ export default function DesignPage() {
   const [sheet3d, setSheet3d] = useState(false); // 3Dのボトルの色モーダル
   // ---- AI合成（①写真 → ②背景と合成 → ③文字を入れて完成）----
   // 作成した画像のサイズ・位置の調整（拡大縮小・移動）。足りない背景はAIで描き足す
-  const [adjOpen, setAdjOpen] = useState(false);
   const [aiZ, setAiZ] = useState(100); // 大きさ（%）
   const [aiX, setAiX] = useState(0); // 左右の移動（画面幅に対する%）
   const [aiY, setAiY] = useState(0); // 上下の移動（画面高さに対する%）
@@ -903,7 +902,7 @@ export default function DesignPage() {
     bgOffX: aiOn ? aiX : bgOffX,
     bgOffY: aiOn ? aiY : bgOffY,
   };
-  adjRef.current = { on: adjOpen && !!aiFinal, z: aiZ, x: aiX, y: aiY };
+  adjRef.current = { on: !!aiFinal && !sheetOpen, z: aiZ, x: aiX, y: aiY }; // 作成後は、プレビューをそのままドラッグ・ピンチで動かせる
   const guideCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
@@ -1929,7 +1928,7 @@ export default function DesignPage() {
                 ref={labelCanvas}
                 role="img"
                 aria-label="A4横 297mm×210mm のラベル。元画像の上に推奨サイズガイドを重ねた表示"
-                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: adjOpen && aiFinal ? "none" : "pan-y" }}
+                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: aiFinal && !sheetOpen ? "none" : "pan-y" }}
               />
               <canvas
                 ref={guideCanvas}
@@ -1949,21 +1948,13 @@ export default function DesignPage() {
             </p>
             <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
               写真・背景・文字は、すべてAIが自動で作成・配置します（「画像を作成」から、写真→背景→文字の順に進めてください）</p>
-            {aiFinal && (
+            {aiFinal && !sheetOpen && (
               <div style={{ margin: "8px 0 0" }}>
-                <button onClick={() => setAdjOpen((v) => !v)} aria-expanded={adjOpen} style={{ width: "100%", height: 44, borderRadius: 999, border: `1px solid ${GOLD}`, background: adjOpen ? GOLD : "none", color: adjOpen ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>{adjOpen ? "サイズ・位置の調整を閉じる" : "サイズ・位置を調整する"}</button>
-                {adjOpen && (
-                  <div style={{ marginTop: 8, padding: "10px 12px", background: "#18181c", borderRadius: 12, display: "grid", gap: 8 }}>
-                    <div style={{ fontSize: 11, color: "#a9a39a" }}>プレビューをドラッグで移動・ピンチで拡大縮小もできます。足りない部分は、下のボタンでAIが描き足します。</div>
-                    {([["大きさ", aiZ, setAiZ, 30, 160, "%"], ["左右", aiX, setAiX, -60, 60, ""], ["上下", aiY, setAiY, -60, 60, ""]] as const).map(([l, v, set, mn, mx, u]) => (
-                      <label key={l} style={{ display: "grid", gridTemplateColumns: "44px 1fr 48px", alignItems: "center", gap: 8, fontSize: 12, color: "#d7d1c6" }}>
-                        {l}<input type="range" min={mn} max={mx} value={v} onChange={(e) => set(Number(e.target.value))} /><span style={{ textAlign: "right" }}>{v}{u}</span>
-                      </label>
-                    ))}
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button onClick={() => { setAiZ(100); setAiX(0); setAiY(0); }} style={{ flex: "0 0 30%", height: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontWeight: 700, cursor: "pointer" }}>リセット</button>
-                      <button onClick={runExtend} disabled={aiBusy !== ""} style={{ ...btnGold, flex: 1, height: 44, fontSize: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>足りない背景をAIで作成</button>
-                    </div>
+                <p style={{ margin: 0, textAlign: "center", fontSize: 11, color: "#a9a39a" }}>画像をドラッグで移動・ピンチで拡大縮小できます</p>
+                {(aiZ !== 100 || aiX !== 0 || aiY !== 0) && (
+                  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                    <button onClick={() => { setAiZ(100); setAiX(0); setAiY(0); }} style={{ flex: "0 0 30%", height: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontWeight: 700, cursor: "pointer" }}>元に戻す</button>
+                    <button onClick={runExtend} disabled={aiBusy !== ""} style={{ ...btnGold, flex: 1, height: 44, fontSize: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>足りない背景をAIで作成</button>
                   </div>
                 )}
               </div>
