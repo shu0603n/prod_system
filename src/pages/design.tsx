@@ -32,8 +32,9 @@ const TASTES = [
 ];
 
 
-// AIが外枠（安全枠）からはみ出しても必ず収まるよう、作成後の画像を中央へ縮小する。外側は、同じ画像をぼかして延ばした背景で埋める（塗り足し）
-const AI_FIT = 0.82;
+// AIが外枠（安全枠）からはみ出しても必ず収まるよう、作成後の画像を縮小し、上端をネックシールのくぼみの一番低いところに合わせて、左右は中央に置く。外側は、同じ画像をぼかして延ばした背景で埋める（塗り足し）
+const AI_FIT = 0.78;
+const NOTCH_BOTTOM_MM = 31; // ネックシールのくぼみの一番低い位置（上端から。中心4mm＋半径27mm）。縮小した画像の上端をここに合わせる
 function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
   const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
   const out = document.createElement("canvas");
@@ -54,7 +55,7 @@ function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(cur, 0, 0, W, H);
   // 2) 縮小した本体。縁をぼかして背景となじませる
-  const w = W * AI_FIT, h = H * AI_FIT, x = (W - w) / 2, y = (H - h) / 2;
+  const w = W * AI_FIT, h = H * AI_FIT, x = (W - w) / 2, y = Math.min((H * NOTCH_BOTTOM_MM) / A4_H, H - h); // 上端＝くぼみの一番低いところ
   const body = document.createElement("canvas");
   body.width = W; body.height = H;
   const bc = body.getContext("2d");
