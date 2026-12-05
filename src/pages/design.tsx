@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { addDesign } from "../lib/savedDesigns";
-import { useBodyLock } from "../lib/useBodyLock";
 import ItemsEditor, { DARK } from "../components/ItemsEditor";
 import { emptyItem, type ItemInput } from "../lib/orderItems";
 
@@ -806,7 +805,6 @@ export default function DesignPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
-  useBodyLock(orderDlg || precise || fontPicker);
   const fontPrev = useRef<HTMLCanvasElement>(null);
   const [sheetDy, setSheetDy] = useState(0);
   const [sheetDragging, setSheetDragging] = useState(false);
@@ -1446,6 +1444,20 @@ export default function DesignPage() {
       document.removeEventListener("gesturechange", stop);
     };
   }, [precise, fontPicker]);
+
+  // 注文ダイアログを開いている間は、ダイアログ内以外のスクロール操作を止める（背面が動かないように）
+  useEffect(() => {
+    if (!orderDlg) return;
+    const block = (e: Event) => {
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-scroll-ok]")) e.preventDefault();
+    };
+    document.addEventListener("touchmove", block, { passive: false });
+    document.addEventListener("wheel", block, { passive: false });
+    return () => {
+      document.removeEventListener("touchmove", block);
+      document.removeEventListener("wheel", block);
+    };
+  }, [orderDlg]);
 
   // 画像編集中（設定シートを開いている間）は、ページをスクロールさせず画像を固定
   useEffect(() => {
@@ -2241,8 +2253,8 @@ export default function DesignPage() {
           )}
         </div>
         {orderDlg && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 120 }} onClick={() => setOrderDlg(false)}>
-            <div role="dialog" aria-modal="true" aria-label="注文内容" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 14, padding: 18 }}>
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 120, overscrollBehavior: "contain" }} onClick={() => setOrderDlg(false)}>
+            <div role="dialog" aria-modal="true" aria-label="注文内容" data-scroll-ok onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, maxHeight: "calc(100dvh - 32px)", overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 14, padding: 18 }}>
               <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>ご注文内容</div>
               <label htmlFor="o-name" style={{ fontSize: 12, color: "#d7d1c6" }}>注文者（お名前・店名）</label>
               <input id="o-name" value={orderName} onChange={(e) => setOrderName(e.target.value)} placeholder="例: Club ROSE" style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 12px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
@@ -2253,7 +2265,7 @@ export default function DesignPage() {
                   <button type="button" onClick={() => { setOrderDetail(true); setOrderItems([{ ...emptyItem(), quantity: orderQty }]); if (!Object.keys(orderOpts).length) void fetch("/api/order-form").then((r) => r.json()).then((j) => setOrderOpts(j.options ?? {})).catch(() => undefined); }} style={{ width: "100%", height: 44, margin: "0 0 16px", borderRadius: 8, border: "1px dashed #d4af37", background: "none", color: "#d4af37", fontWeight: 700, cursor: "pointer" }}>ボトル・オプションを指定して注文する</button>
                 </>
               ) : (
-                <div style={{ maxHeight: "56vh", overflowY: "auto", margin: "0 -4px 12px", padding: "0 4px", display: "grid", gap: 12 }}>
+                <div style={{ margin: "0 0 12px", display: "grid", gap: 12 }}>
                   <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#d7d1c6" }}>電話番号<input type="tel" inputMode="tel" value={orderTel} onChange={(e) => setOrderTel(e.target.value)} style={{ height: 46, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} /></label>
                   <ItemsEditor items={orderItems} onChange={setOrderItems} opts={orderOpts} theme={DARK} bottleRequired={false} />
                   <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#d7d1c6" }}>備考<textarea value={orderNote} onChange={(e) => setOrderNote(e.target.value)} placeholder="ご要望・納期など" style={{ minHeight: 72, padding: 10, borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15, fontFamily: "inherit" }} /></label>
