@@ -27,6 +27,37 @@ const shiftMonth = (ym: string, d: number) => {
 const ymLabel = (ym: string) => `${ym.slice(0, 4)}年${Number(ym.slice(5))}月`;
 const dash = <span style={{ color: "#9caeb8" }}>-</span>;
 
+/** 備考: 1行に省略（…）して、マウスを乗せる／タップすると全文のカードを表示 */
+function NoteCell({ text }: { text: string }) {
+  const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  const show = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const up = r.bottom + 220 > window.innerHeight; // 下に入らなければ上に出す
+    setPos({ x: Math.min(r.left, Math.max(8, window.innerWidth - 380)), y: up ? r.top - 8 : r.bottom + 8, up });
+  };
+  return (
+    <>
+      <span
+        tabIndex={0}
+        onMouseEnter={(e) => show(e.currentTarget)}
+        onMouseLeave={() => setPos(null)}
+        onFocus={(e) => show(e.currentTarget)}
+        onBlur={() => setPos(null)}
+        style={{ display: "inline-block", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom", cursor: "help", fontSize: "inherit", borderBottom: "1px dotted #9caeb8" }}
+      >{text.replace(/\s*\n+\s*/g, " ")}</span>
+      {pos && (
+        <div role="tooltip" style={{ position: "fixed", left: pos.x, top: pos.y, transform: pos.up ? "translateY(-100%)" : undefined, zIndex: 400, width: 360, maxWidth: "calc(100vw - 16px)", pointerEvents: "none", background: "#fff", border: "1px solid #dbe6eb", borderRadius: 12, boxShadow: "0 12px 32px rgba(20,40,60,.18)", overflow: "hidden", animation: "noteIn .12s ease-out" }}>
+          <style>{"@keyframes noteIn{from{opacity:0;transform:translateY(4px)}to{opacity:1}}"}</style>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#f4f8fb", borderBottom: "1px solid #e6edf1", fontSize: 12, fontWeight: 700, color: "#4d595e" }}>
+            <span aria-hidden style={{ width: 6, height: 14, borderRadius: 3, background: "#3385f0" }} />備考
+          </div>
+          <div style={{ padding: "12px 14px", fontSize: 13, lineHeight: 1.75, color: "#1b2124", whiteSpace: "pre-wrap", wordBreak: "break-word", maxHeight: 260, overflow: "hidden" }}>{text}</div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function OrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
@@ -166,11 +197,7 @@ export default function OrdersPage() {
     if (key === "amount" || key === "paidAmount") return v === null ? dash : `¥${Number(v).toLocaleString("ja-JP")}`;
     if (key === "designNumber") return source === "server" ? <Link href={`/admin/orders/${o.id}`} style={{ color: "inherit", fontWeight: 700 }}>{String(v) || o.no}</Link> : String(v) || o.no;
     if (key === "orderDate") return String(v || o.createdAt.slice(0, 10)).replace(/-/g, "/");
-    if (key === "note" && v) {
-      // 備考は長くなりやすいので、1行に省略（...）して、マウスを乗せると全文を表示
-      const full = String(v);
-      return <span title={full} style={{ display: "inline-block", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom", cursor: "help", fontSize: "inherit" }}>{full.replace(/\s*\n+\s*/g, " ")}</span>;
-    }
+    if (key === "note" && v) return <NoteCell text={String(v)} />;
     return v === "" || v === null || v === undefined ? dash : String(v);
   };
 
