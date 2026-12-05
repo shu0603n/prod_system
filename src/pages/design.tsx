@@ -804,6 +804,7 @@ export default function DesignPage() {
   const [bgColor, setBgColor] = useState<string | null>(null);
   const sceneBg = "#000000"; // 3Dプレビューの背景は黒固定
   const [sheet3d, setSheet3d] = useState(false); // 3Dのボトルの色モーダル
+  const [led, setLed] = useState("off"); // LED: off | rainbow | flash | #rrggbb
   const [full3d, setFull3d] = useState(false); // 3Dの全画面表示
   useEffect(() => {
     if (!full3d) return;
@@ -1654,6 +1655,13 @@ export default function DesignPage() {
     return () => window.clearTimeout(t);
   }, [threeStarted, applyTo3D]);
 
+  // 3DプレビューのLEDライト
+  useEffect(() => {
+    const w = window as unknown as { setBottleLed?: (m: string, h?: string) => void };
+    const m = led === "off" || led === "rainbow" || led === "flash" ? led : "solid";
+    w.setBottleLed?.(m, led.startsWith("#") ? led : undefined);
+  }, [led, threeStarted, tab]);
+
   // 3Dプレビューの背景色
   useEffect(() => {
     const w = window as unknown as { setBottleBackground?: (h: string) => void; __bottleBg?: string };
@@ -2119,12 +2127,12 @@ export default function DesignPage() {
             {/* ボトルの色（下から出るモーダル。選択肢は閉じていても保持） */}
             <div
               role="dialog"
-              aria-label="ボトルの色"
+              aria-label="オプション設定"
               style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: tab === "3d" && sheet3d && !full3d ? "block" : "none", animation: "sheetUp .22s ease-out" }}
             >
               <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px" }}>
-                  <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>ボトルの色</b>
+                  <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>オプション設定</b>
                   <button aria-label="閉じる" onClick={() => setSheet3d(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", fontSize: 20, cursor: "pointer" }}>✕</button>
                 </div>
                 <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: 300, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
@@ -2146,6 +2154,16 @@ export default function DesignPage() {
                       </label>
                     ))}
                   </div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>LEDライト（ボトルの底が光ります）</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                    <button onClick={() => setLed("off")} aria-pressed={led === "off"} style={{ height: 36, padding: "0 12px", borderRadius: 999, border: `1px solid ${led === "off" ? GOLD : "#3a3a42"}`, background: led === "off" ? GOLD : "none", color: led === "off" ? "#1a1408" : "#d7d1c6", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>OFF</button>
+                    {["#ff2d3d", "#2d6bff", "#2dff6b", "#2de6ff", "#b13dff", "#ff4fd8", "#ffd23d"].map((c) => (
+                      <button key={c} aria-label={`LED ${c}`} aria-pressed={led === c} onClick={() => setLed(c)} style={{ width: 34, height: 34, borderRadius: "50%", background: c, border: led === c ? "3px solid #fff" : "1px solid rgba(255,255,255,.25)", boxShadow: led === c ? `0 0 12px ${c}` : "none", cursor: "pointer" }} />
+                    ))}
+                    {([["rainbow", "自動で変化"], ["flash", "7色点滅"]] as const).map(([k, l]) => (
+                      <button key={k} onClick={() => setLed(k)} aria-pressed={led === k} style={{ height: 36, padding: "0 12px", borderRadius: 999, border: `1px solid ${led === k ? GOLD : "#3a3a42"}`, background: led === k ? GOLD : "none", color: led === k ? "#1a1408" : "#d7d1c6", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>{l}</button>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
@@ -2154,8 +2172,8 @@ export default function DesignPage() {
             {tab === "3d" && !full3d && (
               <nav aria-label="3Dメニュー" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}>
                 <div style={{ maxWidth: 560, margin: "0 auto", padding: "8px 16px", display: "flex", gap: 8 }}>
-                  <button onClick={() => setSheet3d((v) => !v)} aria-expanded={sheet3d} style={{ flex: "0 0 30%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: sheet3d ? GOLD : "none", color: sheet3d ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>ボトルの色</button>
-                  <button onClick={() => { setSheet3d(false); setTab("2d"); }} style={{ flex: "0 0 28%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>編集する</button>
+                  <button onClick={() => setSheet3d((v) => !v)} aria-expanded={sheet3d} style={{ flex: "0 0 36%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: sheet3d ? GOLD : "none", color: sheet3d ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>オプション設定</button>
+                  <button onClick={() => { setSheet3d(false); setTab("2d"); }} style={{ flex: "0 0 24%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>編集する</button>
                   <button id="saveBtn" onClick={() => { setSheet3d(false); setOrderImages(makeOrderImages()); setOrderDlg(true); }} style={{ ...btnGold, flex: 1, height: 48, fontSize: 15 }}>注文する</button>
                 </div>
               </nav>
