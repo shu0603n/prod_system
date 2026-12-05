@@ -1067,6 +1067,20 @@ export default function DesignPage() {
     // 透かしマスク（プレビュー専用。保存する画像には入らない）
     const c = guideCanvas.current;
     const ctx = c?.getContext("2d");
+    // 作成した画像には、隠れる部分（貼り合わせ・ネックシール＋切り欠き・底の巻き込み）に暗いマスクをかけて見せる（プレビュー専用）
+    if (c && ctx && (aiFinal || aiScene)) {
+      const m = PX_PER_MM;
+      ctx.save();
+      ctx.fillStyle = "rgba(0,0,0,.55)";
+      ctx.fillRect(0, 0, SIDE_W * m, c.height);
+      ctx.fillRect(c.width - SIDE_W * m, 0, SIDE_W * m, c.height);
+      ctx.fillRect(SIDE_W * m, 0, c.width - SIDE_W * 2 * m, NECK_H * m);
+      ctx.beginPath();
+      ctx.arc((A4_W / 2) * m, 4 * m, 27 * m, 0, Math.PI);
+      ctx.fill();
+      ctx.fillRect(SIDE_W * m, c.height - BOTTOM_H * m, c.width - SIDE_W * 2 * m, BOTTOM_H * m);
+      ctx.restore();
+    }
     if (c && ctx) {
       ctx.save();
       ctx.fillStyle = "rgba(255,255,255,.2)";
@@ -1082,7 +1096,7 @@ export default function DesignPage() {
         }
       ctx.restore();
     }
-  }, [showGuide, fontTick, guideTick]);
+  }, [showGuide, fontTick, guideTick, aiFinal, aiScene]);
 
   // ガイド画像の読み込みが描画より遅れた場合に、読み込み完了で描き直す
   useEffect(() => {
