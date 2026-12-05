@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import AdminLayout, { IconSvg } from "../../components/admin/AdminLayout";
 
-type U = { id: number; username: string; email: string | null; createdAt: string; lastLoginAt: string | null };
+type U = { id: number; username: string; email: string | null; createdAt: string; lastLoginAt: string | null; isAdmin?: boolean; root?: boolean };
 
 export default function AdminUsers() {
   const [users, setUsers] = useState<U[]>([]);
   const [me, setMe] = useState<string | null>(null);
+  const [isRoot, setIsRoot] = useState(false);
   const [msg, setMsg] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/users");
-    const j = (await r.json().catch(() => ({}))) as { users?: U[]; me?: string | null; error?: string };
+    const j = (await r.json().catch(() => ({}))) as { users?: U[]; me?: string | null; role?: { root: boolean }; error?: string };
     if (r.ok) {
       setUsers(j.users ?? []);
       setMe(j.me ?? null);
+      setIsRoot(!!j.role?.root);
     } else {
       setMsg(j.error ?? "読み込みに失敗しました");
     }
@@ -66,6 +68,9 @@ export default function AdminUsers() {
               <b>{u.username}</b> {u.username === me && <span className="adm-chip" style={{ background: "#eaf3fd", color: "#1c4984", marginLeft: 6 }}>ログイン中</span>}
               <div style={{ fontSize: 11, color: "#77878f", marginTop: 2 }}>最終ログイン: {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("ja-JP") : "—"}</div>
             </div>
+            <label title={u.root ? "admin アカウントは常に管理者です" : isRoot ? "管理者権限（パラメータ設定など）" : "管理者権限を変更できるのは admin アカウントだけです"} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: u.isAdmin ? "#1c4984" : "#77878f" }}>
+              <input type="checkbox" checked={!!u.isAdmin} disabled={!isRoot || !!u.root} onChange={(e) => call("PUT", "/api/admin/users", { id: u.id, isAdmin: e.target.checked }, e.target.checked ? "管理者権限を付与しました" : "管理者権限を外しました")} />管理者
+            </label>
             <button className="adm-btn" onClick={() => changePw(u)}>パスワード変更</button>
             <button className="adm-btn ico dng" aria-label="削除" title="削除" disabled={u.username === me} onClick={() => del(u)}><IconSvg kind="del" /></button>
           </div>

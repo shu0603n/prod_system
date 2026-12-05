@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
+import { requireAdmin } from "../../../lib/adminRole";
 import { FEATURES, FEATURE_DEFAULTS, type FeatureMap, type FeatureMode } from "../../../lib/features";
 
 const cat = (k: string) => `feature_${k}`;
@@ -18,6 +19,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ features: out });
     }
     if (req.method === "PUT") {
+      if (!(await requireAdmin(req, res))) return;
       const b = (req.body ?? {}) as { key?: string; mode?: string };
       const f = FEATURES.find((x) => x.key === b.key);
       if (!f || !(f.modes as readonly string[]).includes(String(b.mode))) return res.status(400).json({ error: "不正な設定です" });

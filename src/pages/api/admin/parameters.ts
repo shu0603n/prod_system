@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
+import { requireAdmin } from "../../../lib/adminRole";
 import { PARAM_CATEGORIES, PARAM_DEFAULTS } from "../../../lib/parameterDefaults";
 
 const KEYS = new Set<string>(PARAM_CATEGORIES.map((c) => c.key));
@@ -14,6 +15,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       for (const r of rows) if (KEYS.has(r.category) && Array.isArray(r.values)) params[r.category] = (r.values as unknown[]).map(String);
       return res.status(200).json({ params });
     }
+    if (req.method !== "GET" && !(await requireAdmin(req, res))) return;
     if (req.method === "PUT") {
       const b = (req.body ?? {}) as { category?: string; values?: unknown };
       if (!b.category || !KEYS.has(b.category) || !Array.isArray(b.values)) return res.status(400).json({ error: "不正なリクエストです" });

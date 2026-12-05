@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import FeatureSettings from "../../components/admin/FeatureSettings";
+import { useMe } from "../../lib/useMe";
 import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
 import { PARAM_CATEGORIES } from "../../lib/parameterDefaults";
 
@@ -74,6 +75,8 @@ export default function ParametersPage() {
   };
   const setP = (patch: Partial<Product>) => setPdlg((p) => (p ? { ...p, ...patch } : p));
 
+  const { me: role, loaded: roleLoaded } = useMe();
+  if (roleLoaded && !role.admin) return <AdminLayout title="パラメータ管理" crumb="パラメータ管理"><p>パラメータの設定は、管理者権限のあるアカウントだけが行えます。権限が必要な場合は、admin アカウントに依頼してください。</p></AdminLayout>;
   return (
     <AdminLayout title="パラメータ管理" crumb="パラメータ管理">
       {msg && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16, background: "#fdeceb", color: "#c62d33" }}>{msg}</div>}

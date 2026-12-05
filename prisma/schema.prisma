@@ -133,6 +133,7 @@ model AdminUser {
   username     String          @unique
   passwordHash String
   email        String?         @unique
+  isAdmin      Boolean         @default(false) // 管理者権限（パラメータ管理など）。付与できるのは admin アカウントだけ
   createdAt    DateTime        @default(now())
   lastLoginAt  DateTime?
   resets       PasswordReset[]

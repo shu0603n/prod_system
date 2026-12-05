@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
+import { requireAdmin } from "../../../lib/adminRole";
 
 type Body = {
   id?: number; name?: string; image?: string; led?: string; alcohol?: string; volume?: string; origin?: string; taste?: string; description?: string; sortId?: number;
@@ -28,6 +29,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
     const b = (req.body ?? {}) as Body;
+    if (req.method !== "GET" && !(await requireAdmin(req, res))) return;
     if (req.method === "POST") {
       const c = clean(b);
       const p = await prisma.product.create({ data: { ...c.data, varieties: { create: c.varieties }, priceRanges: { create: c.priceRanges } } });

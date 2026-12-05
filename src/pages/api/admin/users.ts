@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
 import { MIN_PASSWORD_LENGTH, hashPassword } from "../../../lib/password";
 import { sessionUser } from "../../../lib/adminAuth";
+import { isRootUser, roleOf } from "../../../lib/adminRole";
 
 /** 管理者アカウントの一覧 / 追加 / パスワード変更 / 削除（ログイン必須は middleware で保証） */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -10,11 +11,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === "GET") {
       const rows = await prisma.adminUser.findMany({
         orderBy: { id: "asc" },
-        select: { id: true, username: true, email: true, createdAt: true, lastLoginAt: true },
+        select: { id: true, username: true, email: true, isAdmin: true, createdAt: true, lastLoginAt: true },
       });
-      return res.status(200).json({ users: rows, me });
+      return res.status(200).json({ users: rows.map((u) => ({ ...u, isAdmin: u.isAdmin || isRootUser(u.username), root: isRootUser(u.username) })), me, role: await roleOf(me) });
     }
-    const b = (req.body ?? {}) as { username?: string; password?: string; id?: number; email?: string };
+    const b = (req.body ?? {}) as { username?: string; password?: string; id?: number; email?: string; isAdmin?: boolean };
     if (req.method === "POST") {
       const username = String(b.username ?? "").trim();
       const password = String(b.password ?? "");
@@ -23,6 +24,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (await prisma.adminUser.findUnique({ where: { username } })) return res.status(409).json({ error: "そのIDは既に使われています" });
       const u = await prisma.adminUser.create({ data: { username, passwordHash: await hashPassword(password) } });
       return res.status(201).json({ id: u.id });
+    }
+    if (req.method === "PUT" && b.isAdmin !== undefined) {
+      // 管理者権限を付与・解除できるのは admin アカウントだけ
+      if (!(await roleOf(me)).root) return res.status(403).json({ error: "管理者権限を設定できるのは admin アカウントだけです" });
+      const t = await prisma.adminUser.findUnique({ where: { id: Number(b.id) } });
+      if (!t) return res.status(404).json({ error: "Not Found" });
+      if (isRootUser(t.username)) return res.status(400).json({ error: "admin アカウントは常に管理者です" });
+      await prisma.adminUser.update({ where: { id: t.id }, data: { isAdmin: Boolean(b.isAdmin) } });
+      return res.status(200).json({ ok: true });
     }
     if (req.method === "PUT" && b.email !== undefined) {
       const email = String(b.email).trim();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFeatures } from "../../lib/useFeatures";
+import { useMe } from "../../lib/useMe";
 import type { FeatureKey } from "../../lib/features";
 import type { ReactNode } from "react";
 import Head from "next/head";
@@ -34,13 +35,13 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   );
 }
 
-const NAV: { href: string; label: string; icon: IconName; demo?: boolean; feature?: FeatureKey }[] = [
+const NAV: { href: string; label: string; icon: IconName; demo?: boolean; feature?: FeatureKey; adminOnly?: boolean }[] = [
   { href: "/admin", label: "ダッシュボード", icon: "home" },
   { href: "/admin/orders", label: "注文管理表", icon: "order" },
   { href: "/admin/invoice", label: "請求書発行", icon: "invoice", demo: true, feature: "invoice" },
   { href: "/admin/inventory", label: "在庫管理", icon: "box", demo: true, feature: "inventory" },
   { href: "/admin/customers", label: "顧客管理", icon: "users" },
-  { href: "/admin/parameters", label: "パラメータ管理", icon: "params" },
+  { href: "/admin/parameters", label: "パラメータ管理", icon: "params", adminOnly: true },
   { href: "/admin/links", label: "ページリンク", icon: "link" },
   { href: "/admin/users", label: "アカウント管理", icon: "users" },
 ];
@@ -162,6 +163,7 @@ export function Brand({ height = 44 }: { height?: number }) {
 
 export default function AdminLayout({ title, children, actions, crumb }: { title: string; children: ReactNode; actions?: ReactNode; crumb?: string }) {
   const { features } = useFeatures();
+  const { me: role } = useMe();
   const [open, setOpen] = useState(false);
   const [me, setMe] = useState("A");
   const [q, setQ] = useState("");
@@ -189,7 +191,7 @@ export default function AdminLayout({ title, children, actions, crumb }: { title
         <aside className={`adm-side${open ? " open" : ""}`} aria-label="メニュー">
           <div className="adm-brand"><Brand /></div>
           <nav className="adm-nav">
-            {NAV.filter((n) => !n.feature || features[n.feature] !== "off").map((n) => (
+            {NAV.filter((n) => (!n.feature || features[n.feature] !== "off") && (!n.adminOnly || role.admin)).map((n) => (
               <Link key={n.href} href={n.href} className={`adm-item${pathname === n.href ? " on" : ""}`} onClick={() => setOpen(false)}>
                 <Icon name={n.icon} size={18} />{n.label}{n.feature && features[n.feature] === "demo" && <span className="adm-demo-tag">デモ</span>}
               </Link>
