@@ -45,6 +45,7 @@ export default function Dashboard() {
   // 要対応: ステータスごとの「次にやること」
   const count = (k: string) => orders.filter((o) => o.status === k).length;
   const todo = [
+    { key: "CONSULT", title: "見積・相談の対応", n: count("CONSULT"), hint: "見積相談", color: "#8a4bd0" },
     { key: "NEW", title: "請求書の発行", n: count("NEW"), hint: "新しい注文", color: "#3385f0" },
     { key: "INVOICE_SENT", title: "入金の確認", n: count("INVOICE_SENT"), hint: "入金待ち", color: "#d98a00" },
     { key: "PAID", title: "制作の開始", n: count("PAID"), hint: "入金確認済", color: "#12a05c" },

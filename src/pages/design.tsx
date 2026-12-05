@@ -827,6 +827,10 @@ export default function DesignPage() {
   const [textRefine, setTextRefine] = useState(false);
   const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [orderDlg, setOrderDlg] = useState(false);
+  const [orderMode, setOrderMode] = useState<"" | "order" | "consult">(""); // 注文内容が決まっている／見積・相談
+  const [consult, setConsult] = useState({ name: "", tel: "", note: "" });
+  const [consultState, setConsultState] = useState<{ busy: boolean; err: string; no: string | null }>({ busy: false, err: "", no: null });
+  useEffect(() => { if (!orderDlg) { setOrderMode(""); setConsultState({ busy: false, err: "", no: null }); } }, [orderDlg]);
   const [orderImages, setOrderImages] = useState<{ label: string; src: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
@@ -1511,7 +1515,7 @@ export default function DesignPage() {
         // DB未接続の間はブラウザ内に仮保存
         ok = addDesign({ id: `D-${Date.now()}`, createdAt: new Date().toISOString(), summary: payload.summary, withText: payload.withText, noText: payload.noText, bgOnly: payload.bgOnly, photoOnly: payload.photoOnly });
       }
-      setToast(ok ? `ご注文を受け付けました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
+      setToast(ok ? `${extra.consult ? "見積もり・ご相談を" : "ご注文を"}受け付けました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
       window.setTimeout(() => setToast(""), 4000);
       return { ok, no, error: ok ? undefined : "登録できませんでした" };
     })();
@@ -2161,17 +2165,75 @@ export default function DesignPage() {
 
         </div>
         {orderDlg && (
-          <div data-scroll-ok style={{ position: "fixed", inset: 0, zIndex: 120, background: "#fff", color: "#222", overflowY: "auto", overscrollBehavior: "contain" }}>
-            <div style={{ position: "sticky", top: 0, zIndex: 2, display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "#fff", borderBottom: "1px solid #e5e5e5" }}>
-              <b style={{ flex: 1, fontSize: 15 }}>お見積り・ご注文</b>
-              <button onClick={() => setOrderDlg(false)} aria-label="閉じる" style={{ height: 36, padding: "0 14px", borderRadius: 999, border: "1px solid #ccc", background: "#fff", color: "#333", cursor: "pointer" }}>戻る</button>
+          <div data-scroll-ok style={{ position: "fixed", inset: 0, zIndex: 120, background: "#0d0d0f", color: "#f4efe4", overflowY: "auto", overscrollBehavior: "contain", fontFamily: "'Noto Sans JP', sans-serif" }}>
+            <div style={{ position: "sticky", top: 0, zIndex: 2, display: "flex", alignItems: "center", gap: 8, padding: "calc(10px + env(safe-area-inset-top)) 14px 10px", background: "#111114", borderBottom: "1px solid #2a2a2f" }}>
+              <b style={{ flex: 1, fontSize: 15, color: GOLD }}>{orderMode === "order" ? "ご注文内容の入力" : orderMode === "consult" ? "お見積り・ご相談" : "ご注文について"}</b>
+              <button onClick={() => (orderMode && consultState.no === null ? setOrderMode("") : setOrderDlg(false))} aria-label="戻る" style={{ height: 36, padding: "0 14px", borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, cursor: "pointer" }}>{orderMode && consultState.no === null ? "戻る" : "閉じる"}</button>
             </div>
-            <EstimateOrder
-              embedded
-              designImages={orderImages}
-              onClose={() => setOrderDlg(false)}
-              submitOrder={(p) => registerDesign({ customerName: p.orderer, tel: p.tel, postalCode: p.postalCode, address: p.address, note: p.note, items: p.items, amount: p.amount, quantity: p.items.reduce((n, i) => n + Number(i.quantity || 0), 0) })}
-            />
+            {orderMode === "" && (
+              <div style={{ maxWidth: 560, margin: "0 auto", padding: "24px 16px", display: "grid", gap: 14 }}>
+                <p style={{ margin: 0, fontSize: 13, color: "#d7d1c6", lineHeight: 1.7 }}>作成したデザインでご依頼いただけます。ご希望に近いほうをお選びください。</p>
+                <button onClick={() => setOrderMode("order")} style={{ textAlign: "left", padding: "18px 16px", borderRadius: 14, border: `2px solid ${GOLD}`, background: "#18181c", color: "#f4efe4", cursor: "pointer" }}>
+                  <div style={{ fontSize: 16, fontWeight: 800, color: GOLD }}>注文内容が決まっている</div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", marginTop: 4 }}>ボトル・本数・オプションを選んで、そのままご注文</div>
+                </button>
+                <button onClick={() => setOrderMode("consult")} style={{ textAlign: "left", padding: "18px 16px", borderRadius: 14, border: "2px solid #3a3a40", background: "#18181c", color: "#f4efe4", cursor: "pointer" }}>
+                  <div style={{ fontSize: 16, fontWeight: 800 }}>見積もり・相談がしたい</div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", marginTop: 4 }}>デザインを送って、担当者から見積もり・ご提案をもらう</div>
+                </button>
+              </div>
+            )}
+            {orderMode === "order" && (
+              <EstimateOrder
+                embedded
+                night
+                designImages={orderImages}
+                onClose={() => setOrderDlg(false)}
+                submitOrder={(p) => registerDesign({ customerName: p.orderer, tel: p.tel, postalCode: p.postalCode, address: p.address, note: p.note, items: p.items, amount: p.amount, quantity: p.items.reduce((n, i) => n + Number(i.quantity || 0), 0) })}
+              />
+            )}
+            {orderMode === "consult" && (
+              <div style={{ maxWidth: 560, margin: "0 auto", padding: "20px 16px 40px" }}>
+                {consultState.no !== null ? (
+                  <div style={{ textAlign: "center", padding: "48px 0" }}>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: GOLD }}>ご相談を受け付けました</div>
+                    <p style={{ fontSize: 13, color: "#d7d1c6", lineHeight: 1.8 }}>{consultState.no ? <>受付番号: <b>{consultState.no}</b><br /></> : null}担当者より、見積もり・ご提案のご連絡をいたします。</p>
+                    <button onClick={() => setOrderDlg(false)} style={{ ...btnGold, height: 48, padding: "0 32px", fontSize: 15 }}>閉じる</button>
+                  </div>
+                ) : (
+                  <div style={{ display: "grid", gap: 14 }}>
+                    {orderImages.length > 0 && (
+                      <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+                        {orderImages.map((d) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img key={d.label} src={d.src} alt={d.label} style={{ width: 180, borderRadius: 8, border: "1px solid #2f2f36" }} />
+                        ))}
+                      </div>
+                    )}
+                    {([["name", "お名前・店名 *", "text"], ["tel", "電話番号 *", "tel"]] as const).map(([k, l, t]) => (
+                      <label key={k} style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700, color: "#d7d1c6" }}>{l}
+                        <input type={t} value={consult[k]} onChange={(e) => setConsult((c) => ({ ...c, [k]: e.target.value }))} style={{ height: 46, borderRadius: 10, border: "1px solid #3a3a40", background: "#18181c", color: "#f4efe4", padding: "0 12px", fontSize: 16 }} />
+                      </label>
+                    ))}
+                    <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700, color: "#d7d1c6" }}>ご相談内容（本数・納期・ご要望など）
+                      <textarea value={consult.note} onChange={(e) => setConsult((c) => ({ ...c, note: e.target.value }))} rows={5} style={{ borderRadius: 10, border: "1px solid #3a3a40", background: "#18181c", color: "#f4efe4", padding: 12, fontSize: 16, resize: "vertical" }} />
+                    </label>
+                    {consultState.err && <div role="alert" style={{ color: "#ff8a8a", fontSize: 13 }}>{consultState.err}</div>}
+                    <button
+                      disabled={consultState.busy}
+                      onClick={async () => {
+                        if (!consult.name.trim()) return setConsultState({ busy: false, err: "お名前・店名を入力してください", no: null });
+                        if (!consult.tel.trim()) return setConsultState({ busy: false, err: "電話番号を入力してください", no: null });
+                        setConsultState({ busy: true, err: "", no: null });
+                        const r = await registerDesign({ customerName: consult.name, tel: consult.tel, note: `【見積・相談】${consult.note ? "\n" + consult.note : ""}`, consult: true, quantity: 1 });
+                        setConsultState(r.ok ? { busy: false, err: "", no: r.no ?? "" } : { busy: false, err: r.error ?? "送信できませんでした", no: null });
+                      }}
+                      style={{ ...btnGold, height: 52, fontSize: 16, opacity: consultState.busy ? 0.6 : 1 }}
+                    >{consultState.busy ? "送信中…" : "見積もり・相談を送る"}</button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
         {toast && (

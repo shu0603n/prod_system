@@ -47,7 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // 「注文する」= 注文を1件作り、4種の画像を紐づける（注文管理表に出る）
     const order = await prisma.order.create({
       data: {
-        status: "NEW", media: "HP", customerName: clip(b.customerName, 120) || null, ...summarize(items), items: { create: toRows(items) },
+        status: b.consult === true ? "CONSULT" : "NEW", media: "HP", customerName: clip(b.customerName, 120) || null, ...summarize(items), items: { create: toRows(items) },
         tel: clip(b.tel, 40) || null, postalCode: clip(b.postalCode, 20) || null, address: clip(b.address, 2000) || null,
         paymentMethod: clip(b.paymentMethod, 200) || null, shippingMethod: clip(b.shippingMethod, 200) || null, note: clip(b.note, 2000) || null,
         amount: Number.isFinite(Number(b.amount)) && Number(b.amount) > 0 ? Math.floor(Number(b.amount)) : null,

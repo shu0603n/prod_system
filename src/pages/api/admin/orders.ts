@@ -3,7 +3,7 @@ import { prisma } from "../../../lib/prisma";
 import { deleteObject, viewUrl } from "../../../lib/storage";
 import { parseItems, summarize, toRows } from "../../../lib/orderItems";
 
-const STATUSES = ["NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
+const STATUSES = ["CONSULT", "NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
 
 const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "note", "trackingNo", "cancelReason"] as const;
 const DATE_FIELDS = ["productionStartedAt", "producedAt", "shippedAt", "deliveredAt"] as const;

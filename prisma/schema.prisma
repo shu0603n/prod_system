@@ -107,7 +107,7 @@ model Order {
   cancelReason        String? // キャンセル理由
   dataUrl             String?
   amount              Int? // 金額（円）
-  status              String           @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED
+  status              String           @default("NEW") // CONSULT(見積相談) / NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED
   createdAt           DateTime         @default(now())
   product             Product?         @relation(fields: [productId], references: [id])
   options             OrderOption[]

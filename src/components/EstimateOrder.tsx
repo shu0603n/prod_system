@@ -27,10 +27,14 @@ const newLine = (): Line => ({ catalog: cloneProducts(), order: { product: null,
 export type OrderPayload = { orderer: string; tel: string; postalCode: string; address: string; note: string; website: string; items: Record<string, unknown>[]; amount: number };
 export type OrderResult = { ok: boolean; no?: string; error?: string };
 
-export default function EstimateOrder({ submitOrder, onClose, embedded, designImages }: { submitOrder: (p: OrderPayload) => Promise<OrderResult>; onClose?: () => void; embedded?: boolean; designImages?: { label: string; src: string }[] }) {
+export default function EstimateOrder({ submitOrder, onClose, embedded, designImages, night }: { submitOrder: (p: OrderPayload) => Promise<OrderResult>; onClose?: () => void; embedded?: boolean; night?: boolean; designImages?: { label: string; src: string }[] }) {
   const router = useRouter();
   const { main, light, dark } = router.query;
-  const theme = createTheme({
+  // night=デザインメーカー内（ダーク×ゴールド）。指定がなければ従来どおり（/estimate など）
+  const theme = night ? createTheme({
+    palette: { mode: "dark", primary: { main: "#e8c36a", light: "#f3d98f", dark: "#c9a24a", contrastText: "#1a1408" }, background: { default: "#0d0d0f", paper: "#18181c" }, text: { primary: "#f4efe4", secondary: "#d7d1c6" } },
+    typography: { fontFamily: "'Noto Sans JP', sans-serif" },
+  }) : createTheme({
     palette: {
       primary: {
         main: typeof main === "string" ? `#${main}` : "#e91e63",

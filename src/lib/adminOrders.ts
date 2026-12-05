@@ -54,6 +54,7 @@ export type AdminOrder = {
 
 /** 元の注文管理表（prod_crm）と同じステータスの流れ */
 export const STATUS_LIST = [
+  { key: "CONSULT", label: "見積相談", fg: "#6a2c91", bg: "#f1e7fb" }, // 注文の前（見積・相談の依頼）
   { key: "NEW", label: "注文", fg: "#1c4984", bg: "#eaf3fd" },
   { key: "INVOICE_SENT", label: "入金待ち", fg: "#8a5a00", bg: "#fff4d6" },
   { key: "PAID", label: "入金確認済", fg: "#7a4a00", bg: "#ffe8c2" },
@@ -116,7 +117,7 @@ export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; k
   { key: "files", label: "その他ファイル", kind: "files" },
 ];
 
-export const statusOf = (k: string) => STATUS_LIST.find((s) => s.key === k) ?? STATUS_LIST[0];
+export const statusOf = (k: string) => STATUS_LIST.find((s) => s.key === k) ?? STATUS_LIST[1];
 
 /** 注文管理表のデータ取得。DBに繋がらないときは、このブラウザに仮保存した注文（デザイン）を表示する */
 export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "server" | "local" }> {
