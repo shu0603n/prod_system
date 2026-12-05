@@ -1,28 +1,32 @@
 import { useEffect, useRef, useState } from "react";
+import { emptyItem, type ItemInput } from "../../lib/orderItems";
 import { ORDER_COLUMNS, ORDER_OPTIONS, STATUS_LIST, type AdminOrder } from "../../lib/adminOrders";
 
 /** 入力項目のカテゴリ（注文詳細・手動追加で共通） */
 const FORM_GROUPS: { title: string; icon: string; keys: string[] }[] = [
   { title: "基本情報", icon: "📋", keys: ["designNumber", "status", "media", "customer", "customerId", "orderDate"] },
-  { title: "商品・仕様", icon: "🍾", keys: ["bottleType", "qty", "printer", "printMethod", "neckLabel", "capLabel", "led", "swarovski", "acrylicKeychain", "tablePop"] },
+  { title: "商品・仕様", icon: "🍾", keys: ["__items", "printer", "printMethod"] },
   { title: "お客様・お届け先", icon: "👤", keys: ["storeName", "personalName", "receiptName", "tel", "postalCode", "address"] },
   { title: "お支払い", icon: "💴", keys: ["paymentMethod", "amount", "paidConfirmed", "paidAmount"] },
   { title: "制作・発送", icon: "📦", keys: ["productionStartedAt", "producedAt", "shippingMethod", "shippedAt", "trackingNo", "deliveredAt"] },
   { title: "ファイル・備考", icon: "📎", keys: ["files", "note", "cancelReason"] },
 ];
 
-export type OrderInput = Record<string, string | boolean | string[]>;
+export type OrderInput = Record<string, string | boolean | string[] | ItemInput[]>;
 type CustomerLite = { id: number; name: string; storeName: string; tel: string; postalCode: string; address: string; media: string };
 
-const SKIP = new Set(["orderCount"]); // 発注回数は自動計算（入力不可）
+const SKIP = new Set(["orderCount", "bottleType", "qty", "led", "swarovski", "neckLabel", "capLabel", "acrylicKeychain", "tablePop"]); // 発注回数は自動計算（入力不可）
 
-export const emptyOrder: OrderInput = Object.fromEntries(
-  ORDER_COLUMNS.filter((c) => !SKIP.has(c.key as string)).map((c) => [c.kind === "files" ? "otherFiles" : c.key, c.kind === "bool" ? false : c.kind === "files" ? [] : c.key === "status" ? "NEW" : ""]),
-);
+export const emptyOrder: OrderInput = {
+  items: [emptyItem()],
+  ...Object.fromEntries(
+    ORDER_COLUMNS.filter((c) => !SKIP.has(c.key as string)).map((c) => [c.kind === "files" ? "otherFiles" : c.key, c.kind === "bool" ? false : c.kind === "files" ? [] : c.key === "status" ? "NEW" : ""]),
+  ),
+};
 
 /** 注文 → フォームの初期値 */
 export function toInput(o: AdminOrder): OrderInput {
-  const out: OrderInput = {};
+  const out: OrderInput = { items: o.items.length ? o.items.map((x) => ({ ...x })) : [emptyItem()] };
   for (const c of ORDER_COLUMNS) {
     if (SKIP.has(c.key as string)) continue;
     const v = o[c.key as keyof AdminOrder];
@@ -67,6 +71,42 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
   const row: React.CSSProperties = { display: "grid", gap: 4, fontSize: 13, color: "#4d595e" };
   const inp: React.CSSProperties = { width: "100%", boxSizing: "border-box", minHeight: 38, padding: "6px 10px", border: "1px solid #dbe6eb", borderRadius: 6, fontSize: 14, background: "#fff", color: "#1f2a30" };
   const set = (k: string, val: string | boolean) => setV((p) => ({ ...p, [k]: val }));
+  const items = (Array.isArray(v.items) ? (v.items as ItemInput[]) : []) as ItemInput[];
+  const setItem = (i: number, patch: Partial<ItemInput>) => setV((p) => ({ ...p, items: (p.items as ItemInput[]).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const itemsEditor = (
+    <div style={{ gridColumn: "1 / -1", display: "grid", gap: 10 }}>
+      {items.map((it, i) => (
+        <div key={i} style={{ border: "1px solid #dbe6eb", borderRadius: 10, padding: 12, background: "#fcfdfe", display: "grid", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <b style={{ fontSize: 13 }}>ボトル {i + 1}</b>
+            <span style={{ flex: 1 }} />
+            {items.length > 1 && <button type="button" className="adm-btn sm dng" aria-label={`ボトル${i + 1}を削除`} onClick={() => setV((p) => ({ ...p, items: (p.items as ItemInput[]).filter((_, j) => j !== i) }))}>削除</button>}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(200px,100%),1fr))", gap: 10 }}>
+            <label style={row}>ボトル種類
+              <select style={inp} value={it.bottleType} onChange={(e) => setItem(i, { bottleType: e.target.value })}>
+                <option value="">未選択</option>
+                {(it.bottleType && !ORDER_OPTIONS.bottleType.includes(it.bottleType as never) ? [it.bottleType, ...ORDER_OPTIONS.bottleType] : ORDER_OPTIONS.bottleType).map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </label>
+            <label style={row}>本数<input style={inp} type="number" min={0} value={it.quantity} onChange={(e) => setItem(i, { quantity: Number(e.target.value) || 0 })} /></label>
+            <label style={row}>ネックシール
+              <select style={inp} value={it.neckLabel} onChange={(e) => setItem(i, { neckLabel: e.target.value })}><option value="">未選択</option>{ORDER_OPTIONS.neckLabel.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+            </label>
+            <label style={row}>キャップシール
+              <select style={inp} value={it.capLabel} onChange={(e) => setItem(i, { capLabel: e.target.value })}><option value="">未選択</option>{ORDER_OPTIONS.capLabel.map((o) => <option key={o} value={o}>{o}</option>)}</select>
+            </label>
+          </div>
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
+            {([["led", "LED"], ["swarovski", "スワロ"], ["acrylicKeychain", "アクキー"], ["tablePop", "卓上ポップ"]] as const).map(([k, l]) => (
+              <label key={k} style={{ display: "flex", alignItems: "center", gap: 6 }}><input type="checkbox" style={{ width: 18, height: 18 }} checked={it[k]} onChange={(e) => setItem(i, { [k]: e.target.checked })} />{l}</label>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div><button type="button" className="adm-btn sm" disabled={items.length >= 30} onClick={() => setV((p) => ({ ...p, items: [...(p.items as ItemInput[]), emptyItem()] }))}>＋ ボトルを追加</button></div>
+    </div>
+  );
   const renderField = (c: (typeof ORDER_COLUMNS)[number]) => {
           const k = c.key as string;
           if (k === "status")
@@ -150,12 +190,14 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
     >
       <div style={{ display: "grid", gap: 16 }}>
         {FORM_GROUPS.map((g) => {
+          const hasItems = g.keys.includes("__items");
           const cols = g.keys.map((k) => ORDER_COLUMNS.find((c) => (c.key as string) === k)).filter((c): c is (typeof ORDER_COLUMNS)[number] => !!c && !SKIP.has(c.key as string));
-          if (!cols.length) return null;
+          if (!cols.length && !hasItems) return null;
           return (
             <section key={g.title} style={{ border: "1px solid #dbe6eb", borderRadius: 12, overflow: "hidden" }} aria-label={g.title}>
               <h3 style={{ margin: 0, padding: "10px 16px", fontSize: 14, background: "#f7fafc", borderBottom: "1px solid #dbe6eb", display: "flex", alignItems: "center", gap: 8 }}><span aria-hidden>{g.icon}</span>{g.title}</h3>
               <div style={{ padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(220px,100%),1fr))", gap: 12 }}>
+                {hasItems && itemsEditor}
                 {cols.map((c) => renderField(c))}
               </div>
             </section>

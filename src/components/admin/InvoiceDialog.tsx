@@ -11,14 +11,19 @@ const SAVED = "invoice-issuer-v1";
 export default function InvoiceDialog({ order, onClose, onDone }: { order: AdminOrder; onClose: () => void; onDone: (no: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const saved = typeof window !== "undefined" ? (JSON.parse(window.localStorage.getItem(SAVED) ?? "{}") as Partial<InvoiceData>) : {};
-  const unit = order.amount && order.qty ? Math.round(order.amount / (1 + 0.1) / order.qty) : 0; // 注文の金額（税込）から逆算
-  const extras: [boolean, string][] = [[order.led, "LED"], [order.swarovski, "スワロフスキー"], [!!order.neckLabel && order.neckLabel !== "デフォ", `ネックシール（${order.neckLabel}）`], [!!order.capLabel && order.capLabel !== "なし", `キャップシール（${order.capLabel}）`], [order.acrylicKeychain, "アクリルキーチェーン"], [order.tablePop, "卓上ポップ"]];
+  const totalQty = order.items.reduce((n, i) => n + i.quantity, 0) || order.qty || 1;
+  const unit = order.amount && totalQty ? Math.round(order.amount / (1 + 0.1) / totalQty) : 0; // 注文の金額（税込）から逆算（全ボトル同じ単価）
+  // 明細: ボトルごとに1行、仕様（LED・スワロ・シール・アクキー・卓上ポップ）は単価0の行で追加（単価は作成画面で入力）
+  const lineSet: InvoiceLine[] = (order.items.length ? order.items : [{ bottleType: order.bottleType, quantity: order.qty || 1, led: order.led, swarovski: order.swarovski, neckLabel: order.neckLabel, capLabel: order.capLabel, acrylicKeychain: order.acrylicKeychain, tablePop: order.tablePop }]).flatMap((it) => [
+    { name: it.bottleType || "ボトル", qty: it.quantity, unit },
+    ...([[it.led, "LED"], [it.swarovski, "スワロフスキー"], [!!it.neckLabel && it.neckLabel !== "デフォ", `ネックシール（${it.neckLabel}）`], [!!it.capLabel && it.capLabel !== "なし", `キャップシール（${it.capLabel}）`], [it.acrylicKeychain, "アクリルキーチェーン"], [it.tablePop, "卓上ポップ"]] as [boolean, string][]).filter(([on]) => on).map(([, name]) => ({ name: it.bottleType ? `${name}（${it.bottleType}）` : name, qty: it.quantity, unit: 0 })),
+  ]).slice(0, 12);
   const cu = order.customerInfo; // 顧客と紐づいていれば、請求先は顧客の情報を自動で入れる（注文の入力があれば補う）
   const cuAddress = cu ? [cu.postalCode && `〒${cu.postalCode}`, cu.address].filter(Boolean).join(" ") : "";
   const [d, setD] = useState<InvoiceData>({
     no: "（作成時に採番）", issuedAt: today(), dueAt: plus(30),
     billTo: cu ? cu.storeName || cu.name : order.storeName || order.customer, person: order.personalName || (cu && cu.storeName ? cu.name : ""), address: cuAddress || order.address,
-    lines: [{ name: order.bottleType || "ボトル", qty: order.qty || 1, unit }, ...extras.filter(([on]) => on).map<InvoiceLine>(([, name]) => ({ name, qty: order.qty || 1, unit: 0 }))],
+    lines: lineSet,
     issuer: saved.issuer ?? "", issuerInfo: saved.issuerInfo ?? "", bank: saved.bank ?? "", note: saved.note ?? "",
   });
   const [busy, setBusy] = useState(false);

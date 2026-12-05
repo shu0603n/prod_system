@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../lib/prisma";
 import { PARAM_DEFAULTS } from "../../lib/parameterDefaults";
 import { verifyIdToken } from "../../lib/line";
+import { parseItems, summarize, toRows } from "../../lib/orderItems";
 
 const LISTS = ["bottle_type", "neck_label", "cap_label", "payment_method", "shipping_method"] as const;
 const hits = new Map<string, number[]>(); // 簡易レート制限（1IPあたり10分に10件）
@@ -29,9 +30,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const b = (req.body ?? {}) as Record<string, unknown>;
     if (clip(b.website, 100)) return res.status(200).json({ ok: true }); // ボット対策（人には見えない欄）
     const orderer = clip(b.orderer, 160);
-    const qty = Math.floor(Number(b.quantity));
     if (!orderer) return res.status(400).json({ error: "お名前・店名を入力してください" });
-    if (!Number.isFinite(qty) || qty < 1 || qty > 100000) return res.status(400).json({ error: "本数を正しく入力してください" });
+    let items;
+    try { items = parseItems(b.items); } catch { return res.status(400).json({ error: "ご注文内容を正しく入力してください" }); }
+    items = items.filter((i) => i.quantity >= 1);
+    if (!items.length) return res.status(400).json({ error: "ボトルの種類と本数を1つ以上入力してください" });
     const tel = clip(b.tel, 40);
     if (!tel) return res.status(400).json({ error: "電話番号を入力してください" });
 
@@ -51,13 +54,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const o = await prisma.order.create({
       data: {
-        status: "NEW", media, customerName: orderer, customerId, quantity: qty,
-        bottleType: clip(b.bottleType, 200) || null, neckLabel: clip(b.neckLabel, 200) || null, capLabel: clip(b.capLabel, 200) || null,
+        status: "NEW", media, customerName: orderer, customerId, ...summarize(items), items: { create: toRows(items) },
         paymentMethod: clip(b.paymentMethod, 200) || null, shippingMethod: clip(b.shippingMethod, 200) || null,
         postalCode: clip(b.postalCode, 20) || null, address: clip(b.address, 2000) || null, storeName: clip(b.storeName, 200) || null,
         note: clip(b.note, 2000) || null,
         tel, receiptName: clip(b.receiptName, 200) || null, designNumber: clip(b.designNumber, 200) || null,
-        led: Boolean(b.led), swarovski: Boolean(b.swarovski), acrylicKeychain: Boolean(b.acrylicKeychain), tablePop: Boolean(b.tablePop),
       },
     });
     return res.status(201).json({ ok: true, no: `A-${String(o.id).padStart(4, "0")}`, linked: customerId !== null });

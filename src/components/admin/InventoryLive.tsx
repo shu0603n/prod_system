@@ -5,7 +5,7 @@ import { ORDER_OPTIONS } from "../../lib/adminOrders";
 type Item = { id: number; name: string; stock: number; reorderPoint: number; incoming: number; arrivals: { date: string; qty: number }[] };
 type Line = { itemId: number; name: string; qty: number; unitCost: number | null };
 type Purchase = { id: number; supplierName: string; status: string; note: string; expectedAt: string; receivedAt: string; createdAt: string; lines: Line[] };
-type Ord = { id: number; no: string; orderer: string; bottleType: string; qty: number; status: string; allocated: number };
+type Ord = { id: number; no: string; orderer: string; bottleType: string; qty: number; status: string; allocated: number; items: { bottleType: string; qty: number }[] };
 type Move = { id: number; name: string; delta: number; reason: string; note: string; orderId: number | null; purchaseId: number | null; at: string };
 type Draft = { itemId: string; qty: string; unitCost: string };
 
@@ -239,19 +239,22 @@ export default function InventoryLive() {
             <thead><tr>{["注文番号", "注文者", "ボトル", "本数", "在庫", "状態", ""].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
             <tbody>
               {orders.map((o) => {
-                const it = items.find((i) => i.name === o.bottleType);
+                const need = new Map<string, number>();
+                for (const x of o.items) need.set(x.bottleType, (need.get(x.bottleType) ?? 0) + x.qty);
+                const missing = [...need.keys()].some((n) => !items.some((i) => i.name === n));
+                const short = [...need].filter(([n, q]) => (items.find((i) => i.name === n)?.stock ?? 0) < q);
                 const held = o.allocated > 0;
                 return (
                   <tr key={o.id}>
                     <td style={{ fontWeight: 700 }}>{o.no}</td>
                     <td>{o.orderer || "-"}</td>
-                    <td>{o.bottleType || "-"}</td>
+                    <td>{o.items.length ? o.items.map((x, k) => <div key={k}>{x.bottleType || "（種類なし）"}×{x.qty}</div>) : "-"}</td>
                     <td>{o.qty}</td>
-                    <td>{it ? `${it.stock}本` : <span style={{ color: "#c62d33" }}>品目なし</span>}</td>
-                    <td><span className="adm-chip" style={held ? { color: "#126a3a", background: "#dff6e8" } : it && it.stock < o.qty ? { color: "#c62d33", background: "#fdeceb" } : { color: "#4d595e", background: "#eaf0f3" }}>{held ? "引当済み" : it && it.stock < o.qty ? "在庫不足" : "未引当"}</span></td>
+                    <td>{[...need.keys()].map((n) => { const it = items.find((i) => i.name === n); return <div key={n}>{it ? `${it.stock}本` : <span style={{ color: "#c62d33" }}>品目なし</span>}</div>; })}</td>
+                    <td><span className="adm-chip" style={held ? { color: "#126a3a", background: "#dff6e8" } : missing || short.length ? { color: "#c62d33", background: "#fdeceb" } : { color: "#4d595e", background: "#eaf0f3" }}>{held ? "引当済み" : missing ? "品目なし" : short.length ? "在庫不足" : "未引当"}</span></td>
                     <td><div style={{ display: "flex", justifyContent: "flex-end" }}>
                       {held ? <button className="adm-btn sm" onClick={() => act({ action: "release", orderId: o.id }, "引当を解除して在庫に戻しました")}>引当を解除</button>
-                        : <button className="adm-btn sm pri" disabled={!it} onClick={() => act({ action: "allocate", orderId: o.id }, "在庫から引き当てました")}>在庫を引き当てる</button>}
+                        : <button className="adm-btn sm pri" disabled={missing || need.size === 0} onClick={() => act({ action: "allocate", orderId: o.id }, "在庫から引き当てました")}>在庫を引き当てる</button>}
                     </div></td>
                   </tr>
                 );

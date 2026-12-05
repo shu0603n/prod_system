@@ -1,4 +1,5 @@
 import { loadDesigns } from "./savedDesigns";
+import type { ItemInput } from "./orderItems";
 
 export type AdminOrder = {
   id: number | string;
@@ -44,6 +45,7 @@ export type AdminOrder = {
   cancelReason: string; // キャンセル理由
   history: { from: string; to: string; note: string; at: string }[]; // ステータスの履歴（詳細のみ）
   invoiceTotal: number | null; // 最新の請求書の税込合計
+  items: ItemInput[]; // 明細（ボトル種類・本数・仕様を複数）
   invoiceNo: string; // 最新の請求書番号
   invoiceUrl: string; // 最新の請求書PDF
   files: { entry: string; name: string; url: string }[]; // その他ファイル（S3）
@@ -84,12 +86,12 @@ export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; k
   { key: "orderCount", label: "発注回数", kind: "readonly" },
   { key: "printer", label: "印刷機", kind: "select" },
   { key: "printMethod", label: "印刷方式", kind: "select" },
-  { key: "bottleType", label: "ボトル種類", kind: "select" },
+  { key: "bottleType", label: "ボトル種類", kind: "text" },
   { key: "qty", label: "本数", kind: "number" },
   { key: "led", label: "LED", kind: "bool" },
   { key: "swarovski", label: "スワロ", kind: "bool" },
-  { key: "neckLabel", label: "ネックシール", kind: "select" },
-  { key: "capLabel", label: "キャップシール", kind: "select" },
+  { key: "neckLabel", label: "ネックシール", kind: "text" },
+  { key: "capLabel", label: "キャップシール", kind: "text" },
   { key: "acrylicKeychain", label: "アクキー", kind: "bool" },
   { key: "tablePop", label: "卓上ポップ", kind: "bool" },
   { key: "paymentMethod", label: "支払い方法", kind: "select" },
@@ -127,7 +129,7 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     id: d.id,
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
-    customer: "", customerId: null, customerAccount: "", customerInfo: null, paidConfirmed: false, paidAmount: null, productionStartedAt: "", producedAt: "", shippedAt: "", trackingNo: "", deliveredAt: "", cancelReason: "", history: [], invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
+    customer: "", customerId: null, customerAccount: "", customerInfo: null, items: [], paidConfirmed: false, paidAmount: null, productionStartedAt: "", producedAt: "", shippedAt: "", trackingNo: "", deliveredAt: "", cancelReason: "", history: [], invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,

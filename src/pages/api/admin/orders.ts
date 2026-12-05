@@ -1,13 +1,14 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
 import { deleteObject, viewUrl } from "../../../lib/storage";
+import { parseItems, summarize, toRows } from "../../../lib/orderItems";
 
 const STATUSES = ["NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
 
-const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "note", "trackingNo", "cancelReason"] as const;
+const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "note", "trackingNo", "cancelReason"] as const;
 const DATE_FIELDS = ["productionStartedAt", "producedAt", "shippedAt", "deliveredAt"] as const;
 const dayOf = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
-const BOOL_FIELDS = ["led", "swarovski", "acrylicKeychain", "tablePop", "paidConfirmed"] as const;
+const BOOL_FIELDS = ["paidConfirmed"] as const;
 
 type Body = Record<string, unknown> & { id?: number };
 
@@ -27,7 +28,6 @@ function toData(b: Body) {
     const list = b.otherFiles.map(String).filter((e) => /^order-files\/[\w\-.]+\|/.test(e));
     data.otherFiles = list.slice(0, 50);
   }
-  if (b.qty !== undefined) data.quantity = Math.max(0, Math.min(100000, Number(b.qty) || 0));
   if (b.amount !== undefined) data.amount = b.amount === null || b.amount === "" ? null : Math.max(0, Math.min(1_000_000_000, Number(b.amount) || 0));
   if (b.paidAmount !== undefined) data.paidAmount = b.paidAmount === null || b.paidAmount === "" ? null : Math.max(0, Math.min(1_000_000_000, Number(b.paidAmount) || 0));
   if (b.confirmPayment) { // 「入金確認」ボタン: フラグを自動でONにして「入金確認済」へ
@@ -65,7 +65,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         where: id !== undefined ? { id } : undefined,
         orderBy: { createdAt: "desc" },
         take: 500,
-        include: { statusLogs: { orderBy: { createdAt: "asc" } }, designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true, storeName: true, tel: true, postalCode: true, address: true } }, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
+        include: { items: { orderBy: { sort: "asc" } }, statusLogs: { orderBy: { createdAt: "asc" } }, designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true, storeName: true, tel: true, postalCode: true, address: true } }, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
       });
       // 発注回数 = 同じアカウント名の注文数
       const all = await prisma.order.groupBy({ by: ["customerName"], _count: { _all: true } });
@@ -104,6 +104,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             receiptName: o.receiptName ?? "",
             note: o.note ?? "",
             customerId: o.customerId,
+            items: o.items.map((i) => ({ bottleType: i.bottleType ?? "", quantity: i.quantity, led: i.led, swarovski: i.swarovski, neckLabel: i.neckLabel ?? "", capLabel: i.capLabel ?? "", acrylicKeychain: i.acrylicKeychain, tablePop: i.tablePop })),
             customerAccount: o.customerRef?.name ?? "",
             customerInfo: o.customerRef ? { name: o.customerRef.name, storeName: o.customerRef.storeName ?? "", tel: o.customerRef.tel ?? "", postalCode: o.customerRef.postalCode ?? "", address: o.customerRef.address ?? "" } : null,
             productionStartedAt: dayOf(o.productionStartedAt),
@@ -135,7 +136,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ orders });
     }
     if (req.method === "POST") {
-      const o = await prisma.order.create({ data: toData((req.body ?? {}) as Body) });
+      const body = (req.body ?? {}) as Body;
+      const items = body.items !== undefined ? parseItems(body.items) : [];
+      const o = await prisma.order.create({ data: { ...toData(body), ...summarize(items), items: { create: toRows(items) } } });
       return res.status(201).json({ id: o.id });
     }
     if (req.method === "PATCH") {
@@ -164,7 +167,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const keep = new Set(data.otherFiles as string[]);
         await Promise.all((prev?.otherFiles ?? []).filter((e) => !keep.has(e)).map((e) => deleteObject(e.slice(0, e.indexOf("|"))).catch(() => undefined)));
       }
-      await prisma.order.update({ where: { id: Number(b.id) }, data });
+      if (b.items !== undefined) { // 明細を丸ごと入れ替え、注文の集計値（ボトル種類・本数・仕様）を作り直す
+        const items = parseItems(b.items);
+        await prisma.$transaction([
+          prisma.orderItem.deleteMany({ where: { orderId: Number(b.id) } }),
+          prisma.orderItem.createMany({ data: toRows(items).map((r) => ({ ...r, orderId: Number(b.id) })) }),
+          prisma.order.update({ where: { id: Number(b.id) }, data: { ...data, ...summarize(items) } }),
+        ]);
+      } else {
+        await prisma.order.update({ where: { id: Number(b.id) }, data });
+      }
       return res.status(200).json({ ok: true });
     }
     if (req.method === "DELETE") {

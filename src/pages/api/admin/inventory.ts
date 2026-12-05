@@ -12,7 +12,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const [items, purchases, orders, allocs, moves] = await Promise.all([
         prisma.stockItem.findMany({ orderBy: { name: "asc" } }),
         prisma.purchase.findMany({ orderBy: { createdAt: "desc" }, take: 500, include: { lines: { include: { item: { select: { name: true } } } } } }),
-        prisma.order.findMany({ where: { status: { notIn: ["CANCELED", "DELIVERED"] } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, customerName: true, bottleType: true, quantity: true, status: true } }),
+        prisma.order.findMany({ where: { status: { notIn: ["CANCELED", "DELIVERED"] } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, customerName: true, bottleType: true, quantity: true, status: true, items: { orderBy: { sort: "asc" }, select: { bottleType: true, quantity: true } } } }),
         prisma.stockMove.findMany({ where: { reason: "ORDER", orderId: { not: null } }, select: { orderId: true, delta: true } }),
         prisma.stockMove.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { item: { select: { name: true } } } }),
       ]);
@@ -32,7 +32,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           lines: p.lines.map((l) => ({ itemId: l.itemId, name: l.item.name, qty: l.qty, unitCost: l.unitCost })),
         })),
         moves: moves.map((m) => ({ id: m.id, name: m.item.name, delta: m.delta, reason: m.reason, note: m.note ?? "", orderId: m.orderId, purchaseId: m.purchaseId, at: m.createdAt.toISOString().slice(0, 16).replace("T", " ") })),
-        orders: orders.map((o) => ({ id: o.id, no: `A-${String(o.id).padStart(4, "0")}`, orderer: o.customerName ?? "", bottleType: o.bottleType ?? "", qty: o.quantity ?? 0, status: o.status, allocated: -(allocated.get(o.id) ?? 0) })),
+        orders: orders.map((o) => ({ id: o.id, no: `A-${String(o.id).padStart(4, "0")}`, orderer: o.customerName ?? "", bottleType: o.bottleType ?? "", qty: o.quantity ?? 0, status: o.status, allocated: -(allocated.get(o.id) ?? 0), items: o.items.map((i) => ({ bottleType: i.bottleType ?? "", qty: i.quantity })) })),
       });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
@@ -94,23 +94,35 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (p.status !== "ORDERED") throw new Bad("入荷済みの仕入れはキャンセルできません");
       await prisma.purchase.update({ where: { id: p.id }, data: { status: "CANCELED" } });
     } else if (action === "allocate" || action === "release") {
+      // 注文の明細（ボトルごと）をまとめて引き当て / 解除する
       await prisma.$transaction(async (tx) => {
-        const o = await tx.order.findUniqueOrThrow({ where: { id: int(b.orderId) } });
-        const item = o.bottleType ? await tx.stockItem.findUnique({ where: { name: o.bottleType } }) : null;
-        if (!item) throw new Bad("この注文のボトル種類が、在庫の品目にありません");
-        const prev = await tx.stockMove.aggregate({ where: { reason: "ORDER", orderId: o.id }, _sum: { delta: true } });
-        const held = -(prev._sum.delta ?? 0);
+        const o = await tx.order.findUniqueOrThrow({ where: { id: int(b.orderId) }, include: { items: true } });
+        const moves = await tx.stockMove.groupBy({ by: ["itemId"], where: { reason: "ORDER", orderId: o.id }, _sum: { delta: true } });
+        const held = moves.reduce((n, m) => n + -(m._sum.delta ?? 0), 0);
         if (action === "allocate") {
           if (held > 0) throw new Bad("すでに引当済みです");
-          const qty = o.quantity ?? 0;
-          if (qty <= 0) throw new Bad("注文の本数が0です");
-          if (item.stock < qty) throw new Bad(`在庫が足りません（在庫${item.stock}本 / 必要${qty}本）`);
-          await tx.stockItem.update({ where: { id: item.id }, data: { stock: { decrement: qty } } });
-          await tx.stockMove.create({ data: { itemId: item.id, delta: -qty, reason: "ORDER", orderId: o.id } });
+          const need = new Map<string, number>();
+          for (const i of o.items) if (i.quantity > 0) need.set(i.bottleType ?? "", (need.get(i.bottleType ?? "") ?? 0) + i.quantity);
+          if (!need.size) throw new Bad("注文の本数が0です");
+          const plan: { id: number; name: string; qty: number; stock: number }[] = [];
+          for (const [name, qty] of need) {
+            const it = name ? await tx.stockItem.findUnique({ where: { name } }) : null;
+            if (!it) throw new Bad(`「${name || "ボトル種類なし"}」が、在庫の品目にありません`);
+            if (it.stock < qty) throw new Bad(`在庫が足りません（${name}: 在庫${it.stock}本 / 必要${qty}本）`);
+            plan.push({ id: it.id, name, qty, stock: it.stock });
+          }
+          for (const p of plan) {
+            await tx.stockItem.update({ where: { id: p.id }, data: { stock: { decrement: p.qty } } });
+            await tx.stockMove.create({ data: { itemId: p.id, delta: -p.qty, reason: "ORDER", orderId: o.id } });
+          }
         } else {
           if (held <= 0) throw new Bad("引当されていません");
-          await tx.stockItem.update({ where: { id: item.id }, data: { stock: { increment: held } } });
-          await tx.stockMove.create({ data: { itemId: item.id, delta: held, reason: "ORDER", orderId: o.id, note: "引当を解除" } });
+          for (const m of moves) {
+            const back = -(m._sum.delta ?? 0);
+            if (back === 0) continue;
+            await tx.stockItem.update({ where: { id: m.itemId }, data: { stock: { increment: back } } });
+            await tx.stockMove.create({ data: { itemId: m.itemId, delta: back, reason: "ORDER", orderId: o.id, note: "引当を解除" } });
+          }
         }
       });
     } else {

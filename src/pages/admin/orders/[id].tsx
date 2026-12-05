@@ -105,7 +105,7 @@ export default function OrderDetail() {
               {([
                 ["注文者", o.customer || "-"],
                 ["顧客", o.customerId ? <Link key="c" href={`/admin/customers/${o.customerId}`} style={{ color: "#3385f0", fontWeight: 700 }}>{o.customerAccount}</Link> : "未紐づけ"],
-                ["ボトル", o.bottleType ? `${o.bottleType} × ${o.qty}本` : `${o.qty}本`],
+                ["ボトル", o.items.length ? <div key="b">{o.items.map((x, i) => <div key={i}>{x.bottleType || "（種類なし）"} × {x.quantity}本</div>)}{o.items.length > 1 && <div style={{ color: "#77878f", fontWeight: 400 }}>合計 {o.qty}本</div>}</div> : `${o.qty}本`],
                 ["金額", o.amount === null ? "-" : `¥${o.amount.toLocaleString("ja-JP")}`],
                 ["請求書", o.invoiceUrl ? <a key="i" href={o.invoiceUrl} target="_blank" rel="noreferrer" style={{ color: "#3385f0", fontWeight: 700 }}>{o.invoiceNo}（PDF）</a> : "未発行"],
                 ["入金", o.paidConfirmed ? `確認済${o.paidAmount !== null ? ` ¥${o.paidAmount.toLocaleString("ja-JP")}` : ""}` : "未確認"],

@@ -40,7 +40,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const b = req.body as { summary?: string; customerName?: string; quantity?: number };
     // 「注文する」= 注文を1件作り、4種の画像を紐づける（注文管理表に出る）
     const order = await prisma.order.create({
-      data: { status: "NEW", media: "HP", customerName: String(b.customerName ?? "").trim().slice(0, 120) || null, quantity: Math.max(1, Math.min(100000, Number(b.quantity) || 1)) },
+      data: { status: "NEW", media: "HP", customerName: String(b.customerName ?? "").trim().slice(0, 120) || null, quantity: Math.max(1, Math.min(100000, Number(b.quantity) || 1)), items: { create: [{ quantity: Math.max(1, Math.min(100000, Number(b.quantity) || 1)) }] } },
     });
     const d = await prisma.design.create({
       data: { id, summary: String(b.summary ?? "").slice(0, 300), orderId: order.id, ...(keys as { withTextKey: string; noTextKey: string; bgOnlyKey: string; photoOnlyKey: string }) },

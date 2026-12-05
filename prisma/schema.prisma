@@ -114,6 +114,7 @@ model Order {
   designs             Design[]
   invoices            Invoice[]
   statusLogs          OrderStatusLog[]
+  items               OrderItem[]
 }
 
 /// /design で「画像を保存」した内容。画像本体は S3（または開発時はローカル）に置き、キーだけ保持する
@@ -240,6 +241,24 @@ model OrderStatusLog {
   toState   String
   note      String?
   createdAt DateTime @default(now())
+
+  @@index([orderId])
+}
+
+/// 注文の明細（ボトル種類・本数・仕様を複数設定できる）。Order の bottleType / quantity などは、明細から作る集計値
+model OrderItem {
+  id              Int     @id @default(autoincrement())
+  orderId         Int
+  order           Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sort            Int     @default(0)
+  bottleType      String?
+  quantity        Int     @default(1)
+  led             Boolean @default(false)
+  swarovski       Boolean @default(false)
+  neckLabel       String?
+  capLabel        String?
+  acrylicKeychain Boolean @default(false)
+  tablePop        Boolean @default(false)
 
   @@index([orderId])
 }
