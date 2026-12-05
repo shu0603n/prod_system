@@ -13,7 +13,7 @@ const BGCOLOR: Param = { key: "bgcolor", label: "bgcolor（背景色）", kind: 
 
 const LINKS: LinkItem[] = [
   { href: "/", title: "見積・注文ページ", desc: "商品選択・オプション・数量から見積もりを作成" },
-  { href: "/estimate", title: "見積・注文ページ（新）", desc: "ボトル・本数・オプションで金額を計算し、そのまま注文できる（/ のページ版）" },
+  { href: "/estimate", title: "見積・注文ページ（注文可）", desc: "トップの見積もりと同じ画面・料金で、確認後そのまま注文できる" },
   { href: "/order", title: "注文フォーム", desc: "お客様が入力して注文を登録（LINEのリッチメニュー用。LIFFで開くと顧客に紐づく）" },
   { href: "/design", title: "AIオリシャンメーカー", desc: "2Dデザイン編集（A4ガイド・背景透過）と3Dボトルプレビュー" },
   { href: "/bottle-maker", title: "ボトルメーカー（標準）", desc: "ラベル画像をアップロードして3Dで確認", params: [TITLE, COLOR, BGCOLOR] },

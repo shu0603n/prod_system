@@ -16,7 +16,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { useState } from "react";
 import TotalCalculation from "./TotalCalculation";
 
-export default function EstimateModal({ orders, handleCopyEstimate }: any) {
+export default function EstimateModal({ orders, handleCopyEstimate, extra }: any) {
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -88,6 +88,7 @@ export default function EstimateModal({ orders, handleCopyEstimate }: any) {
 
         <DialogContent dividers>
           <TotalCalculation orders={orders} />
+          {extra}
 
           {/* ✅ 2つのボタンを横並びで50%ずつ */}
           <Stack
