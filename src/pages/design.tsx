@@ -1778,7 +1778,7 @@ export default function DesignPage() {
   const openPanel = (p: Panel) => { setPanel(p); setSheetOpen(true); };
   const cutDone = !!photoBackup || !!cutCache || skipCut;
   const textDone = !!aiFinal || texts.some((t) => t.text);
-  const nextAction: { label: string; run: () => void } = !photoSrc
+  const nextAction: { label: string; run: () => void; edit?: { label: string; run: () => void } } = !photoSrc
     ? { label: "写真を選択してください", run: () => { openPanel("upload"); photoInput.current?.click(); } }
     : !cutDone
     ? { label: "背景除去をしてください", run: () => { openPanel("upload"); aiRemoveBg(); } }
@@ -1790,7 +1790,11 @@ export default function DesignPage() {
     ? infoText.trim()
       ? { label: "AIで作成する", run: () => { void runText(); } }
       : { label: "文字を入力してください", run: () => openPanel("text") }
-    : { label: "注文する", run: () => { setSheetOpen(false); setOrderImages(makeOrderImages()); setOrderDlg(true); } };
+    : {
+        label: "注文する",
+        run: () => { setSheetOpen(false); setOrderImages(makeOrderImages()); setOrderDlg(true); },
+        edit: sheetOpen ? { label: "閉じる", run: () => setSheetOpen(false) } : { label: "編集する", run: () => openPanel("text") },
+      };
 
   const openSheet = (p: Panel) => {
     if (sheetOpen && panel === p) setSheetOpen(false);
@@ -1826,10 +1830,6 @@ export default function DesignPage() {
               {tab === "2d" ? "3Dプレビュー" : "画像選択"}
             </button>
           </header>
-          </div>
-          <div role="tablist" style={{ display: "flex", background: "#1c1c20", borderRadius: 12, padding: 3, marginTop: 8, marginBottom: 4 }}>
-            <button role="tab" aria-selected={tab === "2d"} style={tabBtn(tab === "2d")} onClick={() => setTab("2d")}>2Dデザイン編集</button>
-            <button role="tab" aria-selected={tab === "3d"} style={tabBtn(tab === "3d")} onClick={goTo3D}>3Dボトルプレビュー</button>
           </div>
           <nav aria-label="手順" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#a9a39a", margin: "10px 0 8px" }}>
             <span>1.素材アップ</span><span aria-hidden>→</span>
@@ -2059,9 +2059,14 @@ export default function DesignPage() {
               style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)", display: kb ? "none" : "block" }}
             >
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "8px 16px" }}>
-                <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading"} style={{ ...btnGold, width: "100%", height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : 1 }}>
-                  {nextAction.label}
-                </button>
+                <div style={{ display: "flex", gap: 8 }}>
+                  {nextAction.edit && (
+                    <button onClick={nextAction.edit.run} style={{ flex: "0 0 32%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 15, cursor: "pointer" }}>{nextAction.edit.label}</button>
+                  )}
+                  <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading"} style={{ ...btnGold, flex: 1, height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : 1 }}>
+                    {nextAction.label}
+                  </button>
+                </div>
               </div>
             </nav>
           </section>
