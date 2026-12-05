@@ -42,6 +42,19 @@ const CAPS = [
   "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
   "pastelBlue", "yellow", "blue", "orange", "green", "pastelPurple", "bronze",
 ];
+/** 色選択アイコンの色（実際のボトルのテクスチャから取った 暗・中・明 の3色。金属らしい濃淡で表示） */
+const CAP_TONE: Record<string, [string, string, string]> = {
+  gold: ["#b67c17", "#dfaa28", "#ebd160"], silver: ["#8a8a8a", "#c1cec9", "#e3e3e3"], pink: ["#ab5d5a", "#d2887b", "#e3b5a2"],
+  white: ["#b7c4bf", "#ebebeb", "#fefefe"], black: ["#202122", "#47474a", "#677270"], red: ["#822117", "#a93f23", "#c47950"],
+  purple: ["#732377", "#973390", "#b163ab"], pastelPink: ["#d5c3c3", "#eec9ca", "#f9d3d4"], pastelBlue: ["#9acfc5", "#b0e4dc", "#bff4f1"],
+  yellow: ["#af9827", "#e4d93c", "#e8f574"], blue: ["#005fae", "#006eb8", "#2593bf"], orange: ["#c06037", "#f79653", "#eac293"],
+  green: ["#216b21", "#308a3a", "#56b36d"], pastelPurple: ["#a095c1", "#b4a6d0", "#bdbdda"], bronze: ["#a05918", "#d28b24", "#e8c156"],
+};
+const LABEL_TONE: Record<string, [string, string, string]> = {
+  "label-gold": ["#3d2406", "#966e1a", "#d8cc69"], "label-black": ["#040d0e", "#101a1a", "#2c3a35"],
+  "label-silver": ["#515151", "#a5a5a5", "#d6e6df"], "label-pink": ["#924774", "#c96a9a", "#dea6c1"],
+};
+const toneBg = ([lo, mid, hi]: [string, string, string]) => `linear-gradient(135deg, ${hi} 0%, ${mid} 45%, ${lo} 100%)`;
 const LABELS = [
   { value: "label-gold", src: "label-gold" },
   { value: "label-black", src: "label-black" },
@@ -1521,7 +1534,7 @@ export default function DesignPage() {
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap"
           rel="stylesheet"
         />
-        <style>{`input[type=radio]:checked + img{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
+        <style>{`input[type=radio]:checked + img,input[type=radio]:checked + .sw{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
       </Head>
       <div onContextMenu={(e) => { if ((e.target as HTMLElement).closest("canvas,img")) e.preventDefault(); }} style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
         <div style={{ maxWidth: 560, margin: "0 auto", padding: `0 16px calc(${editing ? "100vh" : "96px"} + env(safe-area-inset-bottom))` }}>
@@ -2227,8 +2240,7 @@ export default function DesignPage() {
                 {CAPS.map((c) => (
                   <label key={c} style={{ cursor: "pointer" }}>
                     <input type="radio" name="cap-color" id={`cap-${c}`} value={`cap-${c}`} defaultChecked={c === "silver"} style={{ position: "absolute", opacity: 0 }} />
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/bottle-maker/assets/main-image/cap-${c}.png`} alt={`cap-${c}`} width={44} height={44} style={{ borderRadius: "50%", display: "block" }} />
+                    <span className="sw" role="img" aria-label={`cap-${c}`} style={{ display: "block", width: 44, height: 44, borderRadius: "50%", background: toneBg(CAP_TONE[c]), boxShadow: "inset 0 0 0 1px rgba(255,255,255,.18)" }} />
                   </label>
                 ))}
               </div>
@@ -2237,8 +2249,7 @@ export default function DesignPage() {
                 {LABELS.map((l) => (
                   <label key={l.value} style={{ cursor: "pointer" }}>
                     <input type="radio" name="label-color" id={l.value} value={l.value} defaultChecked={l.value === "label-black"} style={{ position: "absolute", opacity: 0 }} />
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/bottle-maker/assets/main-image/${l.src}.png`} alt={l.value} width={44} height={44} style={{ borderRadius: "50%", display: "block" }} />
+                    <span className="sw" role="img" aria-label={l.value} style={{ display: "block", width: 44, height: 44, borderRadius: "50%", background: toneBg(LABEL_TONE[l.value]), boxShadow: "inset 0 0 0 1px rgba(255,255,255,.18)" }} />
                   </label>
                 ))}
               </div>
