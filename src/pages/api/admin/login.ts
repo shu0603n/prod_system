@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { ADMIN_COOKIE, SESSION_TTL_SEC, checkCredentials, createSessionToken } from "../../../lib/adminAuth";
+import { ADMIN_COOKIE, REMEMBER_TTL_SEC, SESSION_TTL_SEC, checkCredentials, createSessionToken } from "../../../lib/adminAuth";
 import { prisma } from "../../../lib/prisma";
 import { verifyPassword } from "../../../lib/password";
 
@@ -40,15 +40,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
   if (limited(ip)) return res.status(429).json({ error: "試行回数が多すぎます。しばらくしてからお試しください" });
 
-  const { user, password } = (req.body ?? {}) as { user?: string; password?: string };
+  const { user, password, remember } = (req.body ?? {}) as { user?: string; password?: string; remember?: boolean };
   const ok = await authenticate(String(user ?? ""), String(password ?? ""));
   if (!ok) {
     await new Promise((r) => setTimeout(r, 600));
     return res.status(401).json({ error: "IDまたはパスワードが違います" });
   }
   attempts.delete(ip);
-  const token = await createSessionToken(String(user));
+  const token = await createSessionToken(String(user), remember ? REMEMBER_TTL_SEC : SESSION_TTL_SEC);
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  res.setHeader("Set-Cookie", `${ADMIN_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_SEC}${secure}`);
+  res.setHeader("Set-Cookie", `${ADMIN_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${remember ? REMEMBER_TTL_SEC : SESSION_TTL_SEC}${secure}`);
   return res.status(200).json({ ok: true, user });
 }

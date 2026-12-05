@@ -4,6 +4,7 @@
  */
 export const ADMIN_COOKIE = "admin_session";
 export const SESSION_TTL_SEC = 60 * 60 * 8; // 8時間
+export const REMEMBER_TTL_SEC = 60 * 60 * 24 * 30; // 「ログイン情報を保存」時は30日（利用のたびに延長）
 
 const enc = new TextEncoder();
 
@@ -31,8 +32,8 @@ export function getSecret(): string {
   return s;
 }
 
-export async function createSessionToken(user: string): Promise<string> {
-  const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
+export async function createSessionToken(user: string, ttl = SESSION_TTL_SEC): Promise<string> {
+  const exp = Math.floor(Date.now() / 1000) + ttl;
   const body = `${encodeURIComponent(user)}.${exp}`;
   return `${body}.${await sign(body, getSecret())}`;
 }
@@ -65,4 +66,11 @@ export function sessionUser(cookieHeader: string | undefined): string | null {
   const m = new RegExp(`(?:^|; )${ADMIN_COOKIE}=([^;]+)`).exec(cookieHeader ?? "");
   const user = m?.[1]?.split(".")[0];
   return user ? decodeURIComponent(user) : null;
+}
+
+/** Cookie のトークンの残り有効秒数 */
+export function sessionRemaining(cookieHeader: string | undefined): number {
+  const m = new RegExp(`(?:^|; )${ADMIN_COOKIE}=([^;]+)`).exec(cookieHeader ?? "");
+  const exp = Number(m?.[1]?.split(".")[1]);
+  return Number.isFinite(exp) ? exp - Math.floor(Date.now() / 1000) : 0;
 }

@@ -17,13 +17,19 @@ export default function AdminLogin() {
     const saved = localStorage.getItem("admin_login_id");
     if (saved) setUser(saved);
     else if (localStorage.getItem("admin_login_remember") === "0") setRemember(false);
+    // 有効なログインが残っていれば、そのまま管理画面へ（自動ログイン）
+    void fetch("/api/admin/me", { credentials: "same-origin" }).then((r) => {
+      if (!r.ok) return;
+      const next = new URLSearchParams(window.location.search).get("next");
+      window.location.replace(next && next.startsWith("/admin") ? next : "/admin");
+    }).catch(() => undefined);
   }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user, password }) });
+    const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user, password, remember }) });
     if (r.ok) {
       if (remember) { localStorage.setItem("admin_login_id", user); localStorage.removeItem("admin_login_remember"); }
       else { localStorage.removeItem("admin_login_id"); localStorage.setItem("admin_login_remember", "0"); }
