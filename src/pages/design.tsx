@@ -2055,8 +2055,8 @@ export default function DesignPage() {
             {tab === "3d" && (
               <nav aria-label="3Dメニュー" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}>
                 <div style={{ maxWidth: 560, margin: "0 auto", padding: "8px 16px", display: "flex", gap: 8 }}>
-                  <button onClick={() => setSheet3d((v) => !v)} aria-expanded={sheet3d} style={{ flex: "0 0 30%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: sheet3d ? GOLD : "none", color: sheet3d ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>ボトルの色</button>
-                  <button onClick={() => { setSheet3d(false); setTab("2d"); }} style={{ flex: "0 0 28%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>編集する</button>
+                  <button onClick={() => { setSheet3d(false); setTab("2d"); }} style={{ flex: "0 0 34%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>画像編集に戻る</button>
+                  <button onClick={() => setSheet3d((v) => !v)} aria-expanded={sheet3d} style={{ flex: "0 0 25%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: sheet3d ? GOLD : "none", color: sheet3d ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>ボトルの色</button>
                   <button id="saveBtn" onClick={() => { setSheet3d(false); setOrderImages(makeOrderImages()); setOrderDlg(true); }} style={{ ...btnGold, flex: 1, height: 48, fontSize: 15 }}>注文する</button>
                 </div>
               </nav>
