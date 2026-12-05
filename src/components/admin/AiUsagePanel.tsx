@@ -67,6 +67,29 @@ function UsageChart() {
 }
 
 /** AIの利用状況（回数・トークン・概算／実際の利用額）。管理者メニューの「システム管理」に表示 */
+
+function AdminKeyForm({ configured, error }: { configured: boolean; error: string }) {
+  const [v, setV] = useState("");
+  const [msg, setMsg] = useState("");
+  const save = async (val: string) => {
+    const r = await fetch("/api/admin/ai-usage", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ adminKey: val }) });
+    if (r.ok) location.reload();
+    else setMsg(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "保存できませんでした");
+  };
+  return (
+    <div style={{ marginTop: 8, border: "1px solid #f1d9a8", background: "#fffaf0", borderRadius: 10, padding: "8px 10px", fontSize: 12, lineHeight: 1.6 }}>
+      <div><b>{configured ? "実際の額を取得できません" : "実際の額を表示するには、OpenAIの管理用キーを登録してください"}</b>{error ? `（${error}）` : ""}</div>
+      <div style={{ color: "#77878f" }}>OpenAI管理画面の「Admin keys」で作成した sk-admin-… のキーです（通常のAPIキーでは取得できません）。登録するとDBに保存されます。</div>
+      <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+        <input type="password" autoComplete="off" value={v} onChange={(e) => setV(e.target.value)} placeholder="sk-admin-…" style={{ flex: "1 1 220px", height: 32, padding: "0 8px", border: "1px solid #cdd8de", borderRadius: 8, fontSize: 13 }} />
+        <button disabled={!v} onClick={() => void save(v)} style={{ height: 32, padding: "0 14px", borderRadius: 8, border: 0, background: v ? "#1a2b33" : "#cdd8de", color: "#fff", fontWeight: 700, cursor: v ? "pointer" : "default" }}>登録</button>
+        {configured && <button onClick={() => void save("")} style={{ height: 32, padding: "0 12px", borderRadius: 8, border: "1px solid #cdd8de", background: "#fff", cursor: "pointer" }}>削除</button>}
+      </div>
+      {msg && <div style={{ color: "#c62d33", marginTop: 4 }}>{msg}</div>}
+    </div>
+  );
+}
+
 export default function AiUsagePanel() {
   const [ai, setAi] = useState<Ai | null | "error">(null);
   useEffect(() => {
@@ -101,6 +124,7 @@ export default function AiUsagePanel() {
                   </div>
                 ))}
               </div>
+              {!ai.actual && <AdminKeyForm configured={ai.actualConfigured} error={ai.actualError} />}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(340px,100%),1fr))", gap: 16, marginTop: 10, alignItems: "start" }}>
                 <UsageChart />
                 <div style={{ marginTop: 16 }}>

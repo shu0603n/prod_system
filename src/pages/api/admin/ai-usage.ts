@@ -44,8 +44,16 @@ const KINDS: Record<string, string> = { scene: "背景の合成", text: "文字�
 
 /** AI利用状況（回数・使用トークン）の集計。今日／今月／累計、種類別、直近30日の推移 */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== "GET") return res.status(405).json({ error: "Method Not Allowed" });
+  if (req.method !== "GET" && req.method !== "PUT") return res.status(405).json({ error: "Method Not Allowed" });
   if (!(await requireAdmin(req, res))) return;
+  if (req.method === "PUT") {
+    // OpenAIの管理用キーを保存（空で削除）。環境変数が無い場合の代わりに使う
+    const k = String((req.body ?? {}).adminKey ?? "").trim();
+    if (k && !/^sk-[A-Za-z0-9_\-]{20,}$/.test(k)) return res.status(400).json({ error: "キーの形式が正しくありません（sk-…で始まる管理用キー）" });
+    if (!k) await prisma.appSetting.deleteMany({ where: { key: "openai_admin_key" } });
+    else await prisma.appSetting.upsert({ where: { key: "openai_admin_key" }, create: { key: "openai_admin_key", value: k }, update: { value: k } });
+    return res.status(200).json({ ok: true });
+  }
   try {
     const q = String(req.query.period ?? "");
     if (q) {
@@ -83,7 +91,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // 実際の利用額（OpenAIのCosts API。管理用キー OPENAI_ADMIN_KEY が必要）
     let actual: { usd: number; days: { day: string; usd: number }[] } | null = null;
     let actualError = "";
-    const adminKey = process.env.OPENAI_ADMIN_KEY;
+    const adminKey = process.env.OPENAI_ADMIN_KEY || (await prisma.appSetting.findUnique({ where: { key: "openai_admin_key" } }))?.value || "";
     if (adminKey) {
       try {
         const r = await fetch("https://api.openai.com/v1/organization/costs?start_time=" + Math.floor(monthStart.getTime() / 1000) + "&bucket_width=1d&limit=31", { headers: { Authorization: "Bearer " + adminKey } });
