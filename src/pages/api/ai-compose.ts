@@ -52,7 +52,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (recent.length >= 20) return res.status(429).json({ error: "しばらくしてからもう一度お試しください" });
   hits.set(ip, [...recent, now]);
 
-  const b = (req.body ?? {}) as { mode?: string; images?: string[]; prompt?: string; text?: string; layout?: string; colors?: string[]; moods?: string[]; style?: string };
+  const b = (req.body ?? {}) as { mode?: string; images?: string[]; prompt?: string; text?: string; layout?: string; colors?: string[]; moods?: string[]; style?: string; refine?: boolean };
   const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
   const images = (Array.isArray(b.images) ? b.images : []).slice(0, MAX_IMAGES);
   if (!images.length) return res.status(400).json({ error: "画像がありません" });
@@ -62,7 +62,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const text = clip(b.text, 120);
     if (!text) return res.status(400).json({ error: "文字を入力してください" });
     prompt = [
-      "この画像（シャンパンボトル用ラベルのデザイン）を、構図・人物・背景はそのまま維持して、文字を追加した完成デザインにしてください。",
+      b.refine
+        ? "この画像（シャンパンボトル用ラベルのデザイン）には、すでに文字が入っています。構図・人物・背景は変えず、文字の部分だけを、以下の内容に合わせて微調整（修正）してください。"
+        : "この画像（シャンパンボトル用ラベルのデザイン）を、構図・人物・背景はそのまま維持して、文字を追加した完成デザインにしてください。",
       `追加する文字（一字一句この通りに、誤字なく）: 「${text}」`,
       LAYOUT[b.layout ?? "auto"] ?? LAYOUT.auto,
       `文字の雰囲気: ${clip(b.style, 200) || "背景・雰囲気に自動で合わせる（華やかで読みやすく、縁取りや輝きを付ける）"}`,
@@ -71,8 +73,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ].join("\n");
   } else {
     prompt = [
-      "1枚目は人物（または被写体・ロゴ）の写真、2枚目以降は背景の雰囲気の参考イメージです。",
-      "人物をそのまま（顔・服装を変えずに）使い、参考イメージの世界観・色味・光の表現で背景を作って、自然に合成した横長のシャンパンボトルラベル用の画像にしてください。",
+      ...(b.refine
+        ? [
+            "この画像（人物と背景を合成した、シャンパンボトルのラベル用の画像）をベースに、構図・人物（顔・服装）・全体の雰囲気はできるだけ維持したまま、以下の指示の部分だけを微調整してください。全面を作り直さないこと。",
+          ]
+        : [
+            "1枚目は人物（または被写体・ロゴ）の写真、2枚目以降は背景の雰囲気の参考イメージです。",
+            "人物をそのまま（顔・服装を変えずに）使い、参考イメージの世界観・色味・光の表現で背景を作って、自然に合成した横長のシャンパンボトルラベル用の画像にしてください。",
+          ]),
       "画像の中に文字・ロゴ・透かしは入れないでください。人物は枠の中央寄りに全身または上半身が切れずに収まるよう配置し、人物の上側に文字を入れる余白を残してください。",
       PRINT_RULES,
       b.colors?.length ? `色味: ${b.colors.map((c) => clip(c, 20)).join("・")}` : "",

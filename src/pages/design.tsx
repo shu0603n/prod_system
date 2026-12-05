@@ -818,6 +818,8 @@ export default function DesignPage() {
   const [textStyle, setTextStyle] = useState("");
   const [textAdv, setTextAdv] = useState(false);
   const refInput = useRef<HTMLInputElement>(null);
+  const [sceneRefine, setSceneRefine] = useState(false); // false=最初から作り直す / true=今の画像を元に微調整
+  const [textRefine, setTextRefine] = useState(false);
   const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [orderDlg, setOrderDlg] = useState(false);
   const [orderImages, setOrderImages] = useState<{ label: string; src: string }[]>([]);
@@ -1268,15 +1270,17 @@ export default function DesignPage() {
     setAiMsg(null);
     let out: HTMLImageElement | null = null;
     try {
-      const images = [dataOf(photo, 1024, true)];
+      const refine = sceneRefine && !!aiScene;
+      const images = refine ? [dataOf(aiScene as HTMLImageElement, 1280, false)] : [dataOf(photo, 1024, true)];
       const ref = refImg ?? bgImage;
-      if (ref) images.push(dataOf(ref, 1024, false));
+      if (!refine && ref) images.push(dataOf(ref, 1024, false));
       const colors = aiColors;
-      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods });
+      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods, refine });
       say(true, "AIで写真と背景を合成しました");
     } catch (e) {
-      try { out = await loadImg(renderBase().toDataURL("image/jpeg", 0.9)); } catch { out = null; }
-      say(false, `AI合成に失敗しました: ${e instanceof Error ? e.message : ""}　→ 写真と背景を重ねた簡易表示にしています`);
+      const keep = sceneRefine && !!aiScene; // 微調整に失敗したときは、今の画像をそのまま残す
+      if (!keep) { try { out = await loadImg(renderBase().toDataURL("image/jpeg", 0.9)); } catch { out = null; } }
+      say(false, `AI合成に失敗しました: ${e instanceof Error ? e.message : ""}　→ ${keep ? "今の画像のままです" : "写真と背景を重ねた簡易表示にしています"}`);
     }
     if (out) { setAiScene(out); setAiFinal(null); }
     setAiBusy("");
@@ -1289,12 +1293,14 @@ export default function DesignPage() {
     setAiBusy("text");
     setAiMsg(null);
     try {
-      const src = base ?? aiScene ?? (await loadImg(renderBase().toDataURL("image/jpeg", 0.9)));
-      const img = await callAi({ mode: "text", images: [dataOf(src, 1280, false)], text, layout, style: textStyle });
+      const refine = textRefine && !!aiFinal && !base;
+      const src = refine ? (aiFinal as HTMLImageElement) : (base ?? aiScene ?? (await loadImg(renderBase().toDataURL("image/jpeg", 0.9))));
+      const img = await callAi({ mode: "text", images: [dataOf(src, 1280, false)], text, layout, style: textStyle, refine });
       setAiFinal(img);
       if (!aiScene && !base) setAiScene(src);
       say(true, "文字を入れた完成画像を作成しました");
     } catch (e) {
+      if (textRefine && aiFinal && !base) { say(false, `AI生成に失敗しました: ${e instanceof Error ? e.message : ""}　→ 今の画像のままです`); setAiBusy(""); return; }
       // AIが使えないときは、通常の文字レイヤーで入れる
       // 黒枠（横130×縦155mm）の内側に収まるよう、文字の幅に合わせて大きさを自動で小さくする
       const preset = { arch: { curve: 110, angle: 0, x: 148.5, y: 78, max: 110 }, rise: { curve: 0, angle: -10, x: 148.5, y: 150, max: 115 }, vertical: { curve: 0, angle: 90, x: 200, y: 122, max: 130 } }[layout];
@@ -1814,7 +1820,17 @@ export default function DesignPage() {
                       <div style={{ padding: "4px 1px" }}>画像を選ぶ</div>
                     </button>
                   </div>
-                  <button onClick={runScene} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "scene" ? "AIが合成中…（30秒〜1分ほど）" : aiScene || aiFinal ? "もう一度AIで合成する" : "AIで写真と背景を合成する"}</button>
+                  {aiScene && (
+                    <div style={{ marginTop: 14 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, background: "#1c1c20", borderRadius: 12, padding: 4 }}>
+                        {([[false, "最初から作り直す"], [true, "この画像を微調整"]] as const).map(([v, l]) => (
+                          <button key={l} aria-pressed={sceneRefine === v} onClick={() => setSceneRefine(v)} style={{ minHeight: 42, borderRadius: 9, border: 0, fontWeight: 800, fontSize: 13, cursor: "pointer", background: sceneRefine === v ? "#3a3220" : "transparent", color: sceneRefine === v ? GOLD : "#d7d1c6" }}>{l}</button>
+                        ))}
+                      </div>
+                      <p style={{ margin: "6px 2px 0", fontSize: 11, color: "#a9a39a" }}>{sceneRefine ? "今の合成画像を元に、プロンプトの内容だけを少し直します（人物・構図は維持）。" : "写真と背景イメージから、新しく合成し直します。"}</p>
+                    </div>
+                  )}
+                  <button onClick={runScene} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "scene" ? "AIが合成中…（30秒〜1分ほど）" : aiScene ? (sceneRefine ? "この画像を微調整する" : "最初から作り直す") : "AIで写真と背景を合成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {aiScene && aiMsg?.ok && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 合成できました。気に入らなければ「もう一度」を押してください。<button onClick={clearAi} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>合成をやめる</button></p>}
                 </div>
@@ -1832,7 +1848,17 @@ export default function DesignPage() {
                   </div>
                   <label htmlFor="textstyle" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>文字の雰囲気・プロンプト（自由入力）</label>
                   <input id="textstyle" value={textStyle} onChange={(e) => setTextStyle(e.target.value)} placeholder="空欄＝背景・雰囲気に自動で合わせる（例：キラキラ輝くゴールド3Dの立体文字）" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
-                  <button onClick={() => runText()} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "text" ? "AIが文字を入れています…（30秒〜1分ほど）" : aiFinal ? "もう一度テキストを反映してAI生成" : "テキストを反映してAI生成"}</button>
+                  {aiFinal && (
+                    <div style={{ marginTop: 14 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, background: "#1c1c20", borderRadius: 12, padding: 4 }}>
+                        {([[false, "最初から作り直す"], [true, "この画像を微調整"]] as const).map(([v, l]) => (
+                          <button key={l} aria-pressed={textRefine === v} onClick={() => setTextRefine(v)} style={{ minHeight: 42, borderRadius: 9, border: 0, fontWeight: 800, fontSize: 13, cursor: "pointer", background: textRefine === v ? "#3a3220" : "transparent", color: textRefine === v ? GOLD : "#d7d1c6" }}>{l}</button>
+                        ))}
+                      </div>
+                      <p style={{ margin: "6px 2px 0", fontSize: 11, color: "#a9a39a" }}>{textRefine ? "今の完成画像を元に、文字の部分だけを直します（人物・背景は維持）。" : "文字を入れる前の画像から、文字を入れ直します。"}</p>
+                    </div>
+                  )}
+                  <button onClick={() => runText()} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "text" ? "AIが文字を入れています…（30秒〜1分ほど）" : aiFinal ? (textRefine ? "この画像の文字を微調整する" : "最初から作り直す") : "テキストを反映してAI生成"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {aiFinal && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 完成しました。<button onClick={() => setAiFinal(null)} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>文字を入れる前に戻す</button></p>}
                 </div>
