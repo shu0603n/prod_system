@@ -66,7 +66,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let prompt: string;
   if (b.mode === "text") {
     const text = clip(b.text, 120);
-    if (!text) return res.status(400).json({ error: "文字を入力してください" });
+    if (!text && !b.refine) return res.status(400).json({ error: "文字を入力してください" });
+    if (b.refine && !clip(b.style, 200)) return res.status(400).json({ error: "修正したい内容をプロンプトに入力してください" });
     prompt = [
       b.refine
         ? [
@@ -76,9 +77,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         : "この画像（シャンパンボトル用ラベルのデザイン）を、構図・人物・背景はピクセル単位でそのまま維持して、文字だけを追加した完成デザインにしてください。文字以外の部分は1枚目と同一にすること。",
       !b.refine && images.length > 1 ? "2枚目は元の人物写真です。人物の顔・服装・被写体は、必ず2枚目と同じ見た目に保つこと（1枚目で変わっていたら2枚目に戻す）。" : "",
       KEEP_RULES,
-      `追加する文字（一字一句この通りに、誤字なく）: 「${text}」`,
-      LAYOUT[b.layout ?? "auto"] ?? LAYOUT.auto,
-      `文字の雰囲気: ${clip(b.style, 200) || "背景・雰囲気に自動で合わせる（華やかで読みやすく、縁取りや輝きを付ける）"}`,
+      // 微調整のときは、文字の内容・配置は1枚目のまま。プロンプトの修正点だけを反映する（二重に適用しない）
+      ...(b.refine
+        ? [`修正の指示（この内容だけを反映し、それ以外の文字・配置・装飾は1枚目のまま）: ${clip(b.style, 200)}`]
+        : [
+            `追加する文字（一字一句この通りに、誤字なく）: 「${text}」`,
+            LAYOUT[b.layout ?? "auto"] ?? LAYOUT.auto,
+            `文字の雰囲気: ${clip(b.style, 200) || "背景・雰囲気に自動で合わせる（華やかで読みやすく、縁取りや輝きを付ける）"}`,
+          ]),
       "人物の顔を隠さないこと。文字はすべて安全エリア（横14%〜86%、縦20%〜91%）の内側に必ず収め、長い文字は小さくするか2行・3行に折り返して、1文字もはみ出させないこと。上部中央の半円状のくぼみ（横42%〜58%、縦16%付近まで）には絶対に重ねない。装飾（縁取り・輝き・影）も含めて安全エリアの内側に収め、余白を残すこと。",
       PRINT_RULES,
     ].join("\n");
@@ -101,8 +107,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           ]),
       "画像の中に文字・ロゴ・透かしは入れないでください。人物は枠の中央寄りに全身または上半身が切れずに収まるよう配置し、人物の上側に文字を入れる余白を残してください。",
       PRINT_RULES,
-      b.colors?.length ? `色味: ${b.colors.map((c) => clip(c, 20)).join("・")}` : "",
-      b.moods?.length ? `雰囲気: ${b.moods.map((c) => clip(c, 20)).join("・")}` : "",
+      !b.refine && b.colors?.length ? `色味: ${b.colors.map((c) => clip(c, 20)).join("・")}` : "",
+      !b.refine && b.moods?.length ? `雰囲気: ${b.moods.map((c) => clip(c, 20)).join("・")}` : "",
       clip(b.prompt, 300) ? `追加の指示: ${clip(b.prompt, 300)}` : "",
     ].filter(Boolean).join("\n");
   }

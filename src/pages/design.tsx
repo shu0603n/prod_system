@@ -1393,7 +1393,9 @@ export default function DesignPage() {
   /** ③ 合成画像 + 文字情報 → 文字入りの完成画像 */
   const runText = async (base?: HTMLImageElement | null) => {
     const text = infoText.trim();
-    if (!text) { flash("文字を入力してください"); return; }
+    const refining = textRefine && !!aiFinal && !base;
+    if (refining && !textStyle.trim()) { flash("修正したい内容をプロンプトに入力してください"); return; }
+    if (!refining && !text) { flash("文字を入力してください"); return; }
     setAiBusy("text");
     setAiMsg(null);
     try {
