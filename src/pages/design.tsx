@@ -1321,15 +1321,11 @@ export default function DesignPage() {
     try {
       const refine = sceneRefine && !!aiScene;
       const images = refine ? [dataOf(aiScene as HTMLImageElement, 1280, false), dataOf(photo, 1024, true)] : [layoutOf(photo)];
-      let ref: CanvasImageSource | null = refImg ?? bgImage;
-      if (!ref && !refine) { // 選択した背景イメージ（テイスト）も参考画像として渡す
-        const c = document.createElement("canvas");
-        drawLabel(c, { taste, extend, fit, photo: null, blankPhoto: true, zoom: 1, offX: 0, offY: 0, texts: [], bgImage: null, bgZoom: 1, bgOffX: 0, bgOffY: 0, bgColor, overflow, guides: false, layer: "all" });
-        ref = c;
-      }
-      if (!refine && ref) images.push(dataOf(ref as HTMLImageElement, 1024, false));
+      const ref = refImg ?? bgImage; // 画像を選んだときだけ画像を渡す。テイストを選んだときはイメージ（言葉）だけ渡す
+      if (!refine && ref) images.push(dataOf(ref, 1024, false));
+      const tasteHint = !refine && !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
       const colors = aiColors;
-      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods, refine, placed: !refine });
+      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods, refine, placed: !refine, tasteHint });
       say(true, "AIで写真と背景を合成しました");
     } catch (e) {
       const keep = sceneRefine && !!aiScene; // 微調整に失敗したときは、今の画像をそのまま残す

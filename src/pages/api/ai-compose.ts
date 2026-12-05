@@ -61,7 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (recent.length >= 20) return res.status(429).json({ error: "しばらくしてからもう一度お試しください" });
   hits.set(ip, [...recent, now]);
 
-  const b = (req.body ?? {}) as { mode?: string; images?: string[]; prompt?: string; text?: string; layout?: string; placed?: boolean; colors?: string[]; moods?: string[]; style?: string; refine?: boolean };
+  const b = (req.body ?? {}) as { mode?: string; images?: string[]; prompt?: string; text?: string; layout?: string; placed?: boolean; tasteHint?: string; colors?: string[]; moods?: string[]; style?: string; refine?: boolean };
   const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
   const images = (Array.isArray(b.images) ? b.images : []).slice(0, MAX_IMAGES);
   if (!images.length) return res.status(400).json({ error: "画像がありません" });
@@ -95,11 +95,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           ]
         : [
             b.placed
-              ? "1枚目は、人物（被写体）がすでにボトルラベルの正しい位置に配置済みのレイアウト画像です。周囲の灰色の部分や元写真の背景は、まだ作っていない背景です。2枚目以降は背景の雰囲気の参考イメージです。"
+              ? "1枚目は、人物（被写体）がすでにボトルラベルの正しい位置に配置済みのレイアウト画像です。周囲の灰色の部分や元写真の背景は、まだ作っていない背景です。" + (images.length > 1 ? "2枚目以降は背景の雰囲気の参考イメージです。" : "")
               : "1枚目は人物（または被写体・ロゴ）の写真、2枚目以降は背景の雰囲気の参考イメージです。",
             ...(b.placed ? ["【位置の厳守】1枚目の人物の位置・大きさ・切り取り範囲は絶対に変えない。人物を拡大・縮小・移動・トリミングしない。特に人物の頭頂部・髪の一番上の位置を、1枚目より上に動かさない。変えるのは周囲の背景（灰色部分と元の背景）だけで、人物の外側の背景を2枚目の世界観で描き込む。"] : []),
-            "2枚目の背景イメージの色・模様・質感・雰囲気・光を最優先で忠実に反映して背景を作ること（無視して別の背景にしない）。",
-            "人物をそのまま（顔・服装を変えずに）使い、参考イメージの世界観・色味・光の表現で背景だけを作って、自然に合成した横長のシャンパンボトルラベル用の画像にしてください。参考イメージに写っている人物の顔や特徴を、1枚目の人物に混ぜないこと。",
+            images.length > 1 ? "2枚目の背景イメージの色・模様・質感・雰囲気・光を最優先で忠実に反映して背景を作ること（無視して別の背景にしない）。" : clip(b.tasteHint, 80) ? `背景イメージ（参考画像なし。このイメージと色味で背景を作る）: ${clip(b.tasteHint, 80)}` : "",
+            "人物をそのまま（顔・服装を変えずに）使い、指定された背景イメージの世界観・色味・光の表現で背景だけを作って、自然に合成した横長のシャンパンボトルラベル用の画像にしてください。参考イメージに写っている人物の顔や特徴を、1枚目の人物に混ぜないこと。",
             KEEP_RULES,
           ]),
       "画像の中に文字・ロゴ・透かしは入れないでください。人物は枠の中央寄りに全身または上半身が切れずに収まるよう配置し、人物の上側に文字を入れる余白を残してください。",
