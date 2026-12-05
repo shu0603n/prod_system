@@ -31,7 +31,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     form.append("background", "transparent");
     form.append("output_format", "png");
     form.append("quality", "high");
-    form.append("input_fidelity", "high");
     let r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     if (r.status === 400) {
       // モデルによっては一部の指定（透過・入力忠実度）に対応していないので、最小限の指定でもう一度試す

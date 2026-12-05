@@ -21,15 +21,10 @@ export async function listImageModels(key: string): Promise<string[] | null> {
   }
 }
 
-/** 使うモデルを返す。見つからないときは null（呼び出し側で分かりやすいエラーにする） */
-export async function pickImageModel(key: string): Promise<string | null> {
-  const forced = process.env.OPENAI_IMAGE_MODEL?.trim();
-  if (forced) return forced;
-  const ids = await listImageModels(key);
-  if (ids === null) return DEFAULT_IMAGE_MODEL; // 一覧を取れないときは実績のあるモデルで試す
-  for (const m of PREFER) if (ids.includes(m)) return m;
-  const any = ids.find((id) => /^(gpt|chatgpt)-image/.test(id));
-  return any ?? DEFAULT_IMAGE_MODEL; // 一覧に無くても、まず実績のあるモデルで試す
+/** 使うモデル。エモリスエージェントと同じ gpt-image-2.5-flare を固定で使う（環境変数 OPENAI_IMAGE_MODEL があればそれを優先） */
+export async function pickImageModel(_key: string): Promise<string | null> {
+  void _key;
+  return process.env.OPENAI_IMAGE_MODEL?.trim() || DEFAULT_IMAGE_MODEL;
 }
 
 export const NO_IMAGE_MODEL = "このOpenAIキーでは画像生成モデルが使えません。OpenAIの管理画面で、キーのプロジェクトに画像モデル（gpt-image系）の利用を許可するか、組織の認証（Verify Organization）を行ってください。";
