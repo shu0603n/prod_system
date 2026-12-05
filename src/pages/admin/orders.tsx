@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import StepDialog, { STEPS, stepFor, type StepKey } from "../../components/admin/StepDialog";
 import PaymentDialog from "../../components/admin/PaymentDialog";
+import { DesignImage, GuideSwitch } from "../../components/admin/DesignImage";
 import InvoiceDialog from "../../components/admin/InvoiceDialog";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
 import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
@@ -35,6 +36,7 @@ export default function OrdersPage() {
   const [view, setView] = useState<AdminOrder | null>(null);
   const [msg, setMsg] = useState("");
   const [adding, setAdding] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [inv, setInv] = useState<AdminOrder | null>(null);
   const [pay, setPay] = useState<AdminOrder | null>(null);
   const [stepDlg, setStepDlg] = useState<{ order: AdminOrder; step: StepKey } | null>(null);
@@ -279,12 +281,14 @@ export default function OrdersPage() {
               <h2 className="adm-h2">{view.no}　{view.customer}</h2>
               <button className="adm-btn sm" onClick={() => setView(null)}>閉じる</button>
             </div>
-            <div style={{ fontSize: 12, color: "#77878f", marginBottom: 14 }}>文字: {view.design.summary || "（なし）"}</div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+              <span style={{ fontSize: 12, color: "#77878f" }}>文字: {view.design.summary || "（なし）"}</span>
+              <GuideSwitch on={guide} setOn={setGuide} />
+            </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(260px,1fr))", gap: 14 }}>
               {IMAGES.map(([k, label, ext]) => (
                 <figure key={k} style={{ margin: 0 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={view.design?.[k]} alt={label} style={{ width: "100%", display: "block", borderRadius: 8, border: "1px solid #dbe6eb", background: "repeating-conic-gradient(#eef3f6 0 25%,#fff 0 50%) 0 0/16px 16px" }} />
+                  <DesignImage src={view.design?.[k]} alt={label} guide={guide} />
                   <figcaption style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, marginTop: 6 }}>
                     <b>{label}</b>
                     <a href={view.design?.[k]} download={`${view.no}-${label}.${ext}`} className="adm-btn sm pri">ダウンロード</a>

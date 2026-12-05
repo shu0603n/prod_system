@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import AdminLayout, { IconSvg } from "../../../components/admin/AdminLayout";
+import { DesignImage, GuideSwitch } from "../../../components/admin/DesignImage";
 import OrderForm, { toInput, type OrderInput } from "../../../components/admin/OrderForm";
 import { STATUS_LIST, statusOf, type AdminOrder } from "../../../lib/adminOrders";
 import { makeZip } from "../../../lib/zip";
@@ -19,6 +20,7 @@ export default function OrderDetail() {
   const [o, setO] = useState<AdminOrder | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "none">("loading");
   const [msg, setMsg] = useState("");
+  const [guide, setGuide] = useState(false);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(id)) return;
@@ -122,15 +124,17 @@ export default function OrderDetail() {
             />
           </div>
           <div className="adm-card" style={{ padding: 20 }}>
-            <h2 className="adm-h2">デザイン画像</h2>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <h2 className="adm-h2">デザイン画像</h2>
+              {o.design && <GuideSwitch on={guide} setOn={setGuide} />}
+            </div>
             {o.design ? (
               <>
                 <div style={{ fontSize: 12, color: "#77878f", marginBottom: 12 }}>文字: {o.design.summary || "（なし）"}</div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 14 }}>
                   {IMAGES.map(([k, label, ext]) => (
                     <figure key={k} style={{ margin: 0 }}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={o.design?.[k]} alt={label} style={{ width: "100%", display: "block", borderRadius: 8, border: "1px solid #dbe6eb", background: "repeating-conic-gradient(#eef3f6 0 25%,#fff 0 50%) 0 0/16px 16px" }} />
+                      <DesignImage src={o.design?.[k]} alt={label} guide={guide} />
                       <figcaption style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, marginTop: 6 }}>
                         <b>{label}</b>
                         <a href={o.design?.[k]} download={`${o.no}-${label}.${ext}`} className="adm-btn sm pri">ダウンロード</a>
