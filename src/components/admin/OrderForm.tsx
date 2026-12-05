@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CustomerPicker, { type CustomerLite } from "./CustomerPicker";
 import { emptyItem, type ItemInput } from "../../lib/orderItems";
 import { ORDER_COLUMNS, ORDER_OPTIONS, STATUS_LIST, type AdminOrder } from "../../lib/adminOrders";
 
@@ -13,7 +14,6 @@ const FORM_GROUPS: { title: string; icon: string; keys: string[] }[] = [
 ];
 
 export type OrderInput = Record<string, string | boolean | string[] | ItemInput[]>;
-type CustomerLite = { id: number; name: string; storeName: string; tel: string; postalCode: string; address: string; media: string };
 
 const SKIP = new Set(["orderCount", "bottleType", "qty", "led", "swarovski", "neckLabel", "capLabel", "acrylicKeychain", "tablePop"]); // 発注回数は自動計算（入力不可）
 
@@ -42,6 +42,7 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [customers, setCustomers] = useState<CustomerLite[]>([]);
+  const [picker, setPicker] = useState(false);
   const [upMsg, setUpMsg] = useState("");
   const [drag, setDrag] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,12 +120,17 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
             );
           if (c.kind === "customer")
             return (
-              <label key={k} style={row}>{c.label}
-                <select style={inp} value={String(v.customerId ?? "")} onChange={(e) => pickCustomer(e.target.value)}>
-                  <option value="">紐づけなし</option>
-                  {customers.map((x) => <option key={x.id} value={x.id}>{x.name}{x.storeName ? `（${x.storeName}）` : ""}</option>)}
-                </select>
-              </label>
+              <div key={k} style={row}>{c.label}
+                {(() => {
+                  const cur = customers.find((x) => String(x.id) === String(v.customerId ?? ""));
+                  return (
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                      <span style={{ ...inp, display: "flex", alignItems: "center", flex: "1 1 160px", width: "auto", color: cur ? "#1b2124" : "#9caeb8", fontWeight: cur ? 700 : 400 }}>{cur ? `${cur.name}${cur.storeName ? `（${cur.storeName}）` : ""}` : "紐づけなし"}</span>
+                      <button type="button" className="adm-btn" onClick={() => setPicker(true)}>{cur ? "変更" : "アカウントを選ぶ"}</button>
+                    </div>
+                  );
+                })()}
+              </div>
             );
           if (c.kind === "files")
             return (
@@ -188,6 +194,7 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
         setBusy(false);
       }}
     >
+      {picker && <CustomerPicker customers={customers} currentId={String(v.customerId ?? "")} onPick={pickCustomer} onClose={() => setPicker(false)} />}
       <div style={{ display: "grid", gap: 16 }}>
         {FORM_GROUPS.map((g) => {
           const hasItems = g.keys.includes("__items");
