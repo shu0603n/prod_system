@@ -1972,7 +1972,7 @@ export default function DesignPage() {
                   {nextAction.edit && (
                     <button onClick={nextAction.edit.run} style={{ flex: "0 0 32%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 15, cursor: "pointer" }}>{nextAction.edit.label}</button>
                   )}
-                  <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading" || (!textDone && !ready && sheetOpen)} style={{ ...btnGold, flex: 1, height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : !textDone && !ready ? 0.4 : 1, filter: !textDone && !ready ? "grayscale(1)" : "none" }}>
+                  <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading" || (!textDone && !ready && sheetOpen)} style={{ ...btnGold, flex: 1, height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : !textDone && !ready && sheetOpen ? 0.4 : 1, filter: !textDone && !ready && sheetOpen ? "grayscale(1)" : "none" }}>
                     {nextAction.label}
                   </button>
                 </div>
