@@ -1952,6 +1952,10 @@ export default function DesignPage() {
                 role="img"
                 aria-label="A4横 297mm×210mm のラベル。元画像の上に推奨サイズガイドを重ねた表示"
                 style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: aiFinal && !sheetOpen ? "none" : "pan-y" }}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onPointerCancel={onUp}
               />
               <canvas
                 ref={guideCanvas}
