@@ -942,7 +942,7 @@ export default function DesignPage() {
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const act = activeRef.current;
     const adjOn = adjRef.current.on; // 作成した画像の拡大縮小・移動
-    if (!act && !adjOn) return;
+    if (!adjOn) return; // 移動・ピンチできるのは、AIで作成した画像だけ
     (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
