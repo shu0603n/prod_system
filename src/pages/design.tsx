@@ -32,7 +32,7 @@ const TASTES = [
 
 // 3Dプレビューの背景色の選択肢
 const SCENE_BGS: [string, string][] = [
-  ["#f0f0f0", "ライトグレー"], ["#ffffff", "ホワイト"], ["#1a1a1f", "ブラック"], ["#ffd9e8", "ピンク"],
+  ["#f0f0f0", "ライトグレー"], ["#ffffff", "ホワイト"], ["#000000", "ブラック"], ["#ffd9e8", "ピンク"],
   ["#f3e6c8", "ベージュ"], ["#d8efe3", "ミント"], ["#d9e6fa", "ブルー"], ["#1f2b4d", "ネイビー"],
 ];
 
@@ -791,7 +791,7 @@ export default function DesignPage() {
   const [bgOffX, setBgOffX] = useState(0);
   const [bgOffY, setBgOffY] = useState(0);
   const [bgColor, setBgColor] = useState<string | null>(null);
-  const [sceneBg, setSceneBg] = useState("#f0f0f0");
+  const [sceneBg, setSceneBg] = useState("#000000");
   const [orderDlg, setOrderDlg] = useState(false);
   const [orderName, setOrderName] = useState("");
   const [orderQty, setOrderQty] = useState(1);
