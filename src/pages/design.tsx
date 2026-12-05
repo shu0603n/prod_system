@@ -815,7 +815,7 @@ export default function DesignPage() {
   const [aiMoods, setAiMoods] = useState<string[]>([]);
   const [refImg, setRefImg] = useState<HTMLImageElement | null>(null); // 背景イメージ（参考画像）
   const [infoText, setInfoText] = useState("");
-  const [layout, setLayout] = useState<"arch" | "rise" | "vertical">("arch");
+  const [layout, setLayout] = useState<"" | "arch" | "rise" | "vertical">("");
   const [textStyle, setTextStyle] = useState("");
   const [textAdv, setTextAdv] = useState(false);
   const refInput = useRef<HTMLInputElement>(null);
@@ -1353,7 +1353,7 @@ export default function DesignPage() {
       if (textRefine && aiFinal && !base) { say(false, `AI生成に失敗しました: ${e instanceof Error ? e.message : ""}　→ 今の画像のままです`); setAiBusy(""); return; }
       // AIが使えないときは、通常の文字レイヤーで入れる
       // 黒枠（横130×縦155mm）の内側に収まるよう、文字の幅に合わせて大きさを自動で小さくする
-      const preset = { arch: { curve: 110, angle: 0, x: 148.5, y: 78, max: 110 }, rise: { curve: 0, angle: -10, x: 148.5, y: 150, max: 115 }, vertical: { curve: 0, angle: 90, x: 200, y: 122, max: 130 } }[layout];
+      const preset = { arch: { curve: 110, angle: 0, x: 148.5, y: 78, max: 110 }, rise: { curve: 0, angle: -10, x: 148.5, y: 150, max: 115 }, vertical: { curve: 0, angle: 90, x: 200, y: 122, max: 130 } }[layout || "arch"];
       const mctx = document.createElement("canvas").getContext("2d");
       let size = 14;
       if (mctx) {
@@ -1924,10 +1924,10 @@ export default function DesignPage() {
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>文字は黒枠（横130×縦155mm）の内側・貼り合わせ／ネックシール／底の外に入るよう、AIに指示します。</p>
                   <label htmlFor="infotext" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>テキスト入力</label>
                   <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置</div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置（未選択ならAIにおまかせ。もう一度押すと解除）</div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
                     {([["arch", "頭の上にアーチ", "⌒"], ["rise", "右上がり", "↗"], ["vertical", "右側に縦書き", "縦"]] as const).map(([v, l, g]) => (
-                      <button key={v} aria-pressed={layout === v} onClick={() => { setLayout(v); resetFrom("text"); }} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
+                      <button key={v} aria-pressed={layout === v} onClick={() => { setLayout(layout === v ? "" : v); resetFrom("text"); }} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
                     ))}
                   </div>
                   <label htmlFor="textstyle" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>文字の雰囲気・プロンプト（自由入力）</label>
