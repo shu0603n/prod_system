@@ -94,7 +94,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       色味: b.colors?.length ? `色味: ${b.colors.slice(0, 6).map((c) => clip(c, 20)).join("・")}` : "",
       雰囲気: b.moods?.length ? `雰囲気: ${b.moods.map((c) => clip(c, 20)).join("・")}` : "",
       イメージ: clip(b.prompt, 300) ? `イメージ: ${clip(b.prompt, 300)}` : "",
-      文字: text ? `文字: 「${text}」を一字一句この通りに、大きく装飾的なデザイン文字で入れる。文字は被写体の顔を隠さず、重要な部分は中央の枠の近くに収める。` : "文字は入れない。",
+      文字: text ? `文字: 「${text}」を一字一句この通りに、大きく装飾的なデザイン文字で入れる。文字は被写体の顔を隠さず、重要な部分は中央の枠の近くに収める。${b.layout && LAYOUT[b.layout] ? `文字の配置: ${LAYOUT[b.layout]}（ただし黒い四角からはみ出さない）。` : ""}${clip(b.style, 200) ? `文字の雰囲気: ${clip(b.style, 200)}。` : ""}` : "文字は入れない。",
       方向性: clip(b.tasteHint, 80) ? `パターンの方向性: ${clip(b.tasteHint, 80)}` : "",
     });
   } else if (b.mode === "text") {

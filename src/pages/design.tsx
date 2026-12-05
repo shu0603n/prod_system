@@ -1393,7 +1393,7 @@ export default function DesignPage() {
       const imgs = [dataOf(guide, 1280, false), dataOf(photo, 1024, true)];
       if (ref) imgs.push(dataOf(ref, 1024, false));
       const tasteHint = !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
-      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
+      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), layout, style: textStyle, tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
       setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false);
       setSheetOpen(false);
       say(true, "AIで画像を作成しました");
@@ -1974,6 +1974,14 @@ export default function DesignPage() {
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>ラベルに入れる文字を入力します。AIが背景に合わせてデザインして入れます。</p>
                   <label htmlFor="infotext" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>テキスト入力</label>
                   <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置（未選択ならAIにおまかせ。もう一度押すと解除）</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
+                    {([["arch", "頭の上にアーチ", "⌒"], ["rise", "右上がり", "↗"], ["vertical", "右側に縦書き", "縦"]] as const).map(([v, l, g]) => (
+                      <button key={v} aria-pressed={layout === v} onClick={() => setLayout(layout === v ? "" : v)} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
+                    ))}
+                  </div>
+                  <label htmlFor="textstyle" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の雰囲気・プロンプト（自由入力）</label>
+                  <input id="textstyle" value={textStyle} onChange={(e) => setTextStyle(e.target.value)} placeholder="空欄＝背景・雰囲気に自動で合わせる（例：キラキラ輝くゴールド3Dの立体文字）" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                 </div>
               )}
