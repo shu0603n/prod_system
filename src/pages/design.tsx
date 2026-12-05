@@ -2029,11 +2029,6 @@ export default function DesignPage() {
           </section>
 
 
-          {tab === "2d" && (
-            <button style={{ ...btnGold, width: "100%", height: 56, fontSize: 17, marginTop: 28 }} onClick={goTo3D}>
-              デザインを確定して3Dで確認 ›
-            </button>
-          )}
         </div>
         {orderDlg && (
           <div data-scroll-ok style={{ position: "fixed", inset: 0, zIndex: 120, background: "#fff", color: "#222", overflowY: "auto", overscrollBehavior: "contain" }}>
