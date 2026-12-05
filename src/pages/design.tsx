@@ -1984,6 +1984,8 @@ export default function DesignPage() {
                   <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>プロンプト（自由入力）</label>
                   <input id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例：夜空に打ち上がる花火と金箔が舞う華やかな背景" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
                   
+                  {!(aiScene && sceneRefine) && (
+                  <>
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（複数選択可）</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 6))} style={chip(aiColors.includes(c))}>{c}</button>)}
@@ -2006,6 +2008,8 @@ export default function DesignPage() {
                       <div style={{ padding: "4px 1px" }}>画像を選ぶ</div>
                     </button>
                   </div>
+                  </>
+                  )}
                   {aiScene && (
                     <div style={{ marginTop: 14 }}>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, background: "#1c1c20", borderRadius: 12, padding: 4 }}>
@@ -2024,6 +2028,8 @@ export default function DesignPage() {
               {panel === "text" && (
                 <div>
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>文字は黒枠（横130×縦155mm）の内側・貼り合わせ／ネックシール／底の外に入るよう、AIに指示します。</p>
+                  {!(aiFinal && textRefine) && (
+                  <>
                   <label htmlFor="infotext" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>テキスト入力</label>
                   <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置（未選択ならAIにおまかせ。もう一度押すと解除）</div>
@@ -2032,6 +2038,8 @@ export default function DesignPage() {
                       <button key={v} aria-pressed={layout === v} onClick={() => { setLayout(layout === v ? "" : v); resetFrom("text"); }} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
                     ))}
                   </div>
+                  </>
+                  )}
                   <label htmlFor="textstyle" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>文字の雰囲気・プロンプト（自由入力）</label>
                   <input id="textstyle" value={textStyle} onChange={(e) => setTextStyle(e.target.value)} placeholder="空欄＝背景・雰囲気に自動で合わせる（例：キラキラ輝くゴールド3Dの立体文字）" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
                   {aiFinal && (
