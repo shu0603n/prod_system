@@ -1081,7 +1081,7 @@ export default function DesignPage() {
       ctx.fillRect(SIDE_W * m, c.height - BOTTOM_H * m, c.width - SIDE_W * 2 * m, BOTTOM_H * m);
       ctx.restore();
     }
-    if (c && ctx) {
+    if (c && ctx && (aiFinal || aiScene)) { // 透かしも、AIで作成した画像にだけ
       ctx.save();
       ctx.fillStyle = "rgba(255,255,255,.2)";
       ctx.strokeStyle = "rgba(0,0,0,.18)";
