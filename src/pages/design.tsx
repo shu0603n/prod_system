@@ -802,13 +802,6 @@ export default function DesignPage() {
   const [bgColor, setBgColor] = useState<string | null>(null);
   const sceneBg = "#000000"; // 3Dプレビューの背景は黒固定
   const [sheet3d, setSheet3d] = useState(false); // 3Dのボトルの色モーダル
-  const [full3d, setFull3d] = useState(false); // 3Dの全画面表示
-  useEffect(() => {
-    if (!full3d) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setFull3d(false); window.setTimeout(() => window.dispatchEvent(new Event("resize")), 60); } };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [full3d]);
   // ---- AI合成（①写真 → ②背景と合成 → ③文字を入れて完成）----
   const [aiBusy, setAiBusy] = useState<"" | "scene" | "text">("");
   const [aiScene, setAiScene] = useState<HTMLImageElement | null>(null); // ② 写真+背景の合成画像（文字なし）
@@ -2011,22 +2004,16 @@ export default function DesignPage() {
           {/* ===== 3D（/bottle-maker と同じ three.js ボトル）===== */}
           <section hidden={tab !== "3d"}>
             {/* 2Dと同じ形式: 上に固定のプレビュー（同じサイズ）、下に固定のボタンとモーダル */}
-            <div style={{ position: full3d ? "static" : "sticky", top: headerH, zIndex: 20, background: "#0d0d0f", padding: "6px 0" }}>
-              <div id="bottleContainer" style={full3d
-                ? { position: "fixed", inset: 0, zIndex: 300, background: sceneBg, overflow: "hidden", touchAction: "none" }
-                : { position: "relative", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, borderRadius: 4, overflow: "hidden", background: sceneBg }}>
+            {/* 画面いっぱい（ヘッダーの下からフッターまで）に3Dを表示する */}
+            <div style={{ height: `calc(100dvh - ${headerH}px - 64px - env(safe-area-inset-bottom))`, minHeight: 320 }}>
+              <div id="bottleContainer" style={{ position: "fixed", left: 0, right: 0, top: headerH, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 20, background: sceneBg, overflow: "hidden", touchAction: "none" }}>
                 <canvas id="bottleCanvas" style={{ width: "100%", height: "100%", display: "block" }} />
                 <div id="loadingIndicator" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#ddd", fontSize: 14 }}>
                   {threeError || "読み込み中..."}
                 </div>
-                <button
-                  aria-label={full3d ? "全画面を閉じる" : "全画面で表示"}
-                  onClick={() => { setFull3d((v) => !v); window.setTimeout(() => window.dispatchEvent(new Event("resize")), 60); }}
-                  style={{ position: "absolute", right: 8, top: full3d ? "calc(8px + env(safe-area-inset-top))" : 8, zIndex: 2, height: 36, padding: "0 12px", borderRadius: 999, border: "1px solid #ffffff55", background: "rgba(0,0,0,.55)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                >{full3d ? "✕ 閉じる" : "⛶ 全画面"}</button>
+                <p style={{ position: "absolute", left: 0, right: 0, bottom: 6, textAlign: "center", fontSize: 11, color: "#a9a39a", margin: 0, pointerEvents: "none" }}>ドラッグで回転・ホイール/ピンチで拡大縮小</p>
               </div>
             </div>
-            <p style={{ textAlign: "center", fontSize: 11, color: "#a9a39a", margin: "6px 0 0" }}>ドラッグで回転・ホイール/ピンチで拡大縮小</p>
 
             <input id="labelUpload" type="file" accept="image/*" hidden />
 
@@ -2034,7 +2021,7 @@ export default function DesignPage() {
             <div
               role="dialog"
               aria-label="ボトルの色"
-              style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: tab === "3d" && sheet3d && !full3d ? "block" : "none", animation: "sheetUp .22s ease-out" }}
+              style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: tab === "3d" && sheet3d ? "block" : "none", animation: "sheetUp .22s ease-out" }}
             >
               <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px" }}>
@@ -2065,7 +2052,7 @@ export default function DesignPage() {
             </div>
 
             {/* 下の固定ボタン */}
-            {tab === "3d" && !full3d && (
+            {tab === "3d" && (
               <nav aria-label="3Dメニュー" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}>
                 <div style={{ maxWidth: 560, margin: "0 auto", padding: "8px 16px", display: "flex", gap: 8 }}>
                   <button onClick={() => setSheet3d((v) => !v)} aria-expanded={sheet3d} style={{ flex: "0 0 30%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: sheet3d ? GOLD : "none", color: sheet3d ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>ボトルの色</button>
