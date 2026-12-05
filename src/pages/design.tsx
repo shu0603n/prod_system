@@ -62,7 +62,7 @@ const LABELS = [
 ];
 
 type Tab = "2d" | "3d";
-type Panel = "upload" | "ai" | "text";
+type Panel = "upload" | "ai" | "text" | "auto";
 
 interface TextItem {
   text: string;
@@ -806,6 +806,18 @@ export default function DesignPage() {
   const [bgOffY, setBgOffY] = useState(0);
   const [bgColor, setBgColor] = useState<string | null>(null);
   const [sceneBg, setSceneBg] = useState("#000000");
+  // ---- AI合成（①写真 → ②背景と合成 → ③文字を入れて完成）----
+  const [aiBusy, setAiBusy] = useState<"" | "scene" | "text">("");
+  const [aiScene, setAiScene] = useState<HTMLImageElement | null>(null); // ② 写真+背景の合成画像（文字なし）
+  const [aiFinal, setAiFinal] = useState<HTMLImageElement | null>(null); // ③ 文字入りの完成画像
+  const [aiColors, setAiColors] = useState<string[]>([]);
+  const [aiMoods, setAiMoods] = useState<string[]>([]);
+  const [refImg, setRefImg] = useState<HTMLImageElement | null>(null); // 背景イメージ（参考画像）
+  const [infoText, setInfoText] = useState("");
+  const [layout, setLayout] = useState<"arch" | "rise" | "vertical">("arch");
+  const [textStyle, setTextStyle] = useState("");
+  const [textAdv, setTextAdv] = useState(false);
+  const refInput = useRef<HTMLInputElement>(null);
   const [orderDlg, setOrderDlg] = useState(false);
   const [orderImages, setOrderImages] = useState<{ label: string; src: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -828,6 +840,17 @@ export default function DesignPage() {
   const shownTexts = hideText ? [] : texts;
   const [hidePhoto, setHidePhoto] = useState(false);
   const shownPhoto = hidePhoto ? null : photo;
+  // 画面に出す内容。AI合成があるときは合成画像をそのまま全面に出す（写真・文字は合成済み）
+  const aiOn = !!(aiScene || aiFinal);
+  const aiView = {
+    bg: aiFinal ?? aiScene ?? bgImage,
+    photo: aiOn ? null : shownPhoto,
+    blank: aiOn ? true : hidePhoto,
+    texts: aiFinal ? [] : shownTexts,
+    bgZoom: aiOn ? 1 : bgZoom / 100,
+    bgOffX: aiOn ? 0 : bgOffX,
+    bgOffY: aiOn ? 0 : bgOffY,
+  };
   const guideCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
@@ -937,8 +960,8 @@ export default function DesignPage() {
 
   const render = useCallback(() => {
     if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo: shownPhoto, blankPhoto: hidePhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
-  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
+      drawLabel(labelCanvas.current, { taste, extend, fit, photo: aiView.photo, blankPhoto: aiView.blank, zoom: zoom / 100, offX, offY, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY, bgColor, overflow, guides: false });
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal]);
 
   // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）。内容が変わるのは ON/OFF のときだけ
   useEffect(() => {
@@ -1136,9 +1159,9 @@ export default function DesignPage() {
   // フォント選択中のライブプレビュー
   useEffect(() => {
     if (!fontPicker || !fontPrev.current) return;
-    drawLabel(fontPrev.current, { taste, extend, fit, photo: shownPhoto, blankPhoto: hidePhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
+    drawLabel(fontPrev.current, { taste, extend, fit, photo: aiView.photo, blankPhoto: aiView.blank, zoom: zoom / 100, offX, offY, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY, bgColor, overflow, guides: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontPicker, taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
+  }, [fontPicker, taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal]);
 
   // 背景画像の生成（AI API → 未設定なら簡易生成）
   const generateBg = useCallback(async () => {
@@ -1202,13 +1225,100 @@ export default function DesignPage() {
     img.src = cands[i];
   };
 
+  // ---------- AI合成 ----------
+  const loadImg = (url: string) => new Promise<HTMLImageElement>((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error("画像を読み込めませんでした")); i.src = url; });
+  const dataOf = (src: HTMLCanvasElement | HTMLImageElement, max: number, png: boolean) => {
+    const w = src instanceof HTMLImageElement ? src.naturalWidth || src.width : src.width;
+    const h = src instanceof HTMLImageElement ? src.naturalHeight || src.height : src.height;
+    const k = Math.min(1, max / Math.max(w, h));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k));
+    c.height = Math.max(1, Math.round(h * k));
+    const x = c.getContext("2d");
+    if (!x) throw new Error("canvas");
+    if (!png) { x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height); }
+    x.drawImage(src, 0, 0, c.width, c.height);
+    return png ? c.toDataURL("image/png") : c.toDataURL("image/jpeg", 0.9);
+  };
+  /** 文字なし・現在の写真と背景だけの画像（AI未設定のときの簡易合成にも使う） */
+  const renderBase = () => {
+    const c = document.createElement("canvas");
+    drawLabel(c, { taste, extend, fit, photo: hidePhoto ? null : photo, blankPhoto: hidePhoto, zoom: zoom / 100, offX, offY, texts: [], bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer: "all" });
+    return c;
+  };
+  const callAi = async (body: Record<string, unknown>) => {
+    const r = await fetch("/api/ai-compose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = (await r.json().catch(() => ({}))) as { image?: string; error?: string };
+    if (!r.ok || !j.image) throw new Error(j.error ?? "生成に失敗しました");
+    return loadImg(j.image);
+  };
+  const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(""), 4500); };
+  /** ② 写真 + 背景イメージ → 合成画像 */
+  const runScene = async (): Promise<HTMLImageElement | null> => {
+    if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください"); setPanel("upload"); return null; }
+    setAiBusy("scene");
+    let out: HTMLImageElement | null = null;
+    try {
+      const images = [dataOf(photo, 1024, true)];
+      const ref = refImg ?? bgImage;
+      if (ref) images.push(dataOf(ref, 1024, false));
+      const colors = aiColors;
+      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods });
+      flash("AIで写真と背景を合成しました");
+    } catch (e) {
+      try { out = await loadImg(renderBase().toDataURL("image/jpeg", 0.9)); } catch { out = null; }
+      flash(`${e instanceof Error ? e.message : "AI合成に失敗しました"}（写真と背景を重ねた簡易表示にしています）`);
+    }
+    if (out) { setAiScene(out); setAiFinal(null); }
+    setAiBusy("");
+    return out;
+  };
+  /** ③ 合成画像 + 文字情報 → 文字入りの完成画像 */
+  const runText = async (base?: HTMLImageElement | null) => {
+    const text = infoText.trim();
+    if (!text) { flash("文字を入力してください"); return; }
+    setAiBusy("text");
+    try {
+      const src = base ?? aiScene ?? (await loadImg(renderBase().toDataURL("image/jpeg", 0.9)));
+      const img = await callAi({ mode: "text", images: [dataOf(src, 1280, false)], text, layout, style: textStyle });
+      setAiFinal(img);
+      if (!aiScene && !base) setAiScene(src);
+      flash("文字を入れた完成画像を作成しました");
+    } catch (e) {
+      // AIが使えないときは、通常の文字レイヤーで入れる
+      const preset = { arch: { curve: 110, angle: 0, x: 148.5, y: 78 }, rise: { curve: 0, angle: -10, x: 148.5, y: 150 }, vertical: { curve: 0, angle: 90, x: 232, y: 105 } }[layout];
+      setTexts((a) => a.map((t, i) => (i === 0 ? { ...t, text, size: 14, ...preset, visible: true } : { ...t, text: "" })));
+      setHideText(false);
+      setAiFinal(null);
+      flash(`${e instanceof Error ? e.message : "AI生成に失敗しました"}（通常の文字として入れました）`);
+    }
+    setAiBusy("");
+  };
+  const runAuto = async () => {
+    const scene = await runScene();
+    if (scene && infoText.trim()) await runText(scene);
+  };
+  const clearAi = () => { setAiScene(null); setAiFinal(null); };
+  const pickRef = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    const i = new Image();
+    i.onload = () => setRefImg(i);
+    i.src = URL.createObjectURL(f);
+  };
+  const toggleIn = (arr: string[], v: string, max: number) => (arr.includes(v) ? arr.filter((x) => x !== v) : arr.length >= max ? [...arr.slice(1), v] : [...arr, v]);
+
   // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
   const registerDesign = useCallback((extra: Record<string, unknown>): Promise<{ ok: boolean; no?: string; error?: string }> => {
     const customerName = String(extra.customerName ?? "");
     const quantity = Number(extra.quantity) || 1;
     const make = (layer: "all" | "noText" | "bg" | "photo", width: number) => {
       const big = document.createElement("canvas");
-      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
+      const base = { taste, extend, fit, zoom: zoom / 100, offX, offY, bgColor, overflow, guides: false, layer };
+      if (layer === "all") drawLabel(big, { ...base, photo: aiView.photo, blankPhoto: aiView.blank, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY });
+      else if (layer === "noText" && (aiScene || aiFinal)) drawLabel(big, { ...base, photo: null, blankPhoto: true, texts: [], bgImage: aiScene ?? aiFinal, bgZoom: 1, bgOffX: 0, bgOffY: 0 });
+      else drawLabel(big, { ...base, photo, texts: [], bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY });
       if (width >= big.width) return layer === "photo" ? big.toDataURL("image/png") : big.toDataURL("image/jpeg", 0.92);
       const small = document.createElement("canvas");
       small.width = width;
@@ -1252,13 +1362,13 @@ export default function DesignPage() {
       window.setTimeout(() => setToast(""), 4000);
       return { ok, no, error: ok ? undefined : "登録できませんでした" };
     })();
-  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow]);
+  }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, aiScene, aiFinal, hidePhoto, hideText]);
 
   /** 注文の確認画面に出すデザイン画像（文字あり／素材のみ） */
   const makeOrderImages = () => {
     const mk = (layer: "all" | "photo") => {
       const big = document.createElement("canvas");
-      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
+      drawLabel(big, { taste, extend, fit, photo: aiView.photo, blankPhoto: aiView.blank, zoom: zoom / 100, offX, offY, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY, bgColor, overflow, guides: false, layer });
       const c = document.createElement("canvas");
       c.width = 480;
       c.height = Math.round((big.height * 480) / big.width);
@@ -1351,7 +1461,7 @@ export default function DesignPage() {
   // 2Dデザイン（ガイド無し）を3Dボトルへ反映
   const applyTo3D = useCallback(() => {
     const c = document.createElement("canvas");
-    drawLabel(c, { taste, extend, fit, photo: shownPhoto, blankPhoto: hidePhoto, zoom: zoom / 100, offX, offY, texts: shownTexts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false });
+    drawLabel(c, { taste, extend, fit, photo: aiView.photo, blankPhoto: aiView.blank, zoom: zoom / 100, offX, offY, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY, bgColor, overflow, guides: false });
     c.toBlob((blob) => {
       if (!blob) return;
       const input = document.getElementById("labelUpload") as HTMLInputElement | null;
@@ -1361,7 +1471,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick]);
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal]);
 
   const goTo3D = useCallback(async () => {
     setTab("3d");
@@ -1427,6 +1537,7 @@ export default function DesignPage() {
     flex: 1, minHeight: 44, border: 0, borderRadius: 10, fontWeight: 700, fontSize: 14, cursor: "pointer",
     background: active ? GOLD : "transparent", color: active ? "#1a1205" : "#a9a39a",
   });
+  const chip = (on: boolean): React.CSSProperties => ({ minHeight: 40, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", border: `1px solid ${on ? GOLD : "#3a3a40"}`, background: on ? "#3a3220" : "#151518", color: on ? GOLD : "#d7d1c6" });
   const toolBtn = (active: boolean): React.CSSProperties => ({
     flex: 1, minHeight: 64, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3,
     background: "none", border: 0, cursor: "pointer", fontWeight: 700, fontSize: 10.5,
@@ -1636,7 +1747,7 @@ export default function DesignPage() {
                 style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px", touchAction: "none", cursor: "grab" }}
               >
                 <div aria-hidden style={{ position: "absolute", left: "50%", top: 6, width: 40, height: 4, borderRadius: 2, background: "#44444c", transform: "translateX(-50%)" }} />
-                <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "写真・ロゴをアップロード" : panel === "ai" ? "AI背景生成・拡張" : "文字を追加"}</b>
+                <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "① 写真・ロゴを選ぶ" : panel === "ai" ? "② 背景イメージを選んで合成" : panel === "text" ? "③ 文字を入れて完成" : "おまかせで作る"}</b>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
               </div>
               <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
@@ -1724,6 +1835,36 @@ export default function DesignPage() {
               )}
               {panel === "ai" && (
                 <div>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>①の写真と、選んだ背景イメージをAIで合成します。</p>
+                  <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>プロンプト（自由入力）</label>
+                  <input id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例：夜空に打ち上がる花火と金箔が舞う華やかな背景" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
+                  
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（複数選択可）</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 6))} style={chip(aiColors.includes(c))}>{c}</button>)}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>雰囲気（2つまで選択可） <span style={{ color: GOLD }}>選択中 ({aiMoods.length}/2)</span></div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>背景イメージ</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 8 }}>
+                    {TASTES.map((t) => (
+                      <button key={t.id} aria-pressed={!refImg && taste === t.id} onClick={() => { setTaste(t.id); setRefImg(null); }} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${!refImg && taste === t.id ? GOLD : "transparent"}` }}>
+                        <div style={{ height: 44, background: `linear-gradient(135deg,${t.c[0]},${t.c[1]} 55%,${t.c[2]})` }} />
+                        <div style={{ padding: "4px 1px" }}>{t.name}</div>
+                      </button>
+                    ))}
+                    <input ref={refInput} type="file" accept="image/*" onChange={pickRef} hidden />
+                    <button aria-pressed={!!refImg} onClick={() => refInput.current?.click()} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${refImg ? GOLD : "#3a3a40"}` }}>
+                      <div style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, color: GOLD, backgroundImage: refImg ? `url(${refImg.src})` : "none", backgroundSize: "cover", backgroundPosition: "center" }}>{refImg ? "" : "＋"}</div>
+                      <div style={{ padding: "4px 1px" }}>画像を選ぶ</div>
+                    </button>
+                  </div>
+                  <button onClick={runScene} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "scene" ? "AIが合成中…（30秒〜1分ほど）" : aiScene || aiFinal ? "もう一度AIで合成する" : "AIで写真と背景を合成する"}</button>
+                  {aiScene && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 合成できました。気に入らなければ「もう一度」を押してください。<button onClick={clearAi} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>合成をやめる</button></p>}
+                  <details style={{ marginTop: 16, borderTop: "1px solid #2a2a2f", paddingTop: 8 }}>
+                    <summary style={{ minHeight: 40, display: "flex", alignItems: "center", fontSize: 13, color: "#d7d1c6", cursor: "pointer" }}>背景を細かく設定する（背景のみ生成・調整）</summary>
                   <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6" }}>プロンプト</label>
                   <input
                     id="prompt"
@@ -1818,10 +1959,25 @@ export default function DesignPage() {
                       <button onClick={() => { setBgZoom(100); setBgOffX(0); setBgOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>背景の拡大・位置をリセット</button>
                     </div>
                   )}
+                  </details>
                 </div>
               )}
               {panel === "text" && (
                 <div>
+                  <label htmlFor="infotext" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>テキスト入力</label>
+                  <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
+                    {([["arch", "頭の上にアーチ", "⌒"], ["rise", "右上がり", "↗"], ["vertical", "右側に縦書き", "縦"]] as const).map(([v, l, g]) => (
+                      <button key={v} aria-pressed={layout === v} onClick={() => setLayout(v)} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
+                    ))}
+                  </div>
+                  <label htmlFor="textstyle" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>文字の雰囲気・プロンプト（自由入力）</label>
+                  <input id="textstyle" value={textStyle} onChange={(e) => setTextStyle(e.target.value)} placeholder="空欄＝背景・雰囲気に自動で合わせる（例：キラキラ輝くゴールド3Dの立体文字）" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
+                  <button onClick={() => runText()} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "text" ? "AIが文字を入れています…（30秒〜1分ほど）" : aiFinal ? "もう一度テキストを反映してAI生成" : "テキストを反映してAI生成"}</button>
+                  {aiFinal && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 完成しました。<button onClick={() => setAiFinal(null)} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>文字を入れる前に戻す</button></p>}
+                  <details onToggle={(e) => setTextAdv((e.currentTarget as HTMLDetailsElement).open)} style={{ marginTop: 16, borderTop: "1px solid #2a2a2f", paddingTop: 8 }}>
+                    <summary style={{ minHeight: 40, display: "flex", alignItems: "center", fontSize: 13, color: "#d7d1c6", cursor: "pointer" }}>文字を細かく調整する（フォント・色・位置）</summary>
                   {(() => {
                     const t = texts[textIdx];
                     const fieldStyle: React.CSSProperties = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "0 12px", height: 44, fontSize: 14, color: "#f4efe4", background: "#151518" };
@@ -1933,10 +2089,32 @@ export default function DesignPage() {
                       </div>
                     );
                   })()}
+                  </details>
+                </div>
+              )}
+
+              {panel === "auto" && (
+                <div>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>写真・色味・雰囲気・文字を決めるだけで、背景の合成から文字入れまで、AIがまとめて作ります。</p>
+                  <label htmlFor="auto-text" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>入れたい文字</label>
+                  <input id="auto-text" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
+                  <label htmlFor="auto-prompt" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>イメージ（自由入力）</label>
+                  <input id="auto-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
+                  
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（複数選択可）</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 6))} style={chip(aiColors.includes(c))}>{c}</button>)}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>雰囲気（2つまで選択可） <span style={{ color: GOLD }}>選択中 ({aiMoods.length}/2)</span></div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
+                  </div>
+                  <button onClick={runAuto} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy ? "AIが作成中…（1〜2分ほど）" : "おまかせでAI作成"}</button>
+                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真・ロゴ」で写真を選んでください。</p>}
                 </div>
               )}
               </div>
-              {panel === "text" && (
+              {panel === "text" && textAdv && (
                 <div ref={sheetFootRef} role="tablist" style={{ display: "flex", gap: 6, padding: "8px 16px", borderTop: "1px solid #2f2f36", background: "#18181c" }}>
                   {texts.map((t, i) => (
                       <button
@@ -2205,9 +2383,10 @@ export default function DesignPage() {
             >
               <div style={{ maxWidth: 560, margin: "0 auto", display: "flex" }}>
                 {([
-                  ["upload", "写真", "upload"],
+                  ["upload", "写真・ロゴ", "upload"],
                   ["ai", "背景", "bg"],
                   ["text", "文字", "text"],
+                  ["auto", "おまかせ", "wand"],
                 ] as const).map(([p, label, icon]) => {
                   const active = sheetOpen && panel === p;
                   return (
@@ -2271,7 +2450,7 @@ export default function DesignPage() {
 
           {tab === "2d" && (
             <button style={{ ...btnGold, width: "100%", height: 56, fontSize: 17, marginTop: 28 }} onClick={goTo3D}>
-              3Dボトルで確認する ›
+              デザインを確定して3Dで確認 ›
             </button>
           )}
         </div>
