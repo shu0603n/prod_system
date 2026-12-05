@@ -10,7 +10,8 @@ export function lambdaConfigured() {
 }
 export function makeLambdaToken(prompt: string, o: { model: string; quality: string; size: string }): { token: string; exp: number } {
   const exp = Date.now() + 5 * 60 * 1000;
-  const base = [exp, o.model, o.quality, o.size, hash(prompt)].join(".");
+  // モデル名に「.」が入る（gpt-image-2.5-flare など）ので、区切りと混ざらないよう base64url にして入れる
+  const base = [exp, Buffer.from(o.model).toString("base64url"), o.quality, o.size, hash(prompt)].join(".");
   return { token: base + "." + sign(process.env.LAMBDA_SECRET as string, base), exp };
 }
 export function verifyLambdaToken(token: string): LambdaJob | null {
@@ -22,5 +23,5 @@ export function verifyLambdaToken(token: string): LambdaJob | null {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   const [exp, model, quality, size, ph] = p;
   if (Number(exp) < Date.now()) return null;
-  return { exp: Number(exp), model, quality, size, ph };
+  return { exp: Number(exp), model: Buffer.from(model, "base64url").toString(), quality, size, ph };
 }

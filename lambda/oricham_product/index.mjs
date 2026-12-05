@@ -17,7 +17,7 @@ function verify(token, prompt) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   const [exp, model, quality, size, ph] = p;
   if (Number(exp) < Date.now() || ph !== hash(prompt)) return null; // 期限切れ・指示の改ざんは拒否
-  return { model, quality, size };
+  return { model: Buffer.from(model, "base64url").toString(), quality, size };
 }
 
 function toBlob(dataUrl) {
