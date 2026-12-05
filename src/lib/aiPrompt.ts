@@ -6,7 +6,7 @@ export const DEFAULT_SIMPLE_PROMPT = [
   "A flat, front-facing, full-bleed luxury label artwork in landscape A4 ratio, ready for print. Not a bottle mockup. No guide lines, no borders, no measurement text. Do NOT draw any bottles, champagne, wine, glasses, toasting, drinks or label mockups anywhere in the image.",
   "",
   "【入力】",
-  "1枚目＝ガイドライン画像（サイズと印刷範囲を知るための設計図。配置の比率計算にだけ使う）。2枚目＝被写体（人物またはロゴ）の写真。{{背景参考}}",
+  "1枚目＝ガイド画像（文字や数値は描かれていない。寸法は次の説明が正）。全体のピンク＝A4横の絵柄全体（横297mm×縦210mm）、中央の黒い四角＝ボトル正面に出る枠（横130mm×縦145mm、左端から83.5mm・上端から55mm）、左右の紫の縞＝貼り合わせ（隠れる）、上の黄色の半円＝ネックシールの切り欠き、下の水色の縞＝底の巻き込み10mm（隠れる）。配置の位置と比率を知るためだけに使い、色・縞・半円・四角は出力に描かない。2枚目＝被写体（人物またはロゴ）の写真。{{背景参考}}",
   "",
   "【被写体の扱い】",
   "- 2枚目の人物（またはロゴ）だけをきれいに切り抜いて使う。",
