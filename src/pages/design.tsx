@@ -32,6 +32,12 @@ const TASTES = [
 ];
 
 
+// おまかせ画面で試せるAIモデル（[モデルID, ボタンの表示名]）
+const AI_MODELS: { provider: "openai" | "gemini"; label: string; models: [string, string][] }[] = [
+  { provider: "openai", label: "ChatGPT", models: [["gpt-image-2.5-flare", "ChatGPT 2.5 flare"], ["gpt-image-1.5", "ChatGPT 1.5"], ["gpt-image-1", "ChatGPT 1"]] },
+  { provider: "gemini", label: "Gemini", models: [["gemini-2.5-flash-image", "Gemini 2.5 Flash"], ["gemini-3.1-flash-image", "Gemini 3.1 Flash"], ["gemini-3-pro-image", "Gemini 3 Pro"]] },
+];
+
 const CAPS = [
   "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
   "pastelBlue", "yellow", "blue", "orange", "green", "pastelPurple", "bronze",
@@ -830,7 +836,7 @@ export default function DesignPage() {
   const [textRefine, setTextRefine] = useState(false);
   const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
   type Cmp = { busy: boolean; items: { src: string; model: string }[]; error: string };
-  const [cmp, setCmp] = useState<Record<"openai" | "gemini", Cmp>>({ openai: { busy: false, items: [], error: "" }, gemini: { busy: false, items: [], error: "" } });
+  const [cmp, setCmp] = useState<Record<string, Cmp>>({});
   const [orderDlg, setOrderDlg] = useState(false);
   const [orderMode, setOrderMode] = useState<"" | "order" | "consult">(""); // 注文内容が決まっている／見積・相談
   const [consult, setConsult] = useState({ name: "", tel: "", note: "" });
@@ -1434,20 +1440,20 @@ export default function DesignPage() {
     return out;
   };
   /** おまかせと同じ入力（ガイド・写真・背景イメージ・色味・雰囲気・文字）で、ChatGPT / Gemini それぞれ1枚作る（違いを比べるため） */
-  const runCompare = async (provider: "openai" | "gemini") => {
+  const runCompare = async (provider: "openai" | "gemini", model: string) => {
     if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください", false); setPanel("upload"); return; }
     setAiMsg(null);
-    setCmp((c) => ({ ...c, [provider]: { busy: true, items: [], error: "" } }));
+    setCmp((c) => ({ ...c, [model]: { busy: true, items: [], error: "" } }));
     try {
       const guide = await loadImg("/design/guide-info.jpg");
       const ref = refImg ?? bgImage;
       const imgs = [dataOf(guide, 1280, false), dataOf(photo, 1024, true)];
       if (ref) imgs.push(dataOf(ref, 1024, false));
       const meta: { model?: string } = {};
-      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint: "", provider }, meta);
-      setCmp((c) => ({ ...c, [provider]: { busy: false, items: [{ src: img.src, model: meta.model ?? "" }], error: "" } }));
+      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint: "", provider, model }, meta);
+      setCmp((c) => ({ ...c, [model]: { busy: false, items: [{ src: img.src, model: meta.model ?? model }], error: "" } }));
     } catch (e) {
-      setCmp((c) => ({ ...c, [provider]: { busy: false, items: [], error: e instanceof Error ? e.message : "生成に失敗しました" } }));
+      setCmp((c) => ({ ...c, [model]: { busy: false, items: [], error: e instanceof Error ? e.message : "生成に失敗しました" } }));
     }
   };
   const pickCompare = async (src: string) => {
@@ -2180,23 +2186,34 @@ export default function DesignPage() {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr", gap: 8, marginTop: 14 }}>
+                  <div style={{ marginTop: 14 }}>
                     <button onClick={runCandidates} disabled={candBusy || aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 12.5, marginTop: 0, opacity: candBusy || aiBusy !== "" ? 0.6 : 1 }}>{candBusy ? "作成中…" : "おまかせ作成する（旧）"}</button>
-                    {(["openai", "gemini"] as const).map((pv) => (
-                      <button key={pv} onClick={() => runCompare(pv)} disabled={cmp[pv].busy || candBusy || aiBusy !== ""} style={{ ...btnGold, height: 50, fontSize: 12.5, opacity: cmp[pv].busy || candBusy || aiBusy !== "" ? 0.6 : 1 }}>
-                        {cmp[pv].busy ? "作成中…" : pv === "openai" ? "ChatGPT" : "Gemini"}
-                      </button>
-                    ))}
                   </div>
-                  {(["openai", "gemini"] as const).map((pv) => (cmp[pv].items.length > 0 || cmp[pv].error) && (
-                    <div key={pv} style={{ marginTop: 12 }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#d7d1c6", marginBottom: 6 }}>{pv === "openai" ? "ChatGPT" : "Gemini"}の結果</div>
-                      {cmp[pv].error && <p role="alert" style={{ margin: 0, fontSize: 12, color: "#ffb4b4", wordBreak: "break-all" }}>{cmp[pv].error}</p>}
-                      {cmp[pv].items.map((it, i) => (
+                  {AI_MODELS.map((g) => (
+                    <div key={g.provider} style={{ marginTop: 12 }}>
+                      <div style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700, marginBottom: 6 }}>{g.label}</div>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
+                        {g.models.map(([id, name]) => {
+                          const busy = !!cmp[id]?.busy;
+                          const any = candBusy || aiBusy !== "" || Object.values(cmp).some((c) => c.busy);
+                          return (
+                            <button key={id} onClick={() => runCompare(g.provider, id)} disabled={any} title={id} style={{ ...btnGold, height: 54, fontSize: 11.5, lineHeight: 1.25, padding: "0 4px", opacity: any ? 0.6 : 1 }}>
+                              {busy ? "作成中…" : name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                  {AI_MODELS.flatMap((g) => g.models.map(([id, name]) => [g.label, id, name] as const)).filter(([, id]) => cmp[id] && (cmp[id].items.length > 0 || cmp[id].error)).map(([label, id, name]) => (
+                    <div key={id} style={{ marginTop: 12 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "#d7d1c6", marginBottom: 6 }}>{label}：{name}の結果</div>
+                      {cmp[id].error && <p role="alert" style={{ margin: 0, fontSize: 12, color: "#ffb4b4", wordBreak: "break-all" }}>{cmp[id].error}</p>}
+                      {cmp[id].items.map((it, i) => (
                         <button key={i} onClick={() => pickCompare(it.src)} style={{ display: "block", width: "100%", padding: 0, background: "none", border: 0, cursor: "pointer", color: "inherit", textAlign: "left" }}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={it.src} alt={`${pv === "openai" ? "ChatGPT" : "Gemini"}の結果`} style={{ display: "block", width: "100%", aspectRatio: "3/2", objectFit: "cover", borderRadius: 10, border: "2px solid #3a3a40" }} />
-                          <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 4, wordBreak: "break-all" }}>モデル: {it.model || "不明"}　（押すとこの画像にする）</div>
+                          <img src={it.src} alt={`${name}の結果`} style={{ display: "block", width: "100%", aspectRatio: "3/2", objectFit: "cover", borderRadius: 10, border: "2px solid #3a3a40" }} />
+                          <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 4, wordBreak: "break-all" }}>モデル: {it.model || id}　（押すとこの画像にする）</div>
                         </button>
                       ))}
                     </div>

@@ -66,6 +66,10 @@ function jaError(m?: string): string {
   return "生成に失敗しました。時間をおいてもう一度お試しください";
 }
 
+/** 画面から選べるモデル（許可リスト）。ここに無い名前は無視して既定のモデルを使う */
+const OPENAI_MODELS = ["gpt-image-2.5-flare", "gpt-image-1.5", "gpt-image-1"];
+const GEMINI_MODELS = ["gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3-pro-image"];
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
   const gemini = (req.body as { provider?: string } | undefined)?.provider === "gemini";
@@ -141,8 +145,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ].filter(Boolean).join("\n");
   }
 
-  if (gemini) return composeGemini(res, key, images, prompt);
-  const model = await pickImageModel(key);
+  const asked = String((req.body as { model?: string } | undefined)?.model ?? "");
+  if (gemini) return composeGemini(res, key, images, prompt, GEMINI_MODELS.includes(asked) ? asked : undefined);
+  const model = OPENAI_MODELS.includes(asked) ? asked : await pickImageModel(key);
   if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
   const kind = b.mode === "text" ? "text" : "scene";
@@ -175,8 +180,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 }
 
 /** Gemini の画像モデル（画像→画像）。環境変数 GEMINI_IMAGE_MODEL で変更できる */
-async function composeGemini(res: NextApiResponse, key: string, images: string[], prompt: string) {
-  const model = process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
+async function composeGemini(res: NextApiResponse, key: string, images: string[], prompt: string, chosen?: string) {
+  const model = chosen || process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
   try {
     const parts: unknown[] = [{ text: prompt }];
     for (const d of images) {
