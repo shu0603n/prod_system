@@ -1691,15 +1691,6 @@ export default function DesignPage() {
 
           {/* ===== 2D ===== */}
           <section style={{ display: tab === "2d" ? "contents" : "none" }}>
-            <figure style={{ margin: "0 0 10px" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/design/guide-info.jpg"
-                alt="ガイド画像: 全体 A4横 297mm×210mm、黒枠 横130mm×縦155mm、ネックシール・貼り合わせ・底巻き込み箇所の注意"
-                style={{ display: "block", width: "100%", height: "auto", borderRadius: 4 }}
-              />
-              <figcaption style={{ fontSize: 11, color: "#a9a39a", textAlign: "center", marginTop: 4 }}>サイズ・注意事項（このガイドに沿ってデザインしてください）</figcaption>
-            </figure>
             <div ref={anchorRef} aria-hidden style={{ height: 0 }} />
             <div ref={stickyRef} style={{ position: "sticky", top: headerH, zIndex: 20, background: "#0d0d0f", padding: `calc(6px + ${editing ? "env(safe-area-inset-top)" : "0px"}) 0 6px` }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
