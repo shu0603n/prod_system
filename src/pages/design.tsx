@@ -1721,7 +1721,7 @@ export default function DesignPage() {
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap"
           rel="stylesheet"
         />
-        <style>{`input[type=radio]:checked + img,input[type=radio]:checked + .sw{outline:3px solid ${GOLD};outline-offset:2px}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
+        <style>{`input[type=radio]:checked + img,input[type=radio]:checked + .sw{outline:3px solid ${GOLD};outline-offset:2px}@keyframes aiSpin{to{transform:rotate(360deg)}}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
       </Head>
       <div onContextMenu={(e) => { if ((e.target as HTMLElement).closest("canvas,img")) e.preventDefault(); }} style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
         <div style={{ maxWidth: 560, margin: "0 auto", padding: `0 16px calc(${editing ? "100vh" : "96px"} + env(safe-area-inset-bottom))` }}>
@@ -1772,6 +1772,12 @@ export default function DesignPage() {
                 aria-hidden="true"
                 style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: `${A4_W}/${A4_H}`, pointerEvents: "none", borderRadius: 4 }}
               />
+              {(aiBusy !== "" || aiState === "loading") && (
+                <div role="status" aria-live="polite" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "rgba(10,10,12,0.55)", borderRadius: 4, pointerEvents: "auto" }}>
+                  <div aria-hidden style={{ width: 44, height: 44, borderRadius: "50%", border: `4px solid ${GOLD}55`, borderTopColor: GOLD, animation: "aiSpin .9s linear infinite" }} />
+                  <span style={{ fontSize: 12, fontWeight: 800, color: "#f4efe4", textShadow: "0 1px 4px #000" }}>{aiState === "loading" ? "背景を除去中…" : aiBusy === "text" ? "文字を入れています…" : "AIが合成中…"}</span>
+                </div>
+              )}
               </div>
             </div>
             <p style={{ margin: "6px 0 0", textAlign: "center", fontSize: 11, color: GOLD, fontWeight: 700 }}>
