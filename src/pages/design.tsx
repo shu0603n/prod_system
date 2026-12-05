@@ -1004,7 +1004,18 @@ export default function DesignPage() {
       if (x) {
         for (let i = 0; i < 10; i++) for (let j = 0; j < 7; j++) { x.fillStyle = (i + j) % 2 ? "#3a3a40" : "#2a2a2f"; x.fillRect(i * 6, j * 6, 6, 6); }
       }
-      drawLabel(labelCanvas.current, { ...base, fit: false, photo: shownPhoto, blankPhoto: false, texts: [], bgImage: c, bgZoom: 1, bgOffX: 0, bgOffY: 0 });
+      const lc = labelCanvas.current;
+      const cx = lc.getContext("2d");
+      if (cx) {
+        if (!lc.width || !lc.height) { lc.width = A4_W * PX_PER_MM; lc.height = A4_H * PX_PER_MM; }
+        cx.clearRect(0, 0, lc.width, lc.height);
+        cx.drawImage(c, 0, 0, lc.width, lc.height);
+        if (shownPhoto) {
+          const k = Math.min(lc.width / shownPhoto.width, lc.height / shownPhoto.height);
+          const dw = shownPhoto.width * k, dh = shownPhoto.height * k;
+          cx.drawImage(shownPhoto, (lc.width - dw) / 2, (lc.height - dh) / 2, dw, dh);
+        }
+      }
     } else if (peek === "ai") {
       // ② 背景: 背景と合成した画像（文字なし）
       drawLabel(labelCanvas.current, aiScene
@@ -1801,7 +1812,7 @@ export default function DesignPage() {
               <canvas
                 ref={guideCanvas}
                 aria-hidden="true"
-                style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: `${A4_W}/${A4_H}`, pointerEvents: "none", borderRadius: 4 }}
+                style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: `${A4_W}/${A4_H}`, pointerEvents: "none", borderRadius: 4, display: peek === "upload" ? "none" : "block" }}
               />
               {(aiBusy !== "" || aiState === "loading") && (
                 <div role="status" aria-live="polite" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "rgba(10,10,12,0.55)", borderRadius: 4, pointerEvents: "auto" }}>
