@@ -22,12 +22,23 @@ function ItemPicker({ room, onAdd }: { room: number; onAdd: (lines: InvoiceLine[
   const [variety, setVariety] = useState("");
   const [qty, setQty] = useState(6);
   const [opt, setOpt] = useState<number[]>([]);
+  const [merge, setMerge] = useState(true); // オプションを品目の文字列にまとめる（単価はボトル+オプションの合計）
   const product = PRODUCTS[pi];
   const choices = OPTS.filter((o) => o.id !== 1);
-  const lines: InvoiceLine[] = [
-    { name: `${product.name}${(variety || product.varieties[0]?.name) ? `（${variety || product.varieties[0]?.name}）` : ""}`, qty, unit: unitPrice(product, qty) },
-    ...choices.filter((o) => opt.includes(o.id)).map((o) => ({ name: o.name, qty: o.id === 5 ? 1 : qty, unit: o.price })),
-  ];
+  const vname = variety || product.varieties[0]?.name || "";
+  const base = `${product.name}${vname ? `（${vname}）` : ""}`;
+  const picked = choices.filter((o) => opt.includes(o.id));
+  const perBottle = picked.filter((o) => o.id !== 5); // 本数ぶんかかるオプション（卓上ポップは1件分の固定）
+  const flat = picked.filter((o) => o.id === 5);
+  const lines: InvoiceLine[] = merge
+    ? [
+        { name: perBottle.length ? `${base} ＋ ${perBottle.map((o) => o.name).join("・")}` : base, qty, unit: unitPrice(product, qty) + perBottle.reduce((n, o) => n + o.price, 0) },
+        ...flat.map((o) => ({ name: o.name, qty: 1, unit: o.price })),
+      ]
+    : [
+        { name: base, qty, unit: unitPrice(product, qty) },
+        ...picked.map((o) => ({ name: o.name, qty: o.id === 5 ? 1 : qty, unit: o.price })),
+      ];
   const sub = lines.reduce((n, l) => n + l.qty * l.unit, 0);
   const inp: React.CSSProperties = { height: 36, padding: "0 8px", border: "1px solid #c3d3db", borderRadius: 6, fontSize: 13, background: "#fff", fontFamily: "inherit", width: "100%" };
   if (!open) return <div><button type="button" className="adm-btn sm pri" onClick={() => setOpen(true)}>＋ 商品を選んで追加</button></div>;
@@ -65,6 +76,9 @@ function ItemPicker({ room, onAdd }: { room: number; onAdd: (lines: InvoiceLine[
           })}
         </div>
       </div>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "#4d595e" }}>
+        <input type="checkbox" checked={merge} onChange={(e) => setMerge(e.target.checked)} /> オプションを品目の文字列にまとめる（例: 「プロヴェット（ブラック） ＋ LEDライト・キャップシール」1行）
+      </label>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12, color: "#4d595e" }}>
         <span>単価 {yen(lines[0].unit)} × {qty}本 ／ 追加分の小計（税抜） <b>{yen(sub)}</b></span>
         <span style={{ flex: 1 }} />
