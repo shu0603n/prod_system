@@ -95,6 +95,9 @@ model Order {
   personalName    String?
   receiptName     String?
   note            String? // 備考
+  paidConfirmed   Boolean  @default(false) // 入金確認フラグ（「入金確認」ボタンで自動でON）
+  paidAmount      Int? // 入金金額（任意）
+  paidAt          DateTime? // 入金確認の日時
   dataUrl         String?
   amount          Int? // 金額（円）
   status          String        @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED

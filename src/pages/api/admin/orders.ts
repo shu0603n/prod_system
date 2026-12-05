@@ -5,7 +5,7 @@ import { deleteObject, viewUrl } from "../../../lib/storage";
 const STATUSES = ["NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
 
 const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "note"] as const;
-const BOOL_FIELDS = ["led", "swarovski", "acrylicKeychain", "tablePop"] as const;
+const BOOL_FIELDS = ["led", "swarovski", "acrylicKeychain", "tablePop", "paidConfirmed"] as const;
 
 type Body = Record<string, unknown> & { id?: number };
 
@@ -27,6 +27,12 @@ function toData(b: Body) {
   }
   if (b.qty !== undefined) data.quantity = Math.max(0, Math.min(100000, Number(b.qty) || 0));
   if (b.amount !== undefined) data.amount = b.amount === null || b.amount === "" ? null : Math.max(0, Math.min(1_000_000_000, Number(b.amount) || 0));
+  if (b.paidAmount !== undefined) data.paidAmount = b.paidAmount === null || b.paidAmount === "" ? null : Math.max(0, Math.min(1_000_000_000, Number(b.paidAmount) || 0));
+  if (b.confirmPayment) { // 「入金確認」ボタン: フラグを自動でONにして「入金確認済」へ
+    data.paidConfirmed = true;
+    data.paidAt = new Date();
+    data.status = "PAID";
+  }
   if (b.orderDate !== undefined) {
     if (!b.orderDate) data.orderDate = null;
     else {
@@ -87,6 +93,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             note: o.note ?? "",
             customerId: o.customerId,
             customerAccount: o.customerRef?.name ?? "",
+            paidConfirmed: o.paidConfirmed,
+            paidAmount: o.paidAmount,
+            invoiceTotal: o.invoices[0]?.total ?? null,
             invoiceNo: o.invoices[0]?.no ?? "",
             invoiceUrl: o.invoices[0] ? await viewUrl(o.invoices[0].pdfKey) : "",
             files: await Promise.all(o.otherFiles.map(async (e) => ({ entry: e, name: e.slice(e.indexOf("|") + 1), url: await viewUrl(e.slice(0, e.indexOf("|"))) }))),

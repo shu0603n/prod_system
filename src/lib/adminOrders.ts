@@ -33,6 +33,9 @@ export type AdminOrder = {
   personalName: string;
   receiptName: string;
   note: string; // 備考
+  paidConfirmed: boolean; // 入金確認フラグ
+  paidAmount: number | null; // 入金金額（任意）
+  invoiceTotal: number | null; // 最新の請求書の税込合計
   invoiceNo: string; // 最新の請求書番号
   invoiceUrl: string; // 最新の請求書PDF
   files: { entry: string; name: string; url: string }[]; // その他ファイル（S3）
@@ -84,6 +87,8 @@ export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; k
   { key: "paymentMethod", label: "支払い方法", kind: "select" },
   { key: "shippingMethod", label: "配送方法", kind: "select" },
   { key: "amount", label: "金額", kind: "number" },
+  { key: "paidConfirmed", label: "入金確認", kind: "bool" },
+  { key: "paidAmount", label: "入金金額", kind: "number" },
   { key: "postalCode", label: "郵便番号", kind: "text" },
   { key: "address", label: "住所", kind: "textarea" },
   { key: "storeName", label: "店名", kind: "text" },
@@ -108,7 +113,7 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     id: d.id,
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
-    customer: "", customerId: null, customerAccount: "", invoiceNo: "", invoiceUrl: "", files: [],
+    customer: "", customerId: null, customerAccount: "", paidConfirmed: false, paidAmount: null, invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,
