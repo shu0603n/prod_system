@@ -1454,6 +1454,9 @@ export default function DesignPage() {
       setCmp((c) => ({ ...c, [model]: { busy: false, items: [], error: e instanceof Error ? e.message : "生成に失敗しました" } }));
     }
   };
+  /** 全モデルを同時（並列）に実行 */
+  const runAll = () => Promise.all(AI_MODELS.flatMap((g) => g.models.map(([id]) => runCompare(g.provider, id))));
+  const allBusy = AI_MODELS.every((g) => g.models.every(([id]) => cmp[id]?.busy));
   const pickCompare = async (src: string) => {
     const img = await loadImg(src);
     pickCandidate(img);
@@ -2161,13 +2164,14 @@ export default function DesignPage() {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
+                  <button onClick={runAll} disabled={aiBusy !== "" || allBusy} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" || allBusy ? 0.6 : 1 }}>{allBusy ? "全モデルで作成中…" : "全モデルを同時に作る"}</button>
                   {AI_MODELS.map((g) => (
                     <div key={g.provider} style={{ marginTop: 14 }}>
                       <div style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700, marginBottom: 6 }}>{g.label}</div>
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
                         {g.models.map(([id, name]) => {
                           const busy = !!cmp[id]?.busy;
-                          const any = aiBusy !== "" || Object.values(cmp).some((c) => c.busy);
+                          const any = busy || aiBusy !== ""; // 他のモデルが作成中でも押せる（並列実行）
                           return (
                             <button key={id} onClick={() => runCompare(g.provider, id)} disabled={any} title={id} style={{ ...btnGold, height: 54, fontSize: 11.5, lineHeight: 1.25, padding: "0 4px", opacity: any ? 0.6 : 1 }}>
                               {busy ? "作成中…" : name}
