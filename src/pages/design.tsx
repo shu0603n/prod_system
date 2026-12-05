@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { addDesign } from "../lib/savedDesigns";
-import ItemsEditor, { DARK } from "../components/ItemsEditor";
-import { emptyItem, type ItemInput } from "../lib/orderItems";
+import dynamic from "next/dynamic";
+const EstimateOrder = dynamic(() => import("../components/EstimateOrder"), { ssr: false });
 
 /**
  * AIオリシャンメーカー（2Dデザイン編集 / 3Dボトルプレビュー）
@@ -795,13 +795,6 @@ export default function DesignPage() {
   const [bgColor, setBgColor] = useState<string | null>(null);
   const [sceneBg, setSceneBg] = useState("#000000");
   const [orderDlg, setOrderDlg] = useState(false);
-  const [orderName, setOrderName] = useState("");
-  const [orderQty, setOrderQty] = useState(1);
-  const [orderItems, setOrderItems] = useState<ItemInput[]>([emptyItem()]);
-  const [orderTel, setOrderTel] = useState("");
-  const [orderNote, setOrderNote] = useState("");
-  const [orderOpts, setOrderOpts] = useState<Record<string, string[]>>({});
-  const [orderDetail, setOrderDetail] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
@@ -1197,8 +1190,9 @@ export default function DesignPage() {
   };
 
   // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
-  const registerDesign = useCallback((extra: { customerName: string; quantity: number; items: ItemInput[]; tel: string; note: string }) => {
-    const { customerName, quantity } = extra;
+  const registerDesign = useCallback((extra: Record<string, unknown>): Promise<{ ok: boolean; no?: string; error?: string }> => {
+    const customerName = String(extra.customerName ?? "");
+    const quantity = Number(extra.quantity) || 1;
     const make = (layer: "all" | "noText" | "bg" | "photo", width: number) => {
       const big = document.createElement("canvas");
       drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
@@ -1224,13 +1218,16 @@ export default function DesignPage() {
       };
       if (payload.withText.length + payload.noText.length + payload.bgOnly.length + payload.photoOnly.length < 5_000_000) break;
     }
-    (async () => {
+    return (async () => {
       let ok = false;
       let server = false;
+      let no = "";
       try {
         const r = await fetch("/api/designs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
         ok = r.ok;
         server = r.ok;
+        const j = (await r.json().catch(() => ({}))) as { no?: string };
+        no = j.no ?? "";
       } catch {
         /* サーバー未接続 */
       }
@@ -1240,6 +1237,7 @@ export default function DesignPage() {
       }
       setToast(ok ? `ご注文を受け付けました${server ? "" : "（DB未接続のためこのブラウザ内に仮保存）"}` : "登録できませんでした");
       window.setTimeout(() => setToast(""), 4000);
+      return { ok, no, error: ok ? undefined : "登録できませんでした" };
     })();
   }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow]);
 
@@ -1449,7 +1447,7 @@ export default function DesignPage() {
   useEffect(() => {
     if (!orderDlg) return;
     const block = (e: Event) => {
-      if (!(e.target as HTMLElement | null)?.closest?.("[data-scroll-ok]")) e.preventDefault();
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-scroll-ok],.MuiDialog-root")) e.preventDefault();
     };
     document.addEventListener("touchmove", block, { passive: false });
     document.addEventListener("wheel", block, { passive: false });
@@ -2253,29 +2251,16 @@ export default function DesignPage() {
           )}
         </div>
         {orderDlg && (
-          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.7)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 120, overscrollBehavior: "contain" }} onClick={() => setOrderDlg(false)}>
-            <div role="dialog" aria-modal="true" aria-label="注文内容" data-scroll-ok onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 420, maxHeight: "calc(100dvh - 32px)", overflowY: "auto", overscrollBehavior: "contain", boxSizing: "border-box", background: "#16161a", border: "1px solid #2a2a2f", borderRadius: 14, padding: 18 }}>
-              <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>ご注文内容</div>
-              <label htmlFor="o-name" style={{ fontSize: 12, color: "#d7d1c6" }}>注文者（お名前・店名）</label>
-              <input id="o-name" value={orderName} onChange={(e) => setOrderName(e.target.value)} placeholder="例: Club ROSE" style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 12px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
-              {!orderDetail ? (
-                <>
-                  <label htmlFor="o-qty" style={{ fontSize: 12, color: "#d7d1c6" }}>本数</label>
-                  <input id="o-qty" type="number" inputMode="numeric" min={1} value={orderQty} onChange={(e) => setOrderQty(Math.max(1, Number(e.target.value) || 1))} style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 12px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
-                  <button type="button" onClick={() => { setOrderDetail(true); setOrderItems([{ ...emptyItem(), quantity: orderQty }]); if (!Object.keys(orderOpts).length) void fetch("/api/order-form").then((r) => r.json()).then((j) => setOrderOpts(j.options ?? {})).catch(() => undefined); }} style={{ width: "100%", height: 44, margin: "0 0 16px", borderRadius: 8, border: "1px dashed #d4af37", background: "none", color: "#d4af37", fontWeight: 700, cursor: "pointer" }}>ボトル・オプションを指定して注文する</button>
-                </>
-              ) : (
-                <div style={{ margin: "0 0 12px", display: "grid", gap: 12 }}>
-                  <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#d7d1c6" }}>電話番号<input type="tel" inputMode="tel" value={orderTel} onChange={(e) => setOrderTel(e.target.value)} style={{ height: 46, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} /></label>
-                  <ItemsEditor items={orderItems} onChange={setOrderItems} opts={orderOpts} theme={DARK} bottleRequired={false} />
-                  <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#d7d1c6" }}>備考<textarea value={orderNote} onChange={(e) => setOrderNote(e.target.value)} placeholder="ご要望・納期など" style={{ minHeight: 72, padding: 10, borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15, fontFamily: "inherit" }} /></label>
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 8 }}>
-                <button onClick={() => setOrderDlg(false)} style={{ flex: 1, height: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>戻る</button>
-                <button onClick={() => { setOrderDlg(false); { const its = orderDetail ? orderItems.filter((i) => i.quantity >= 1) : []; registerDesign({ customerName: orderName.trim(), quantity: its.length ? its.reduce((n, i) => n + i.quantity, 0) : orderQty, items: its, tel: orderTel.trim(), note: orderNote.trim() }); } }} style={{ ...btnGold, flex: 2, height: 48, fontSize: 15 }}>注文を確定する</button>
-              </div>
+          <div data-scroll-ok style={{ position: "fixed", inset: 0, zIndex: 120, background: "#fff", color: "#222", overflowY: "auto", overscrollBehavior: "contain" }}>
+            <div style={{ position: "sticky", top: 0, zIndex: 2, display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", background: "#fff", borderBottom: "1px solid #e5e5e5" }}>
+              <b style={{ flex: 1, fontSize: 15 }}>お見積り・ご注文</b>
+              <button onClick={() => setOrderDlg(false)} aria-label="閉じる" style={{ height: 36, padding: "0 14px", borderRadius: 999, border: "1px solid #ccc", background: "#fff", color: "#333", cursor: "pointer" }}>戻る</button>
             </div>
+            <EstimateOrder
+              embedded
+              onClose={() => setOrderDlg(false)}
+              submitOrder={(p) => registerDesign({ customerName: p.orderer, tel: p.tel, postalCode: p.postalCode, address: p.address, note: p.note, items: p.items, amount: p.amount, quantity: p.items.reduce((n, i) => n + Number(i.quantity || 0), 0) })}
+            />
           </div>
         )}
         {toast && (

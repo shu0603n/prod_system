@@ -56,7 +56,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const d = await prisma.design.create({
       data: { id, summary: clip(b.summary, 300), orderId: order.id, ...(keys as { withTextKey: string; noTextKey: string; bgOnlyKey: string; photoOnlyKey: string }) },
     });
-    return res.status(201).json({ id: d.id, orderId: order.id });
+    return res.status(201).json({ id: d.id, orderId: order.id, no: `A-${String(order.id).padStart(4, "0")}` });
   } catch {
     await Promise.all(Object.values(keys).map((k) => deleteObject(k).catch(() => undefined)));
     return res.status(503).json({ error: "データベースに接続できません", fallback: true });
