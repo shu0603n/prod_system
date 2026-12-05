@@ -17,15 +17,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       ]);
       const allocated = new Map<number, number>();
       for (const m of allocs) allocated.set(m.orderId as number, (allocated.get(m.orderId as number) ?? 0) + m.delta);
-      const nextArrival = new Map<number, string>();
+      const arrivals = new Map<number, { date: string; qty: number }[]>();
       const incoming = new Map<number, number>();
       for (const p of purchases) if (p.status === "ORDERED") for (const l of p.lines) {
         incoming.set(l.itemId, (incoming.get(l.itemId) ?? 0) + l.qty);
-        const d = p.expectedAt?.toISOString().slice(0, 10);
-        if (d && (!nextArrival.has(l.itemId) || d < (nextArrival.get(l.itemId) as string))) nextArrival.set(l.itemId, d);
+        arrivals.set(l.itemId, [...(arrivals.get(l.itemId) ?? []), { date: p.expectedAt?.toISOString().slice(0, 10) ?? "", qty: l.qty }]);
       }
       return res.status(200).json({
-        items: items.map((i) => ({ id: i.id, name: i.name, stock: i.stock, reorderPoint: i.reorderPoint, incoming: incoming.get(i.id) ?? 0, nextArrival: nextArrival.get(i.id) ?? "" })),
+        items: items.map((i) => ({ id: i.id, name: i.name, stock: i.stock, reorderPoint: i.reorderPoint, incoming: incoming.get(i.id) ?? 0, arrivals: (arrivals.get(i.id) ?? []).sort((a, b) => (a.date || "9").localeCompare(b.date || "9")) })),
         purchases: purchases.map((p) => ({
           id: p.id, supplierName: p.supplierName, status: p.status, note: p.note ?? "",
           expectedAt: p.expectedAt?.toISOString().slice(0, 10) ?? "", receivedAt: p.receivedAt?.toISOString().slice(0, 10) ?? "", createdAt: p.createdAt.toISOString().slice(0, 10),

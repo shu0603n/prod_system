@@ -44,7 +44,7 @@ export default function InventoryDemo() {
                   <td><span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span></td>
                   <td>{i.point}本</td>
                   <td>{i.incoming ? `${i.incoming}本` : "-"}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>{i.arrival || "-"}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{i.arrival ? `${i.arrival}（${i.incoming}本）` : "-"}</td>
                   <td style={{ minWidth: 140 }}><div style={{ height: 8, borderRadius: 6, background: "#eef3f6" }}><div style={{ width: `${(i.stock / max) * 100}%`, height: "100%", borderRadius: 6, background: st.fg, opacity: 0.7 }} /></div></td>
                   <td><div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}><button className="adm-btn sm" onClick={() => adjust(i.name, -1)} aria-label={`${i.name}の在庫を1減らす`}>−</button><button className="adm-btn sm" onClick={() => adjust(i.name, 1)} aria-label={`${i.name}の在庫を1増やす`}>＋</button></div></td>
                 </tr>

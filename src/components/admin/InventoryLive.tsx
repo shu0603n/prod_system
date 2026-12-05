@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import AdminLayout, { IconSvg } from "./AdminLayout";
 import { ORDER_OPTIONS } from "../../lib/adminOrders";
 
-type Item = { id: number; name: string; stock: number; reorderPoint: number; incoming: number; nextArrival: string };
+type Item = { id: number; name: string; stock: number; reorderPoint: number; incoming: number; arrivals: { date: string; qty: number }[] };
 type Line = { itemId: number; name: string; qty: number; unitCost: number | null };
 type Purchase = { id: number; supplierName: string; status: string; note: string; expectedAt: string; receivedAt: string; createdAt: string; lines: Line[] };
 type Ord = { id: number; no: string; orderer: string; bottleType: string; qty: number; status: string; allocated: number };
@@ -87,7 +87,7 @@ export default function InventoryLive() {
                       <td><span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span></td>
                       <td><input type="number" min={0} aria-label={`${i.name}の発注点`} defaultValue={i.reorderPoint} style={{ ...inp, width: 80, height: 32 }} onBlur={(e) => Number(e.target.value) !== i.reorderPoint && act({ action: "updateItem", id: i.id, reorderPoint: e.target.value }, "発注点を更新しました")} /></td>
                       <td>{i.incoming ? `${i.incoming}本` : "-"}</td>
-                      <td style={{ whiteSpace: "nowrap" }}>{i.incoming ? i.nextArrival.replace(/-/g, "/") || "未定" : "-"}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{i.arrivals.length ? i.arrivals.map((a, k) => <div key={k}>{a.date ? a.date.replace(/-/g, "/") : "未定"}（{a.qty}本）</div>) : "-"}</td>
                       <td><div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                         <button className="adm-btn sm" onClick={() => adjust(i)}>入出庫</button>
                         <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => window.confirm(`${i.name} を削除しますか？`) && act({ action: "deleteItem", id: i.id }, "削除しました")}><IconSvg kind="del" /></button>
