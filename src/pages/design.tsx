@@ -1328,21 +1328,24 @@ export default function DesignPage() {
   };
   const clearAi = () => { setAiScene(null); setAiFinal(null); };
   /** 前のステップを変えたら、その先（背景の合成・文字入れ）をリセットする */
-  const resetFrom = (from: "photo" | "scene") => {
-    const had = !!(aiFinal || (from === "photo" && aiScene) || texts.some((t) => t.text));
-    if (from === "photo") setAiScene(null);
+  const resetFrom = (from: "photo" | "bg" | "scene" | "text") => {
+    const clearScene = from === "photo" || from === "bg";
+    const had = !!(aiFinal || (clearScene && aiScene) || texts.some((t) => t.text));
+    if (clearScene) setAiScene(null);
     setAiFinal(null);
     setTexts(INITIAL_TEXTS);
     setHideText(false);
-    if (from === "photo") setAiMsg(null);
+    if (clearScene) setAiMsg(null);
     if (had && from === "photo") flash("写真を変えたので、背景の合成と文字入れをリセットしました");
+    if (had && from === "bg") flash("背景イメージを変えたので、背景の合成と文字入れをリセットしました");
+    if (had && from === "text") flash("文字の配置を変えたので、文字入れの結果をリセットしました");
   };
   const pickRef = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
     const i = new Image();
-    i.onload = () => setRefImg(i);
+    i.onload = () => { setRefImg(i); setBgImage(i); setCandSel(-1); resetFrom("bg"); }; // 選んだ背景に置き換えて表示
     i.src = URL.createObjectURL(f);
   };
   const toggleIn = (arr: string[], v: string, max: number) => (arr.includes(v) ? arr.filter((x) => x !== v) : arr.length >= max ? [...arr.slice(1), v] : [...arr, v]);
@@ -1821,7 +1824,7 @@ export default function DesignPage() {
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>背景イメージ</div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: 8 }}>
                     {TASTES.map((t) => (
-                      <button key={t.id} aria-pressed={!refImg && taste === t.id} onClick={() => { setTaste(t.id); setRefImg(null); }} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${!refImg && taste === t.id ? GOLD : "transparent"}` }}>
+                      <button key={t.id} aria-pressed={!refImg && taste === t.id} onClick={() => { setTaste(t.id); setRefImg(null); setBgImage(null); setCandSel(-1); resetFrom("bg"); }} style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 10, fontWeight: 700, cursor: "pointer", border: `2px solid ${!refImg && taste === t.id ? GOLD : "transparent"}` }}>
                         <div style={{ height: 44, background: `linear-gradient(135deg,${t.c[0]},${t.c[1]} 55%,${t.c[2]})` }} />
                         <div style={{ padding: "4px 1px" }}>{t.name}</div>
                       </button>
@@ -1855,7 +1858,7 @@ export default function DesignPage() {
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置</div>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
                     {([["arch", "頭の上にアーチ", "⌒"], ["rise", "右上がり", "↗"], ["vertical", "右側に縦書き", "縦"]] as const).map(([v, l, g]) => (
-                      <button key={v} aria-pressed={layout === v} onClick={() => setLayout(v)} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
+                      <button key={v} aria-pressed={layout === v} onClick={() => { setLayout(v); resetFrom("text"); }} style={{ minHeight: 64, borderRadius: 10, cursor: "pointer", border: `2px solid ${layout === v ? GOLD : "#3a3a40"}`, background: "#151518", color: layout === v ? GOLD : "#d7d1c6", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", gap: 2, padding: 6 }}><span style={{ fontSize: 22 }}>{g}</span>{l}</button>
                     ))}
                   </div>
                   <label htmlFor="textstyle" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>文字の雰囲気・プロンプト（自由入力）</label>
