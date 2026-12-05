@@ -91,7 +91,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const text = clip(b.text, 120);
     prompt = fillPrompt(await loadSimplePrompt(), {
       背景参考: images.length > 2 ? "3枚目は背景の参考イメージです。色・模様・雰囲気を反映してください。" : "",
-      色味: b.colors?.length ? `色味: ${b.colors.map((c) => clip(c, 20)).join("・")}` : "",
+      色味: b.colors?.length ? `色味: ${b.colors.slice(0, 3).map((c) => clip(c, 20)).join("・")}` : "",
       雰囲気: b.moods?.length ? `雰囲気: ${b.moods.map((c) => clip(c, 20)).join("・")}` : "",
       イメージ: clip(b.prompt, 300) ? `イメージ: ${clip(b.prompt, 300)}` : "",
       文字: text ? `文字: 「${text}」を一字一句この通りに、大きく装飾的なデザイン文字で入れる。文字は被写体の顔を隠さず、重要な部分は中央の枠の近くに収める。` : "文字は入れない。",
@@ -140,7 +140,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           ]),
       "画像の中に文字・ロゴ・透かしは入れないでください。人物は枠の中央寄りに全身または上半身が切れずに収まるよう配置し、人物の上側に文字を入れる余白を残してください。",
       PRINT_RULES,
-      !b.refine && b.colors?.length ? `色味: ${b.colors.map((c) => clip(c, 20)).join("・")}` : "",
+      !b.refine && b.colors?.length ? `色味: ${b.colors.slice(0, 3).map((c) => clip(c, 20)).join("・")}` : "",
       !b.refine && b.moods?.length ? `雰囲気: ${b.moods.map((c) => clip(c, 20)).join("・")}` : "",
       clip(b.prompt, 300) ? `追加の指示: ${clip(b.prompt, 300)}` : "",
     ].filter(Boolean).join("\n");
