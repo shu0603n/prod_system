@@ -1286,8 +1286,18 @@ export default function DesignPage() {
       flash("文字を入れた完成画像を作成しました");
     } catch (e) {
       // AIが使えないときは、通常の文字レイヤーで入れる
-      const preset = { arch: { curve: 110, angle: 0, x: 148.5, y: 78 }, rise: { curve: 0, angle: -10, x: 148.5, y: 150 }, vertical: { curve: 0, angle: 90, x: 232, y: 105 } }[layout];
-      setTexts((a) => a.map((t, i) => (i === 0 ? { ...t, text, size: 14, ...preset, visible: true } : { ...t, text: "" })));
+      // 黒枠（横130×縦155mm）の内側に収まるよう、文字の幅に合わせて大きさを自動で小さくする
+      const preset = { arch: { curve: 110, angle: 0, x: 148.5, y: 78, max: 110 }, rise: { curve: 0, angle: -10, x: 148.5, y: 150, max: 115 }, vertical: { curve: 0, angle: 90, x: 200, y: 122, max: 130 } }[layout];
+      const mctx = document.createElement("canvas").getContext("2d");
+      let size = 14;
+      if (mctx) {
+        mctx.font = `900 ${14 * PX_PER_MM}px "Noto Serif JP", serif`;
+        const w = mctx.measureText(text).width / PX_PER_MM;
+        if (w > preset.max) size = Math.max(4, Math.floor((14 * preset.max) / w * 10) / 10);
+      }
+      const { max: _max, ...pos } = preset;
+      void _max;
+      setTexts((a) => a.map((t, i) => (i === 0 ? { ...t, text, size, ...pos, visible: true } : { ...t, text: "" })));
       setHideText(false);
       setAiFinal(null);
       flash(`${e instanceof Error ? e.message : "AI生成に失敗しました"}（通常の文字として入れました）`);
@@ -1835,7 +1845,7 @@ export default function DesignPage() {
               )}
               {panel === "ai" && (
                 <div>
-                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>①の写真と、選んだ背景イメージをAIで合成します。</p>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>①の写真と、選んだ背景イメージをAIで合成します。人物は黒枠（ボトル正面）の内側に収まるよう、ガイドの寸法をAIに伝えます。</p>
                   <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>プロンプト（自由入力）</label>
                   <input id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例：夜空に打ち上がる花火と金箔が舞う華やかな背景" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
                   
@@ -1964,6 +1974,7 @@ export default function DesignPage() {
               )}
               {panel === "text" && (
                 <div>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>文字は黒枠（横130×縦155mm）の内側・貼り合わせ／ネックシール／底の外に入るよう、AIに指示します。</p>
                   <label htmlFor="infotext" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>テキスト入力</label>
                   <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>文字の配置</div>
