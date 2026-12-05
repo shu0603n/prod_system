@@ -800,7 +800,7 @@ export default function DesignPage() {
   const [hideText, setHideText] = useState(false);
   const [showGuide, setShowGuide] = useState(true);
   const [guideTick, setGuideTick] = useState(0);
-  const [overflow, setOverflow] = useState(false);
+  const [overflow, setOverflow] = useState(true); // 写真はガイド（黒枠）で切り抜かず、全体を表示する
   const [bgZoom, setBgZoom] = useState(100);
   const [bgOffX, setBgOffX] = useState(0);
   const [bgOffY, setBgOffY] = useState(0);
@@ -1048,6 +1048,7 @@ export default function DesignPage() {
 
   const onPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
+    e.target.value = ""; // 同じ写真を選び直しても反応するように
     if (!f) return;
     const img = new Image();
     img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setPhotoSrc(img); resetFrom("photo"); };
