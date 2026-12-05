@@ -1948,9 +1948,9 @@ export default function DesignPage() {
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>背景のイメージを決めます。写真と一緒に、AIが1回で画像を作ります。</p>
                   <label htmlFor="prompt" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>プロンプト（自由入力）</label>
                   <input id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="例：夜空に打ち上がる花火と金箔が舞う華やかな背景" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（最大3つ） <span style={{ color: GOLD }}>選択中 ({aiColors.length}/3)</span></div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（複数選択可）</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                    {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 3))} style={chip(aiColors.includes(c))}>{c}</button>)}
+                    {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 6))} style={chip(aiColors.includes(c))}>{c}</button>)}
                     {aiColors.filter((c) => c.startsWith("#")).map((c) => (
                       <button key={c} aria-pressed onClick={() => setAiColors((a) => a.filter((x) => x !== c))} title="タップで外す" style={{ ...chip(true), display: "flex", alignItems: "center", gap: 6 }}>
                         <span style={{ width: 18, height: 18, borderRadius: 999, background: c, border: "1px solid #fff" }} />{c} ×
@@ -1958,7 +1958,7 @@ export default function DesignPage() {
                     ))}
                     <label style={{ ...chip(false), display: "flex", alignItems: "center", gap: 6, position: "relative", overflow: "hidden" }}>
                       <span aria-hidden style={{ width: 18, height: 18, borderRadius: 999, background: "conic-gradient(red,yellow,lime,aqua,blue,magenta,red)" }} />パレットから選ぶ
-                      <input type="color" aria-label="パレットから色を選ぶ" defaultValue="#d4a017" ref={(el) => { if (el && !el.dataset.bound) { el.dataset.bound = "1"; el.addEventListener("change", () => { const v = el.value; setAiColors((a) => (a.includes(v) ? a : toggleIn(a, v, 3))); }); } }} style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer" }} />
+                      <input type="color" aria-label="パレットから色を選ぶ" defaultValue="#d4a017" ref={(el) => { if (el && !el.dataset.bound) { el.dataset.bound = "1"; el.addEventListener("change", () => { const v = el.value; setAiColors((a) => (a.includes(v) ? a : toggleIn(a, v, 6))); }); } }} style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer" }} />
                     </label>
                   </div>
                   <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>雰囲気（2つまで選択可） <span style={{ color: GOLD }}>選択中 ({aiMoods.length}/2)</span></div>
