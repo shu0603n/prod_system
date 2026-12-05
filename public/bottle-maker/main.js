@@ -55,7 +55,7 @@ function applyMaterialSettings(material) {
   if (!material) return;
 
   if ("envMapIntensity" in material) {
-    material.envMapIntensity = 1.2;
+    material.envMapIntensity = 0.7;
   }
 
   material.needsUpdate = true;
@@ -191,7 +191,7 @@ function setupThreeJS() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1;
+  renderer.toneMappingExposure = 0.85;
 
   setupLighting();
   loadHDREnvironment();
@@ -336,10 +336,10 @@ function setupThreeJS() {
 
   function setupLighting() {
     // 環境（HDR）の映り込みを主役にして、コントラストのあるスタジオ照明にする
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x20232a, 0.35));
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x20232a, 0.3));
 
     // キーライト（影を落とす）
-    const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.5);
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 0.9);
     keyLight.position.set(6, 12, 8);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 2048;
@@ -353,10 +353,10 @@ function setupThreeJS() {
     scene.add(keyLight);
 
     // 左右の縁取りライト（ガラスの輪郭・縦のハイライトを出す）
-    const rimL = new THREE.DirectionalLight(0xcfe3ff, 1.6);
+    const rimL = new THREE.DirectionalLight(0xcfe3ff, 0.7);
     rimL.position.set(-9, 4, -6);
     scene.add(rimL);
-    const rimR = new THREE.DirectionalLight(0xffe2c4, 1.3);
+    const rimR = new THREE.DirectionalLight(0xffe2c4, 0.6);
     rimR.position.set(9, 3, -7);
     scene.add(rimR);
 
@@ -449,9 +449,12 @@ function createBottle() {
                 emissive: sm.emissive, emissiveMap: sm.emissiveMap, emissiveIntensity: sm.emissiveIntensity,
                 side: sm.side, transparent: sm.transparent, opacity: sm.opacity,
               });
-              pm.clearcoat = 1;
-              pm.clearcoatRoughness = o.name.indexOf("cap") === 0 ? 0.25 : 0.04;
-              pm.envMapIntensity = 1.6;
+              // ラベル（絵柄が貼られる面）は反射を抑えて、デザインの色味が見えるようにする
+              const isLabel = o.name.indexOf("label") === 0;
+              if (isLabel) { pm.metalness = Math.min(sm.metalness, 0.1); pm.roughness = Math.max(sm.roughness, 0.55); }
+              pm.clearcoat = isLabel ? 0.2 : 1;
+              pm.clearcoatRoughness = o.name.indexOf("cap") === 0 ? 0.25 : isLabel ? 0.3 : 0.04;
+              pm.envMapIntensity = isLabel ? 0.45 : 1.0;
               pm.needsUpdate = true;
               o.material = pm;
             }
