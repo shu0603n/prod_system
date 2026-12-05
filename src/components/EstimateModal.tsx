@@ -14,11 +14,13 @@ import ShareIcon from "@mui/icons-material/Share";
 import ContentCopy from "@mui/icons-material/ContentCopy";
 import CloseIcon from "@mui/icons-material/Close";
 import { useState } from "react";
+import { useBodyLock } from "../lib/useBodyLock";
 import TotalCalculation from "./TotalCalculation";
 
 export default function EstimateModal({ orders, handleCopyEstimate, extra }: any) {
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(false);
+  useBodyLock(open);
 
   const handleOpen = () => setOpen(true);
   const handleClose = () => setOpen(false);

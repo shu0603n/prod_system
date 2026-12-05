@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFeatures } from "../../lib/useFeatures";
+import { useBodyLock } from "../../lib/useBodyLock";
 import { useMe } from "../../lib/useMe";
 import type { FeatureKey } from "../../lib/features";
 import type { ReactNode } from "react";
@@ -130,6 +131,7 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 export function Portal({ children }: { children: ReactNode }) {
   const [ok, setOk] = useState(false);
   useEffect(() => setOk(true), []);
+  useBodyLock(ok);
   return ok ? createPortal(<div className="adm-portal">{children}</div>, document.body) : null;
 }
 /** デモ機能（未実装）の案内。購入・導入を促す帯 */

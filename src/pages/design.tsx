@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { addDesign } from "../lib/savedDesigns";
+import { useBodyLock } from "../lib/useBodyLock";
 import ItemsEditor, { DARK } from "../components/ItemsEditor";
 import { emptyItem, type ItemInput } from "../lib/orderItems";
 
@@ -805,6 +806,7 @@ export default function DesignPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
+  useBodyLock(orderDlg || precise || fontPicker);
   const fontPrev = useRef<HTMLCanvasElement>(null);
   const [sheetDy, setSheetDy] = useState(0);
   const [sheetDragging, setSheetDragging] = useState(false);
