@@ -25,12 +25,19 @@ function bucketKeys(period: Period): string[] {
 async function series(period: Period) {
   const keys = bucketKeys(period);
   const since = new Date(new Date(keys[0] + "T00:00:00Z").getTime() - 9 * 3600000);
-  const rows = await prisma.$queryRaw<{ bucket: string; calls: number; tokens: number; fails: number }[]>(Prisma.sql`
+  const rows = await prisma.$queryRaw<{ bucket: string; calls: number; tokens: number; fails: number; inp: number; outp: number }[]>(Prisma.sql`
     SELECT to_char(date_trunc(${Prisma.raw(`'${period}'`)}, ("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tokyo')), 'YYYY-MM-DD') AS bucket,
-           COUNT(*)::float8 AS calls, COALESCE(SUM("totalTokens"), 0)::float8 AS tokens, COUNT(*) FILTER (WHERE NOT "ok")::float8 AS fails
+           COUNT(*)::float8 AS calls, COALESCE(SUM("totalTokens"), 0)::float8 AS tokens, COUNT(*) FILTER (WHERE NOT "ok")::float8 AS fails,
+           COALESCE(SUM("inputTokens"), 0)::float8 AS inp, COALESCE(SUM("outputTokens"), 0)::float8 AS outp
     FROM "AiUsage" WHERE "createdAt" >= ${since} GROUP BY 1`);
   const m = new Map(rows.map((r) => [r.bucket, r]));
-  return keys.map((k) => ({ key: k, calls: Number(m.get(k)?.calls ?? 0), tokens: Number(m.get(k)?.tokens ?? 0), fails: Number(m.get(k)?.fails ?? 0) }));
+  const pin = Number(process.env.AI_PRICE_INPUT_PER_M) || 10;
+  const pout = Number(process.env.AI_PRICE_OUTPUT_PER_M) || 40;
+  const rate = Number(process.env.USD_JPY) || 150;
+  return keys.map((k) => {
+    const r = m.get(k);
+    return { key: k, calls: Number(r?.calls ?? 0), tokens: Number(r?.tokens ?? 0), fails: Number(r?.fails ?? 0), yen: Math.round(((Number(r?.inp ?? 0) * pin + Number(r?.outp ?? 0) * pout) / 1e6) * rate) };
+  });
 }
 
 const KINDS: Record<string, string> = { scene: "背景の合成", text: "文字入れ", background: "背景の生成", removebg: "背景の除去" };

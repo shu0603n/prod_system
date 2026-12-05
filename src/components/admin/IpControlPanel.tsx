@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-const card: React.CSSProperties = { background: "#fff", border: "1px solid #dbe6eb", borderRadius: 12, padding: 20 };
+const card: React.CSSProperties = { background: "#fff", border: "1px solid #dbe6eb", borderRadius: 12, padding: 14 };
 type Rule = { id: number; ip: string; kind: "ALLOW" | "BLOCK"; note: string | null; auto: boolean; expiresAt: string | null; createdAt: string };
 type Settings = { enabled: boolean; max: number; windowMin: number; blockMin: number };
 type Data = { names: Record<string, string>; settings: Settings; rules: Rule[]; top: { ip: string; calls: number; last: string | null }[] };
@@ -66,7 +66,7 @@ export default function IpControlPanel() {
     const rows = rules.filter((r) => r.kind === k);
     return (
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr style={{ color: "#77878f", textAlign: "left" }}><th style={{ padding: "4px 6px" }}>IPアドレス</th><th style={{ padding: "4px 6px" }}>名前</th><th style={{ padding: "4px 6px" }}>メモ</th><th style={{ padding: "4px 6px" }}>期限</th><th /></tr></thead>
           <tbody>
             {rows.length === 0 && <tr><td colSpan={5} style={{ padding: 8, color: "#77878f" }}>登録はありません</td></tr>}
@@ -104,7 +104,7 @@ export default function IpControlPanel() {
             <button className="adm-btn" style={{ marginTop: 10 }} onClick={() => void save()}>設定を保存</button>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(360px,100%),1fr))", gap: 20, marginTop: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(360px,100%),1fr))", gap: 14, marginTop: 10 }}>
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: "#c62d33" }}>ブロックリスト</div>
               {table("BLOCK")}
@@ -115,7 +115,7 @@ export default function IpControlPanel() {
             </div>
           </div>
 
-          <div style={{ border: "1px solid #e6edf1", borderRadius: 12, padding: 14, marginTop: 16 }}>
+          <div style={{ border: "1px solid #e6edf1", borderRadius: 12, padding: 14, marginTop: 10 }}>
             <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>IPアドレスを追加</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
               <input value={ip} onChange={(e) => setIp(e.target.value)} placeholder="例: 203.0.113.5 / 203.0.113.0/24" style={{ ...input, width: 240 }} aria-label="IPアドレス" />
@@ -129,10 +129,10 @@ export default function IpControlPanel() {
             </div>
           </div>
 
-          <div style={{ marginTop: 16 }}>
+          <div style={{ marginTop: 10 }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>直近24時間のアクセスが多いIP</div>
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                 <thead><tr style={{ color: "#77878f", textAlign: "left" }}><th style={{ padding: "4px 6px" }}>IPアドレス</th><th style={{ padding: "4px 6px" }}>名前</th><th style={{ padding: "4px 6px" }}>回数</th><th style={{ padding: "4px 6px" }}>最終アクセス</th><th style={{ padding: "4px 6px" }}>状態</th><th /></tr></thead>
                 <tbody>
                   {d.top.length === 0 && <tr><td colSpan={6} style={{ padding: 8, color: "#77878f" }}>記録はまだありません</td></tr>}
