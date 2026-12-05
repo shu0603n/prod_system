@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
@@ -16,10 +17,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const buf = Buffer.from(m[2], "base64");
   if (buf.length > 4 * 1024 * 1024) return res.status(413).json({ error: "画像が大きすぎます" });
 
+  const model = await pickImageModel(key);
+  if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
   try {
     const form = new FormData();
-    form.append("model", "gpt-image-1");
+    form.append("model", model);
     form.append("image", new Blob([buf], { type: m[1] }), m[1] === "image/png" ? "photo.png" : "photo.jpg");
     form.append(
       "prompt",
@@ -32,12 +35,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
     const b64 = data.data?.[0]?.b64_json;
-    await logAiUsage({ kind: "removebg", ok: r.ok && !!b64, usage: data.usage, images: b64 ? 1 : 0, started, error: r.ok ? undefined : data.error?.message });
+    await logAiUsage({ model, kind: "removebg", ok: r.ok && !!b64, usage: data.usage, images: b64 ? 1 : 0, started, error: r.ok ? undefined : data.error?.message });
     if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "背景除去に失敗しました" });
     if (!b64) return res.status(502).json({ error: "結果を受け取れませんでした" });
     return res.status(200).json({ image: `data:image/png;base64,${b64}` });
   } catch (e) {
-    await logAiUsage({ kind: "removebg", ok: false, started, error: e instanceof Error ? e.message : "error" });
+    await logAiUsage({ model, kind: "removebg", ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "背景除去に失敗しました" });
   }
 }

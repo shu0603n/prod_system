@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
@@ -16,13 +17,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!text) return res.status(400).json({ error: "prompt が空です" });
   const count = Math.min(4, Math.max(1, Number(n) || 3));
 
+  const model = await pickImageModel(key);
+  if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
   try {
     const r = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: "gpt-image-1",
+        model,
         prompt: `シャンパンボトルのラベル用の横長の背景画像。人物・文字・ロゴは入れない。テイスト: ${taste ?? ""}。内容: ${text}`,
         size: "1536x1024",
         quality: "medium",
@@ -30,12 +33,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }),
     });
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
-    await logAiUsage({ kind: "background", ok: r.ok, usage: data.usage, images: data.data?.length ?? 0, started, error: r.ok ? undefined : data.error?.message });
+    await logAiUsage({ model, kind: "background", ok: r.ok, usage: data.usage, images: data.data?.length ?? 0, started, error: r.ok ? undefined : data.error?.message });
     if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" });
     const images = (data.data ?? []).map((d) => `data:image/png;base64,${d.b64_json}`);
     return res.status(200).json({ images });
   } catch (e) {
-    await logAiUsage({ kind: "background", ok: false, started, error: e instanceof Error ? e.message : "error" });
+    await logAiUsage({ model, kind: "background", ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました" });
   }
 }

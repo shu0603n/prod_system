@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
@@ -80,11 +81,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ].filter(Boolean).join("\n");
   }
 
+  const model = await pickImageModel(key);
+  if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
   const kind = b.mode === "text" ? "text" : "scene";
   try {
     const form = new FormData();
-    form.append("model", "gpt-image-1");
+    form.append("model", model);
     form.append("prompt", prompt);
     form.append("size", "1536x1024");
     form.append("quality", "medium");
@@ -92,13 +95,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
-    if (!r.ok) { console.error("[ai-compose] OpenAI error", r.status, data.error?.message); await logAiUsage({ kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" }); }
+    if (!r.ok) { console.error("[ai-compose] OpenAI error", r.status, data.error?.message); await logAiUsage({ model, kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" }); }
     const img = data.data?.[0]?.b64_json;
-    await logAiUsage({ kind, ok: !!img, usage: data.usage, images: img ? 1 : 0, started, error: img ? undefined : "画像なし" });
+    await logAiUsage({ model, kind, ok: !!img, usage: data.usage, images: img ? 1 : 0, started, error: img ? undefined : "画像なし" });
     if (!img) return res.status(502).json({ error: "画像が生成されませんでした" });
     return res.status(200).json({ image: `data:image/png;base64,${img}` });
   } catch (e) {
-    await logAiUsage({ kind, ok: false, started, error: e instanceof Error ? e.message : "error" });
+    await logAiUsage({ model, kind, ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました" });
   }
 }
