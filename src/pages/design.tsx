@@ -1296,6 +1296,22 @@ export default function DesignPage() {
   };
   const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(""), 4500); };
   const say = (ok: boolean, text: string) => { setAiMsg({ ok, text }); flash(text); };
+  /** 人物をガイドの内側の枠（ボトル正面）の中に先に配置した 3:2 のレイアウト画像。AIには位置を変えさせない */
+  const layoutOf = (src: HTMLCanvasElement | HTMLImageElement) => {
+    const W = 1536, H = 1024;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    if (!x) throw new Error("canvas");
+    x.fillStyle = "#8a8a8a";
+    x.fillRect(0, 0, W, H);
+    // 内側の枠は縦26〜95%・横29〜71%。上辺は厳守するので、上は30%から・左右は枠の内側に余白を取って収める
+    const bx = W * 0.31, bw = W * 0.38, by = H * 0.3, bh = H * 0.64;
+    const k = Math.min(bw / src.width, bh / src.height);
+    const dw = src.width * k, dh = src.height * k;
+    x.drawImage(src, bx + (bw - dw) / 2, by + (bh - dh), dw, dh); // 枠の下寄せ
+    return c.toDataURL("image/jpeg", 0.92);
+  };
   /** ② 写真 + 背景イメージ → 合成画像 */
   const runScene = async (): Promise<HTMLImageElement | null> => {
     if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください"); setPanel("upload"); return null; }
@@ -1304,7 +1320,7 @@ export default function DesignPage() {
     let out: HTMLImageElement | null = null;
     try {
       const refine = sceneRefine && !!aiScene;
-      const images = refine ? [dataOf(aiScene as HTMLImageElement, 1280, false), dataOf(photo, 1024, true)] : [dataOf(photo, 1024, true)];
+      const images = refine ? [dataOf(aiScene as HTMLImageElement, 1280, false), dataOf(photo, 1024, true)] : [layoutOf(photo)];
       let ref: CanvasImageSource | null = refImg ?? bgImage;
       if (!ref && !refine) { // 選択した背景イメージ（テイスト）も参考画像として渡す
         const c = document.createElement("canvas");
@@ -1313,7 +1329,7 @@ export default function DesignPage() {
       }
       if (!refine && ref) images.push(dataOf(ref as HTMLImageElement, 1024, false));
       const colors = aiColors;
-      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods, refine });
+      out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods, refine, placed: !refine });
       say(true, "AIで写真と背景を合成しました");
     } catch (e) {
       const keep = sceneRefine && !!aiScene; // 微調整に失敗したときは、今の画像をそのまま残す
