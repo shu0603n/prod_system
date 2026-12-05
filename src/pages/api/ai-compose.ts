@@ -179,6 +179,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 }
 
+/** 出力サイズ。Gemini 3 Pro は 2K（既定は 1K の約2倍の解像度）。応答サイズの上限（約6MB）に収めるため、他のモデルは既定のまま。環境変数 GEMINI_IMAGE_SIZE（1K / 2K / 4K）で変更できる */
+function imageSize(model: string): { imageSize?: string } {
+  const v = process.env.GEMINI_IMAGE_SIZE?.trim();
+  if (v) return /^gemini-3/.test(model) ? { imageSize: v } : {};
+  return model === "gemini-3-pro-image" ? { imageSize: "2K" } : {};
+}
+
 /** Gemini の画像モデル（画像→画像）。環境変数 GEMINI_IMAGE_MODEL で変更できる */
 async function composeGemini(res: NextApiResponse, key: string, images: string[], prompt: string, chosen?: string) {
   const model = chosen || process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
@@ -193,7 +200,7 @@ async function composeGemini(res: NextApiResponse, key: string, images: string[]
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:2" } } }),
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:2", ...imageSize(model) } } }),
     });
     const j = (await r.json()) as { candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] } }[]; error?: { message?: string } };
     if (!r.ok) return res.status(502).json({ error: (j.error?.message ?? `HTTP ${r.status}`).split("\n")[0].slice(0, 300), model });
