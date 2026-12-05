@@ -32,32 +32,6 @@ const TASTES = [
 ];
 
 
-// AIが外枠（安全枠）からはみ出しても必ず収まるよう、作成後の画像を縮小して、上端をネックシールのくぼみの一番低いところに合わせる。
-// 空いた外側は、縮小した画像の端の1列をそのまま外へ延ばして埋める（ぼかさない・鏡像も出ない塗り足し）
-const AI_FIT = 0.78;
-const NOTCH_BOTTOM_MM = 31; // くぼみの一番低い位置（上端から。中心4mm＋半径27mm）
-function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
-  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
-  const out = document.createElement("canvas");
-  out.width = W; out.height = H;
-  const ctx = out.getContext("2d");
-  if (!ctx) return out;
-  ctx.imageSmoothingQuality = "high";
-  const w = W * AI_FIT, h = H * AI_FIT, x = (W - w) / 2, y = Math.min((H * NOTCH_BOTTOM_MM) / A4_H, H - h);
-  const b = 2; // 端から2ピクセル分を延ばす
-  // 四隅 → 上下 → 左右 の順に、端の色を外へ延ばす
-  ctx.drawImage(img, 0, 0, b, b, 0, 0, x, y);
-  ctx.drawImage(img, W - b, 0, b, b, x + w, 0, W - x - w, y);
-  ctx.drawImage(img, 0, H - b, b, b, 0, y + h, x, H - y - h);
-  ctx.drawImage(img, W - b, H - b, b, b, x + w, y + h, W - x - w, H - y - h);
-  ctx.drawImage(img, 0, 0, W, b, x, 0, w, y);
-  ctx.drawImage(img, 0, H - b, W, b, x, y + h, w, H - y - h);
-  ctx.drawImage(img, 0, 0, b, H, 0, y, x, h);
-  ctx.drawImage(img, W - b, 0, b, H, x + w, y, W - x - w, h);
-  ctx.drawImage(img, 0, 0, W, H, x, y, w, h); // 本体（縮小）
-  return out;
-}
-
 const CAPS = [
   "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
   "pastelBlue", "yellow", "blue", "orange", "green", "pastelPurple", "bronze",
@@ -1412,8 +1386,7 @@ export default function DesignPage() {
       const imgs = [dataOf(guide, 640, false), dataOf(photo, 896, true)]; // 小さめにして生成を速くする
       if (ref) imgs.push(dataOf(ref, 1024, false));
       const tasteHint = !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
-      const raw = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), layout, style: textStyle, tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
-      const img = await loadImg(fitInsideFrame(raw).toDataURL("image/jpeg", 0.95)); // 外枠からはみ出さないよう中央へ縮小
+      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), layout, style: textStyle, tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
       setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false);
       setSheetOpen(false);
       say(true, "AIで画像を作成しました");
