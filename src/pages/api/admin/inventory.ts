@@ -17,10 +17,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       ]);
       const allocated = new Map<number, number>();
       for (const m of allocs) allocated.set(m.orderId as number, (allocated.get(m.orderId as number) ?? 0) + m.delta);
+      const nextArrival = new Map<number, string>();
       const incoming = new Map<number, number>();
-      for (const p of purchases) if (p.status === "ORDERED") for (const l of p.lines) incoming.set(l.itemId, (incoming.get(l.itemId) ?? 0) + l.qty);
+      for (const p of purchases) if (p.status === "ORDERED") for (const l of p.lines) {
+        incoming.set(l.itemId, (incoming.get(l.itemId) ?? 0) + l.qty);
+        const d = p.expectedAt?.toISOString().slice(0, 10);
+        if (d && (!nextArrival.has(l.itemId) || d < (nextArrival.get(l.itemId) as string))) nextArrival.set(l.itemId, d);
+      }
       return res.status(200).json({
-        items: items.map((i) => ({ id: i.id, name: i.name, stock: i.stock, reorderPoint: i.reorderPoint, incoming: incoming.get(i.id) ?? 0 })),
+        items: items.map((i) => ({ id: i.id, name: i.name, stock: i.stock, reorderPoint: i.reorderPoint, incoming: incoming.get(i.id) ?? 0, nextArrival: nextArrival.get(i.id) ?? "" })),
         purchases: purchases.map((p) => ({
           id: p.id, supplierName: p.supplierName, status: p.status, note: p.note ?? "",
           expectedAt: p.expectedAt?.toISOString().slice(0, 10) ?? "", receivedAt: p.receivedAt?.toISOString().slice(0, 10) ?? "", createdAt: p.createdAt.toISOString().slice(0, 10),
@@ -77,6 +82,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
         await tx.purchase.update({ where: { id: p.id }, data: { status: "RECEIVED", receivedAt: new Date() } });
       });
+    } else if (action === "setExpected") {
+      const p = await prisma.purchase.findUniqueOrThrow({ where: { id: int(b.id) } });
+      if (p.status !== "ORDERED") throw new Bad("入荷済み・キャンセル済みの仕入れは変更できません");
+      const d = b.expectedAt ? new Date(String(b.expectedAt)) : null;
+      if (d && Number.isNaN(d.getTime())) throw new Bad("日付が正しくありません");
+      await prisma.purchase.update({ where: { id: p.id }, data: { expectedAt: d } });
     } else if (action === "cancelPurchase") {
       const p = await prisma.purchase.findUniqueOrThrow({ where: { id: int(b.id) } });
       if (p.status !== "ORDERED") throw new Bad("入荷済みの仕入れはキャンセルできません");

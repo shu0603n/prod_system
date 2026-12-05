@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import AdminLayout, { IconSvg } from "./AdminLayout";
 import { ORDER_OPTIONS } from "../../lib/adminOrders";
 
-type Item = { id: number; name: string; stock: number; reorderPoint: number; incoming: number };
+type Item = { id: number; name: string; stock: number; reorderPoint: number; incoming: number; nextArrival: string };
 type Line = { itemId: number; name: string; qty: number; unitCost: number | null };
 type Purchase = { id: number; supplierName: string; status: string; note: string; expectedAt: string; receivedAt: string; createdAt: string; lines: Line[] };
 type Ord = { id: number; no: string; orderer: string; bottleType: string; qty: number; status: string; allocated: number };
@@ -76,7 +76,7 @@ export default function InventoryLive() {
           </div>
           <div style={{ overflowX: "auto" }}>
             <table className="adm-table">
-              <thead><tr>{["品目", "在庫", "状態", "発注点", "入荷待ち", ""].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+              <thead><tr>{["品目", "在庫", "状態", "発注点", "入荷待ち", "入荷予定日", ""].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
               <tbody>
                 {items.map((i) => {
                   const st = state_(i);
@@ -87,6 +87,7 @@ export default function InventoryLive() {
                       <td><span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span></td>
                       <td><input type="number" min={0} aria-label={`${i.name}の発注点`} defaultValue={i.reorderPoint} style={{ ...inp, width: 80, height: 32 }} onBlur={(e) => Number(e.target.value) !== i.reorderPoint && act({ action: "updateItem", id: i.id, reorderPoint: e.target.value }, "発注点を更新しました")} /></td>
                       <td>{i.incoming ? `${i.incoming}本` : "-"}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{i.incoming ? i.nextArrival.replace(/-/g, "/") || "未定" : "-"}</td>
                       <td><div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                         <button className="adm-btn sm" onClick={() => adjust(i)}>入出庫</button>
                         <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => window.confirm(`${i.name} を削除しますか？`) && act({ action: "deleteItem", id: i.id }, "削除しました")}><IconSvg kind="del" /></button>
@@ -94,7 +95,7 @@ export default function InventoryLive() {
                     </tr>
                   );
                 })}
-                {state === "ok" && items.length === 0 && <tr><td colSpan={6} style={{ padding: 28, textAlign: "center", color: "#77878f" }}>品目がありません。「ボトル種類をまとめて登録」で、パラメータのボトル種類から作れます</td></tr>}
+                {state === "ok" && items.length === 0 && <tr><td colSpan={7} style={{ padding: 28, textAlign: "center", color: "#77878f" }}>品目がありません。「ボトル種類をまとめて登録」で、パラメータのボトル種類から作れます</td></tr>}
               </tbody>
             </table>
           </div>
@@ -146,7 +147,7 @@ export default function InventoryLive() {
                       <td style={{ fontWeight: 700 }}>P-{String(p.id).padStart(4, "0")}</td>
                       <td>{p.supplierName}</td>
                       <td>{p.lines.map((l) => `${l.name}×${l.qty}`).join("、")}</td>
-                      <td>{p.status === "RECEIVED" ? `入荷 ${p.receivedAt}` : p.expectedAt || "-"}</td>
+                      <td>{p.status === "RECEIVED" ? `入荷 ${p.receivedAt}` : p.status === "ORDERED" ? <input type="date" aria-label={`P-${p.id} の入荷予定日`} defaultValue={p.expectedAt} style={{ ...inp, height: 32 }} onBlur={(e) => e.target.value !== p.expectedAt && act({ action: "setExpected", id: p.id, expectedAt: e.target.value }, "入荷予定日を更新しました")} /> : p.expectedAt || "-"}</td>
                       <td><span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span></td>
                       <td>{p.status === "ORDERED" && <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                         <button className="adm-btn sm pri" onClick={() => window.confirm("入荷として在庫に加えます。よろしいですか？") && act({ action: "receivePurchase", id: p.id }, "入荷処理をして、在庫に加えました")}>入荷処理</button>

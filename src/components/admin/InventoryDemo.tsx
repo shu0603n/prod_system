@@ -2,9 +2,9 @@ import { useMemo, useState } from "react";
 import AdminLayout, { DemoBanner } from "./AdminLayout";
 import { ORDER_OPTIONS } from "../../lib/adminOrders";
 
-type Item = { name: string; stock: number; point: number; incoming: number };
+type Item = { name: string; stock: number; point: number; incoming: number; arrival: string };
 // デモ用のサンプル在庫（実データではありません）
-const seed = (): Item[] => ORDER_OPTIONS.bottleType.map((name, i) => ({ name, stock: [48, 6, 120, 0, 24, 9, 80, 3, 36, 15][i % 10] + i, point: 20, incoming: i % 4 === 1 ? 60 : 0 }));
+const seed = (): Item[] => ORDER_OPTIONS.bottleType.map((name, i) => ({ name, stock: [48, 6, 120, 0, 24, 9, 80, 3, 36, 15][i % 10] + i, point: 20, incoming: i % 4 === 1 ? 60 : 0, arrival: i % 4 === 1 ? new Date(Date.now() + (3 + i) * 86400000).toISOString().slice(0, 10).replace(/-/g, "/") : "" }));
 
 /** 在庫管理（デモ）: 在庫の自動引き当てと不足アラート・自動発注の未実装機能のイメージ */
 export default function InventoryDemo() {
@@ -33,7 +33,7 @@ export default function InventoryDemo() {
       </div>
       <div style={{ overflowX: "auto" }}>
         <table className="adm-table">
-          <thead><tr>{["ボトル種類", "在庫数", "状態", "発注点", "入荷予定", "在庫の目安", ""].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+          <thead><tr>{["ボトル種類", "在庫数", "状態", "発注点", "入荷予定", "入荷予定日", "在庫の目安", ""].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
           <tbody>
             {rows.map((i) => {
               const st = state(i);
@@ -44,6 +44,7 @@ export default function InventoryDemo() {
                   <td><span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span></td>
                   <td>{i.point}本</td>
                   <td>{i.incoming ? `${i.incoming}本` : "-"}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{i.arrival || "-"}</td>
                   <td style={{ minWidth: 140 }}><div style={{ height: 8, borderRadius: 6, background: "#eef3f6" }}><div style={{ width: `${(i.stock / max) * 100}%`, height: "100%", borderRadius: 6, background: st.fg, opacity: 0.7 }} /></div></td>
                   <td><div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}><button className="adm-btn sm" onClick={() => adjust(i.name, -1)} aria-label={`${i.name}の在庫を1減らす`}>−</button><button className="adm-btn sm" onClick={() => adjust(i.name, 1)} aria-label={`${i.name}の在庫を1増やす`}>＋</button></div></td>
                 </tr>
