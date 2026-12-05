@@ -6,6 +6,7 @@ type Item = { id: number; name: string; stock: number; reorderPoint: number; inc
 type Line = { itemId: number; name: string; qty: number; unitCost: number | null };
 type Purchase = { id: number; supplierName: string; status: string; note: string; expectedAt: string; receivedAt: string; createdAt: string; lines: Line[] };
 type Ord = { id: number; no: string; orderer: string; bottleType: string; qty: number; status: string; allocated: number };
+type Move = { id: number; name: string; delta: number; reason: string; note: string; orderId: number | null; purchaseId: number | null; at: string };
 type Draft = { itemId: string; qty: string; unitCost: string };
 
 const PST: Record<string, { label: string; fg: string; bg: string }> = {
@@ -16,10 +17,13 @@ const PST: Record<string, { label: string; fg: string; bg: string }> = {
 
 /** 在庫管理（本番）: 在庫 / 仕入れ（発注→入荷）/ 注文の引当 */
 export default function InventoryLive() {
-  const [tab, setTab] = useState<"stock" | "purchase" | "order">("stock");
+  const [tab, setTab] = useState<"stock" | "purchase" | "history" | "order">("stock");
   const [items, setItems] = useState<Item[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [orders, setOrders] = useState<Ord[]>([]);
+  const [moves, setMoves] = useState<Move[]>([]);
+  const [hf, setHf] = useState({ item: "", supplier: "", status: "", from: "", to: "" });
+  const [hv, setHv] = useState<"orders" | "moves">("orders");
   const [state, setState] = useState<"loading" | "ok" | "ng">("loading");
   const [msg, setMsg] = useState("");
   const [ok, setOk] = useState(false);
@@ -29,7 +33,8 @@ export default function InventoryLive() {
   const load = useCallback(async () => {
     const r = await fetch("/api/admin/inventory").catch(() => null);
     if (!r?.ok) return setState("ng");
-    const j = (await r.json()) as { items: Item[]; purchases: Purchase[]; orders: Ord[] };
+    const j = (await r.json()) as { items: Item[]; purchases: Purchase[]; orders: Ord[]; moves: Move[] };
+    setMoves(j.moves);
     setItems(j.items); setPurchases(j.purchases); setOrders(j.orders); setState("ok");
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -64,7 +69,7 @@ export default function InventoryLive() {
           <div key={l} className="adm-stat"><div style={{ fontSize: 14, fontWeight: 700 }}>{l}</div><div style={{ fontSize: 30, fontWeight: 800, marginTop: 10 }}>{v}</div></div>
         ))}
       </div>
-      <div className="adm-tabs" role="tablist">{tabBtn("stock", "在庫")}{tabBtn("purchase", "仕入れ", purchases.filter((p) => p.status === "ORDERED").length)}{tabBtn("order", "注文の引当", orders.filter((o) => o.allocated === 0).length)}</div>
+      <div className="adm-tabs" role="tablist">{tabBtn("stock", "在庫")}{tabBtn("purchase", "仕入れ", purchases.filter((p) => p.status === "ORDERED").length)}{tabBtn("history", "発注履歴")}{tabBtn("order", "注文の引当", orders.filter((o) => o.allocated === 0).length)}</div>
 
       {tab === "stock" && (
         <>
@@ -162,6 +167,71 @@ export default function InventoryLive() {
           </div>
         </div>
       )}
+
+      {tab === "history" && (() => {
+        const rows = purchases.flatMap((p) => p.lines.map((l) => ({ p, l }))).filter(({ p, l }) =>
+          (!hf.item || l.name === hf.item) && (!hf.supplier || p.supplierName === hf.supplier) && (!hf.status || p.status === hf.status) && (!hf.from || p.createdAt >= hf.from) && (!hf.to || p.createdAt <= hf.to));
+        const sum = rows.filter(({ p }) => p.status !== "CANCELED").reduce((s, { l }) => s + (l.unitCost ?? 0) * l.qty, 0);
+        const reason: Record<string, string> = { PURCHASE: "入荷", ORDER: "注文の引当", ADJUST: "手動の調整" };
+        return (
+          <div style={{ marginTop: 14 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
+              <div className="adm-seg" role="group" aria-label="履歴の種類"><button className={hv === "orders" ? "on" : ""} onClick={() => setHv("orders")}>発注の履歴</button><button className={hv === "moves" ? "on" : ""} onClick={() => setHv("moves")}>在庫の増減</button></div>
+              {hv === "orders" && <>
+                <select aria-label="品目で絞り込み" style={inp} value={hf.item} onChange={(e) => setHf({ ...hf, item: e.target.value })}><option value="">品目: すべて</option>{[...new Set(purchases.flatMap((p) => p.lines.map((l) => l.name)))].map((n) => <option key={n} value={n}>{n}</option>)}</select>
+                <select aria-label="仕入れ先で絞り込み" style={inp} value={hf.supplier} onChange={(e) => setHf({ ...hf, supplier: e.target.value })}><option value="">仕入れ先: すべて</option>{[...new Set(purchases.map((p) => p.supplierName))].map((n) => <option key={n} value={n}>{n}</option>)}</select>
+                <select aria-label="状態で絞り込み" style={inp} value={hf.status} onChange={(e) => setHf({ ...hf, status: e.target.value })}><option value="">状態: すべて</option>{Object.entries(PST).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+                <input type="date" aria-label="発注日（から）" style={inp} value={hf.from} onChange={(e) => setHf({ ...hf, from: e.target.value })} />〜<input type="date" aria-label="発注日（まで）" style={inp} value={hf.to} onChange={(e) => setHf({ ...hf, to: e.target.value })} />
+              </>}
+            </div>
+            {hv === "orders" ? (
+              <>
+                <div style={{ overflowX: "auto" }}>
+                  <table className="adm-table">
+                    <thead><tr>{["発注日", "番号", "仕入れ先", "品目", "数量", "単価", "金額", "入荷予定日", "入荷日", "状態"].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+                    <tbody>
+                      {rows.map(({ p, l }, i) => {
+                        const st = PST[p.status] ?? PST.ORDERED;
+                        return (
+                          <tr key={`${p.id}-${i}`}>
+                            <td style={{ whiteSpace: "nowrap" }}>{p.createdAt.replace(/-/g, "/")}</td>
+                            <td style={{ fontWeight: 700 }}>P-{String(p.id).padStart(4, "0")}</td>
+                            <td>{p.supplierName}</td><td>{l.name}</td><td>{l.qty}本</td>
+                            <td>{l.unitCost === null ? "-" : `¥${l.unitCost.toLocaleString("ja-JP")}`}</td>
+                            <td>{l.unitCost === null ? "-" : `¥${(l.unitCost * l.qty).toLocaleString("ja-JP")}`}</td>
+                            <td style={{ whiteSpace: "nowrap" }}>{p.expectedAt ? p.expectedAt.replace(/-/g, "/") : "-"}</td>
+                            <td style={{ whiteSpace: "nowrap" }}>{p.receivedAt ? p.receivedAt.replace(/-/g, "/") : "-"}</td>
+                            <td><span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span></td>
+                          </tr>
+                        );
+                      })}
+                      {state === "ok" && rows.length === 0 && <tr><td colSpan={10} style={{ padding: 28, textAlign: "center", color: "#77878f" }}>該当する発注履歴がありません</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+                <p style={{ fontSize: 13, color: "#4d595e", textAlign: "right" }}>{rows.length}件 ／ 仕入れ金額の合計（キャンセルを除く）: <b>¥{sum.toLocaleString("ja-JP")}</b></p>
+              </>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table className="adm-table">
+                  <thead><tr>{["日時", "品目", "増減", "理由", "メモ"].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {moves.map((m) => (
+                      <tr key={m.id}>
+                        <td style={{ whiteSpace: "nowrap" }}>{m.at.replace(/-/g, "/")}</td><td>{m.name}</td>
+                        <td style={{ fontWeight: 700, color: m.delta > 0 ? "#126a3a" : "#c62d33" }}>{m.delta > 0 ? `+${m.delta}` : m.delta}本</td>
+                        <td>{reason[m.reason] ?? m.reason}{m.purchaseId ? `（P-${String(m.purchaseId).padStart(4, "0")}）` : m.orderId ? `（A-${String(m.orderId).padStart(4, "0")}）` : ""}</td>
+                        <td>{m.note || "-"}</td>
+                      </tr>
+                    ))}
+                    {state === "ok" && moves.length === 0 && <tr><td colSpan={5} style={{ padding: 28, textAlign: "center", color: "#77878f" }}>在庫の増減はまだありません</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {tab === "order" && (
         <div style={{ overflowX: "auto", marginTop: 14 }}>

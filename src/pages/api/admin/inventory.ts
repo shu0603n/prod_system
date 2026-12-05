@@ -9,11 +9,12 @@ class Bad extends Error {}
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   try {
     if (req.method === "GET") {
-      const [items, purchases, orders, allocs] = await Promise.all([
+      const [items, purchases, orders, allocs, moves] = await Promise.all([
         prisma.stockItem.findMany({ orderBy: { name: "asc" } }),
-        prisma.purchase.findMany({ orderBy: { createdAt: "desc" }, take: 100, include: { lines: { include: { item: { select: { name: true } } } } } }),
+        prisma.purchase.findMany({ orderBy: { createdAt: "desc" }, take: 500, include: { lines: { include: { item: { select: { name: true } } } } } }),
         prisma.order.findMany({ where: { status: { notIn: ["CANCELED", "DELIVERED"] } }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, customerName: true, bottleType: true, quantity: true, status: true } }),
         prisma.stockMove.findMany({ where: { reason: "ORDER", orderId: { not: null } }, select: { orderId: true, delta: true } }),
+        prisma.stockMove.findMany({ orderBy: { createdAt: "desc" }, take: 300, include: { item: { select: { name: true } } } }),
       ]);
       const allocated = new Map<number, number>();
       for (const m of allocs) allocated.set(m.orderId as number, (allocated.get(m.orderId as number) ?? 0) + m.delta);
@@ -30,6 +31,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           expectedAt: p.expectedAt?.toISOString().slice(0, 10) ?? "", receivedAt: p.receivedAt?.toISOString().slice(0, 10) ?? "", createdAt: p.createdAt.toISOString().slice(0, 10),
           lines: p.lines.map((l) => ({ itemId: l.itemId, name: l.item.name, qty: l.qty, unitCost: l.unitCost })),
         })),
+        moves: moves.map((m) => ({ id: m.id, name: m.item.name, delta: m.delta, reason: m.reason, note: m.note ?? "", orderId: m.orderId, purchaseId: m.purchaseId, at: m.createdAt.toISOString().slice(0, 16).replace("T", " ") })),
         orders: orders.map((o) => ({ id: o.id, no: `A-${String(o.id).padStart(4, "0")}`, orderer: o.customerName ?? "", bottleType: o.bottleType ?? "", qty: o.quantity ?? 0, status: o.status, allocated: -(allocated.get(o.id) ?? 0) })),
       });
     }
