@@ -765,7 +765,7 @@ export default function DesignPage() {
   const [tab, setTab] = useState<Tab>("2d");
   const [panel, setPanel] = useState<Panel>("ai");
   const [taste, setTaste] = useState("lux");
-  const [prompt, setPrompt] = useState("きらびやかなゴールド、夜のパーティー、薔薇、シャンパン");
+  const [prompt, setPrompt] = useState("");
   const [fit, setFit] = useState(true);
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
