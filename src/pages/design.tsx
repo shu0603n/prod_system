@@ -28,7 +28,7 @@ const TASTES = [
   { id: "neon", name: "ネオン・夜景", c: ["#ff2d95", "#2b1bff", "#0b0420"] },
   { id: "lux", name: "ラグジュアリー", c: ["#f0cf79", "#9a6a1c", "#2a1a06"] },
   { id: "pink", name: "姫系ピンク", c: ["#ffd1e4", "#ff7fb0", "#7a1f4d"] },
-  { id: "wa", name: "和風・モダン", c: ["#d9b27a", "#7a2a22", "#1a1410"] },
+  { id: "wa", name: "モダン", c: ["#e9e9ee", "#4a5568", "#101216"] },
 ];
 
 
