@@ -149,6 +149,11 @@ export default function OrdersPage() {
     if (key === "amount" || key === "paidAmount") return v === null ? dash : `¥${Number(v).toLocaleString("ja-JP")}`;
     if (key === "designNumber") return source === "server" ? <Link href={`/admin/orders/${o.id}`} style={{ color: "inherit", fontWeight: 700 }}>{String(v) || o.no}</Link> : String(v) || o.no;
     if (key === "orderDate") return String(v || o.createdAt.slice(0, 10)).replace(/-/g, "/");
+    if (key === "note" && v) {
+      // 備考は長くなりやすいので、1行に省略（...）して、マウスを乗せると全文を表示
+      const full = String(v);
+      return <span title={full} style={{ display: "inline-block", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom", cursor: "help", fontSize: "inherit" }}>{full.replace(/\s*\n+\s*/g, " ")}</span>;
+    }
     return v === "" || v === null || v === undefined ? dash : String(v);
   };
 
