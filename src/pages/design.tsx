@@ -57,7 +57,7 @@ const LABELS = [
 ];
 
 type Tab = "2d" | "3d";
-type Panel = "upload" | "ai" | "text" | "auto";
+type Panel = "upload" | "ai" | "text";
 
 interface TextItem {
   text: string;
@@ -1759,11 +1759,16 @@ export default function DesignPage() {
   // 下の大きなボタン: 今の進み具合に合わせて、次にやることを案内する
   const openPanel = (p: Panel) => { setPanel(p); setSheetOpen(true); };
   const textDone = !!aiFinal || texts.some((t) => t.text);
+  // 入力が済んだタブにはチェックを付ける。3つ揃うまで「AIで画像を作成する」は押せない
+  const done: Record<Panel, boolean> = {
+    upload: !!photoSrc,
+    ai: !!(taste || refImg || bgImage || aiColors.length || aiMoods.length || prompt.trim()),
+    text: !!infoText.trim(),
+  };
+  const ready = done.upload && done.ai && done.text;
   type Act = { label: string; run: () => void; edit?: { label: string; run: () => void } };
-  const nextAction: Act = !photoSrc
-    ? { label: "写真を選択してください", run: () => { openPanel("upload"); photoInput.current?.click(); } }
-    : textDone && !sheetOpen
-    ? { label: "3Dプレビュー", run: () => { void goTo3D(); }, edit: { label: "編集する", run: () => openPanel("auto") } }
+  const nextAction: Act = textDone && !sheetOpen
+    ? { label: "3Dプレビュー", run: () => { void goTo3D(); }, edit: { label: "編集する", run: () => openPanel("upload") } }
     : textDone
     ? { label: "3Dプレビュー", run: () => { setSheetOpen(false); void goTo3D(); }, edit: { label: "閉じる", run: () => setSheetOpen(false) } }
     : { label: "AIで画像を作成する", run: () => { void runGenerate(); } };
@@ -1899,8 +1904,8 @@ export default function DesignPage() {
               >
                 <div aria-hidden style={{ position: "absolute", left: "50%", top: 6, width: 40, height: 4, borderRadius: 2, background: "#44444c", transform: "translateX(-50%)" }} />
                 <div role="tablist" aria-label="作成メニュー" style={{ flex: 1, display: "flex", gap: 4, marginTop: 8, marginRight: 4 }}>
-                  {([["upload", "写真"], ["ai", "背景"], ["text", "文字"], ["auto", "おまかせ"]] as const).map(([p, label]) => (
-                    <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)} style={{ flex: 1, minHeight: 40, borderRadius: 999, border: `1px solid ${panel === p ? GOLD : "#3a3a40"}`, background: panel === p ? GOLD : "none", color: panel === p ? "#1a1408" : "#d7d1c6", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>{label}</button>
+                  {([["upload", "写真"], ["ai", "背景"], ["text", "文字"]] as const).map(([p, label]) => (
+                    <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)} style={{ flex: 1, minHeight: 40, borderRadius: 999, border: `1px solid ${panel === p ? GOLD : "#3a3a40"}`, background: panel === p ? GOLD : "none", color: panel === p ? "#1a1408" : "#d7d1c6", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>{label}{done[p] ? " ✓" : ""}</button>
                   ))}
                 </div>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
@@ -1935,9 +1940,9 @@ export default function DesignPage() {
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
                   {bgPicker}
-                  <button onClick={runGenerate} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
+                  <button onClick={runGenerate} disabled={aiBusy !== "" || !ready} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" || !ready ? 0.4 : 1, filter: ready ? "none" : "grayscale(1)" }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真」タブで写真を選んでください。</p>}
+                  {!ready && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#a9a39a" }}>写真・背景・文字の3つを入力すると押せます（✓が付いたら入力済み）。</p>}
                 </div>
               )}
               {panel === "text" && (
@@ -1945,30 +1950,9 @@ export default function DesignPage() {
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>ラベルに入れる文字を入力します。AIが背景に合わせてデザインして入れます。</p>
                   <label htmlFor="infotext" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>テキスト入力</label>
                   <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
-                  <button onClick={runGenerate} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
+                  <button onClick={runGenerate} disabled={aiBusy !== "" || !ready} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" || !ready ? 0.4 : 1, filter: ready ? "none" : "grayscale(1)" }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真」タブで写真を選んでください。</p>}
-                </div>
-              )}
-              {panel === "auto" && (
-                <div>
-                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>写真・背景・文字をまとめて決めて、AIが1回で完成画像を作ります。</p>
-                  <label htmlFor="auto-text" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>入れたい文字</label>
-                  <input id="auto-text" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
-                  <label htmlFor="auto-prompt" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>イメージ（自由入力）</label>
-                  <input id="auto-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>色味を指定（複数選択可）</div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                    {["ゴールド","ブラック","ピンク","ブルー","パープル","シルバー"].map((c) => <button key={c} aria-pressed={aiColors.includes(c)} onClick={() => setAiColors((a) => toggleIn(a, c, 6))} style={chip(aiColors.includes(c))}>{c}</button>)}
-                  </div>
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }}>雰囲気（2つまで選択可） <span style={{ color: GOLD }}>選択中 ({aiMoods.length}/2)</span></div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                    {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
-                  </div>
-                  {bgPicker}
-                  <button onClick={runGenerate} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
-                  {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真」タブで写真を選んでください。</p>}
+                  {!ready && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#a9a39a" }}>写真・背景・文字の3つを入力すると押せます（✓が付いたら入力済み）。</p>}
                 </div>
               )}
               </div>
@@ -1986,7 +1970,7 @@ export default function DesignPage() {
                   {nextAction.edit && (
                     <button onClick={nextAction.edit.run} style={{ flex: "0 0 32%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 15, cursor: "pointer" }}>{nextAction.edit.label}</button>
                   )}
-                  <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading"} style={{ ...btnGold, flex: 1, height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : 1 }}>
+                  <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading" || (!textDone && !ready)} style={{ ...btnGold, flex: 1, height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : !textDone && !ready ? 0.4 : 1, filter: !textDone && !ready ? "grayscale(1)" : "none" }}>
                     {nextAction.label}
                   </button>
                 </div>
