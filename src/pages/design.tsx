@@ -1435,18 +1435,41 @@ export default function DesignPage() {
       mask.width = W; mask.height = H;
       const mx = mask.getContext("2d");
       if (!bx || !mx) throw new Error("canvas");
-      bx.fillStyle = "#808080";
-      bx.fillRect(0, 0, W, H);
+      // 空きの部分には、画像をぼかして延ばした色を入れておく（AIが元の色味・明るさに合わせて続きを描きやすくする）
+      let cur: HTMLCanvasElement | HTMLImageElement = aiFinal;
+      for (const w of [96, 24, 8]) {
+        const t = document.createElement("canvas");
+        t.width = w; t.height = Math.max(2, Math.round((w * H) / W));
+        t.getContext("2d")?.drawImage(cur, 0, 0, t.width, t.height);
+        cur = t;
+      }
+      bx.imageSmoothingQuality = "high";
+      bx.drawImage(cur, 0, 0, W, H);
       bx.drawImage(aiFinal, dx, dy, dw, dh);
       mx.fillStyle = "#000";
-      mx.fillRect(dx + 2, dy + 2, dw - 4, dh - 4); // 描き足さない部分（不透明）。透明な部分だけをAIが描く
+      const ins = Math.max(8, Math.min(dw, dh) * 0.03);
+      mx.fillRect(dx + ins, dy + ins, dw - ins * 2, dh - ins * 2); // 描き足さない部分（不透明）。透明な部分だけをAIが描く
       const gen = await callAi({ mode: "extend", images: [base.toDataURL("image/jpeg", 0.92)], mask: mask.toDataURL("image/png"), provider: "openai", model: "gpt-image-2.5-flare" });
       const out = document.createElement("canvas");
       out.width = W; out.height = H;
       const ox = out.getContext("2d");
       if (!ox) throw new Error("canvas");
       ox.drawImage(gen, 0, 0, W, H);
-      ox.drawImage(aiFinal, dx, dy, dw, dh); // 元の部分は作り直さず、そのまま重ねる
+      // 元の部分は作り直さず、そのまま重ねる。縁は少しぼかして、つなぎ目が目立たないようにする
+      const part = document.createElement("canvas");
+      part.width = W; part.height = H;
+      const pc = part.getContext("2d");
+      if (!pc) throw new Error("canvas");
+      pc.drawImage(aiFinal, dx, dy, dw, dh);
+      const fe = Math.max(8, Math.min(dw, dh) * 0.03);
+      pc.globalCompositeOperation = "destination-in";
+      const gx = pc.createLinearGradient(dx, 0, dx + dw, 0);
+      gx.addColorStop(0, "rgba(0,0,0,0)"); gx.addColorStop(Math.min(0.49, fe / dw), "rgba(0,0,0,1)"); gx.addColorStop(Math.max(0.51, 1 - fe / dw), "rgba(0,0,0,1)"); gx.addColorStop(1, "rgba(0,0,0,0)");
+      pc.fillStyle = gx; pc.fillRect(0, 0, W, H);
+      const gy = pc.createLinearGradient(0, dy, 0, dy + dh);
+      gy.addColorStop(0, "rgba(0,0,0,0)"); gy.addColorStop(Math.min(0.49, fe / dh), "rgba(0,0,0,1)"); gy.addColorStop(Math.max(0.51, 1 - fe / dh), "rgba(0,0,0,1)"); gy.addColorStop(1, "rgba(0,0,0,0)");
+      pc.fillStyle = gy; pc.fillRect(0, 0, W, H);
+      ox.drawImage(part, 0, 0);
       const img = await loadImg(out.toDataURL("image/jpeg", 0.95));
       setAiScene(img); setAiFinal(img);
       setAiZ(100); setAiX(0); setAiY(0);
