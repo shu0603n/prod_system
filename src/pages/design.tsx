@@ -32,6 +32,47 @@ const TASTES = [
 ];
 
 
+// AIが外枠（安全枠）からはみ出しても必ず収まるよう、作成後の画像を中央へ縮小する。外側は、同じ画像をぼかして延ばした背景で埋める（塗り足し）
+const AI_FIT = 0.82;
+function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+  const out = document.createElement("canvas");
+  out.width = W; out.height = H;
+  const ctx = out.getContext("2d");
+  if (!ctx) return out;
+  // 1) 背景: 小さく縮めてから引き延ばし、ぼかした塗り足しにする（canvasのfilterを使わないのでiPhoneでも動く）
+  let cur: HTMLCanvasElement | HTMLImageElement = img;
+  for (const w of [Math.round(W / 4), Math.round(W / 16), Math.round(W / 48)]) {
+    const t = document.createElement("canvas");
+    t.width = Math.max(2, w); t.height = Math.max(2, Math.round((w * H) / W));
+    const tc = t.getContext("2d");
+    if (!tc) break;
+    tc.imageSmoothingQuality = "high";
+    tc.drawImage(cur, 0, 0, t.width, t.height);
+    cur = t;
+  }
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(cur, 0, 0, W, H);
+  // 2) 縮小した本体。縁をぼかして背景となじませる
+  const w = W * AI_FIT, h = H * AI_FIT, x = (W - w) / 2, y = (H - h) / 2;
+  const body = document.createElement("canvas");
+  body.width = W; body.height = H;
+  const bc = body.getContext("2d");
+  if (!bc) return out;
+  bc.imageSmoothingQuality = "high";
+  bc.drawImage(img, x, y, w, h);
+  const fx = W * 0.03, fy = H * 0.03; // ぼかす幅
+  bc.globalCompositeOperation = "destination-in";
+  const gx = bc.createLinearGradient(x, 0, x + w, 0);
+  gx.addColorStop(0, "rgba(0,0,0,0)"); gx.addColorStop(fx / w, "rgba(0,0,0,1)"); gx.addColorStop(1 - fx / w, "rgba(0,0,0,1)"); gx.addColorStop(1, "rgba(0,0,0,0)");
+  bc.fillStyle = gx; bc.fillRect(0, 0, W, H);
+  const gy = bc.createLinearGradient(0, y, 0, y + h);
+  gy.addColorStop(0, "rgba(0,0,0,0)"); gy.addColorStop(fy / h, "rgba(0,0,0,1)"); gy.addColorStop(1 - fy / h, "rgba(0,0,0,1)"); gy.addColorStop(1, "rgba(0,0,0,0)");
+  bc.fillStyle = gy; bc.fillRect(0, 0, W, H);
+  ctx.drawImage(body, 0, 0);
+  return out;
+}
+
 const CAPS = [
   "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
   "pastelBlue", "yellow", "blue", "orange", "green", "pastelPurple", "bronze",
@@ -1386,7 +1427,8 @@ export default function DesignPage() {
       const imgs = [dataOf(guide, 640, false), dataOf(photo, 896, true)]; // 小さめにして生成を速くする
       if (ref) imgs.push(dataOf(ref, 1024, false));
       const tasteHint = !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
-      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), layout, style: textStyle, tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
+      const raw = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), layout, style: textStyle, tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
+      const img = await loadImg(fitInsideFrame(raw).toDataURL("image/jpeg", 0.95)); // 外枠からはみ出さないよう中央へ縮小
       setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false);
       setSheetOpen(false);
       say(true, "AIで画像を作成しました");
