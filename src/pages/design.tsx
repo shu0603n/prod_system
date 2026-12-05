@@ -769,6 +769,7 @@ export default function DesignPage() {
   const [fit, setFit] = useState(true);
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
+  const [skipCut, setSkipCut] = useState(false); // 背景除去をせず、選んだ画像のまま進めると決めた
   const [cutCache, setCutCache] = useState<HTMLImageElement | null>(null); // 背景除去済みの画像（切り替えで再生成しない）
   const [bgStrength, setBgStrength] = useState(0);
   const [aiState, setAiState] = useState<"idle" | "loading">("idle");
@@ -1111,7 +1112,7 @@ export default function DesignPage() {
     e.target.value = ""; // 同じ写真を選び直しても反応するように
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setCutCache(null); setPhotoSrc(img); resetFrom("photo"); };
+    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setCutCache(null); setSkipCut(false); setPhotoSrc(img); resetFrom("photo"); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -1743,6 +1744,20 @@ export default function DesignPage() {
     return () => cancelAnimationFrame(id);
   }, [editing]);
 
+  // 下の大きなボタン: 今の進み具合に合わせて、次にやることを案内する
+  const openPanel = (p: Panel) => { setPanel(p); setSheetOpen(true); };
+  const cutDone = !!photoBackup || !!cutCache || skipCut;
+  const textDone = !!aiFinal || texts.some((t) => t.text);
+  const nextAction: { label: string; run: () => void } = !photoSrc
+    ? { label: "写真を選択してください", run: () => { openPanel("upload"); photoInput.current?.click(); } }
+    : !cutDone
+    ? { label: "背景除去をしてください", run: () => { openPanel("upload"); aiRemoveBg(); } }
+    : !aiScene
+    ? { label: "背景イメージを選択してください", run: () => openPanel("ai") }
+    : !textDone
+    ? { label: "文字を入力してください", run: () => openPanel("text") }
+    : { label: "注文する", run: () => { setSheetOpen(false); setOrderImages(makeOrderImages()); setOrderDlg(true); } };
+
   const openSheet = (p: Panel) => {
     if (sheetOpen && panel === p) setSheetOpen(false);
     else {
@@ -1772,9 +1787,9 @@ export default function DesignPage() {
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>AIオリシャンメーカー</h1>
             <button
               style={{ ...btnGold, height: 44, minWidth: 110, fontSize: 13 }}
-              onClick={() => alert("ご注文手続きは準備中です。完成画像は3Dプレビューの「画像を保存」から保存できます。")}
+              onClick={() => (tab === "2d" ? goTo3D() : setTab("2d"))}
             >
-              完了・注文
+              {tab === "2d" ? "3Dプレビュー" : "画像選択"}
             </button>
           </header>
           </div>
@@ -1869,7 +1884,6 @@ export default function DesignPage() {
               {panel === "upload" && (
                 <div>
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>デザインに使う写真・ロゴを選びます。位置や大きさはAIが自動で整えます。</p>
-                  <input ref={photoInput} type="file" accept="image/*" onChange={onPhoto} hidden />
                   <button style={{ ...btnGold, width: "100%", height: 48, fontSize: 14 }} onClick={() => photoInput.current?.click()}>
                     {photoSrc ? "写真・ロゴを選び直す" : "写真・ロゴを選択"}
                   </button>
@@ -1886,6 +1900,7 @@ export default function DesignPage() {
                             aria-pressed={o.on}
                             disabled={aiState === "loading"}
                             onClick={() => {
+                              if (o.k === "orig") setSkipCut(true);
                               if (o.on) return;
                               if (o.k === "orig") {
                                 if (!photoBackup) return;
@@ -2003,14 +2018,15 @@ export default function DesignPage() {
              </div>
             </div>
 
+            <input ref={photoInput} type="file" accept="image/*" onChange={onPhoto} hidden />
             <nav
               ref={navRef}
               aria-label="編集メニュー"
               style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)", display: kb ? "none" : "block" }}
             >
               <div style={{ maxWidth: 560, margin: "0 auto", padding: "8px 16px" }}>
-                <button aria-expanded={sheetOpen} onClick={() => { if (sheetOpen) setSheetOpen(false); else { setPanel("upload"); setSheetOpen(true); } }} style={{ ...btnGold, width: "100%", height: 48, fontSize: 16 }}>
-                  {sheetOpen ? "閉じる" : "✦ 画像を作成"}
+                <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading"} style={{ ...btnGold, width: "100%", height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : 1 }}>
+                  {nextAction.label}
                 </button>
               </div>
             </nav>
