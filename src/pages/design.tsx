@@ -810,6 +810,7 @@ export default function DesignPage() {
     return () => window.removeEventListener("keydown", k);
   }, [full3d]);
   // ---- AI合成（①写真 → ②背景と合成 → ③文字を入れて完成）----
+  const [remake, setRemake] = useState(false); // 完成後に「作り直す」を押した状態（入力を直して、もう一度作成する）
   const [aiBusy, setAiBusy] = useState<"" | "scene" | "text">("");
   const [aiScene, setAiScene] = useState<HTMLImageElement | null>(null); // ② 写真+背景の合成画像（文字なし）
   const [aiFinal, setAiFinal] = useState<HTMLImageElement | null>(null); // ③ 文字入りの完成画像
@@ -1395,6 +1396,7 @@ export default function DesignPage() {
       const tasteHint = !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
       const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
       setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false);
+      setRemake(false);
       setSheetOpen(false);
       say(true, "AIで画像を作成しました");
     } catch (e) {
@@ -1780,9 +1782,12 @@ export default function DesignPage() {
     text: !!infoText.trim(),
   };
   const ready = done.upload && done.ai && done.text;
+  useEffect(() => { if (!sheetOpen) setRemake(false); }, [sheetOpen]);
   type Act = { label: string; run: () => void; edit?: { label: string; run: () => void } };
   const nextAction: Act = textDone && !sheetOpen
-    ? { label: "3Dプレビュー", run: () => { void goTo3D(); }, edit: { label: "編集する", run: () => openPanel("upload") } }
+    ? { label: "3Dプレビュー", run: () => { void goTo3D(); }, edit: { label: "作り直す", run: () => { setRemake(true); openPanel("upload"); } } }
+    : textDone && remake
+    ? { label: ready ? "この内容で作り直す" : "写真・背景・文字を入力", run: () => { if (ready) void runGenerate(); }, edit: { label: "閉じる", run: () => setSheetOpen(false) } }
     : textDone
     ? { label: "3Dプレビュー", run: () => { setSheetOpen(false); void goTo3D(); }, edit: { label: "閉じる", run: () => setSheetOpen(false) } }
     : !ready
