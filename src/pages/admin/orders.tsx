@@ -37,6 +37,21 @@ export default function OrdersPage() {
   const [view, setView] = useState<AdminOrder | null>(null);
   const [msg, setMsg] = useState("");
   const [adding, setAdding] = useState(false);
+  const [colDlg, setColDlg] = useState(false);
+  // 表示しない列（全員共通の設定としてDBに保存。DBに繋がらないときはこの端末に保存）
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    void fetch("/api/admin/column-prefs").then((r) => (r.ok ? r.json() : Promise.reject())).then((j: { hidden: string[]; saved: boolean }) => {
+      if (j.saved) setHidden(new Set(j.hidden));
+      else { try { setHidden(new Set(JSON.parse(window.localStorage.getItem("orders-hidden-cols-v1") ?? "[]") as string[])); } catch { /* 既定 */ } }
+    }).catch(() => { try { setHidden(new Set(JSON.parse(window.localStorage.getItem("orders-hidden-cols-v1") ?? "[]") as string[])); } catch { /* 既定 */ } });
+  }, []);
+  const saveHidden = (n: Set<string>) => {
+    setHidden(n);
+    try { window.localStorage.setItem("orders-hidden-cols-v1", JSON.stringify([...n])); } catch { /* 無視 */ }
+    void fetch("/api/admin/column-prefs", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hidden: [...n] }) }).then((r) => { if (!r.ok) setMsg("列の設定をDBに保存できませんでした（この端末には保存しました）"); });
+  };
+  const cols = ORDER_COLUMNS.filter((c) => !hidden.has(c.key as string));
   const [detailId, setDetailId] = useState<string | number | null>(null); // 一覧から開く注文詳細モーダル
   const [guide, setGuide] = useState(false);
   const [inv, setInv] = useState<AdminOrder | null>(null);
@@ -163,7 +178,7 @@ export default function OrdersPage() {
     <AdminLayout
       title="注文管理表"
       crumb="注文管理表"
-      actions={<><span className="adm-chip" style={{ background: "#eaf0f3", color: "#4d595e" }}>{source === "server" ? "DB" : "仮保存（DB未接続）"}</span>{source === "server" && <button className="adm-btn pri" onClick={() => setAdding(true)}>＋ 手動で追加</button>}</>}
+      actions={<>{source !== "server" && <span className="adm-chip" style={{ background: "#eaf0f3", color: "#4d595e" }}>仮保存（DB未接続）</span>}{source === "server" && <button className="adm-btn pri" onClick={() => setAdding(true)}>＋ 手動で追加</button>}<button className="adm-btn" onClick={() => setColDlg(true)}>列の設定{hidden.size ? `（${ORDER_COLUMNS.length - hidden.size}/${ORDER_COLUMNS.length}）` : ""}</button></>}
     >
       {msg && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16, background: "#fdeceb", color: "#c62d33" }}>{msg}</div>}
       <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10, marginBottom: 16 }}>
@@ -193,7 +208,7 @@ export default function OrdersPage() {
         <table className="adm-table">
           <thead>
             <tr>
-              {ORDER_COLUMNS.map((c) => {
+              {cols.map((c) => {
                 const k = c.key as string;
                 const on = sort?.key === k;
                 return (
@@ -208,7 +223,7 @@ export default function OrdersPage() {
             </tr>
             {showFilter && (
               <tr>
-                {ORDER_COLUMNS.map((c) => {
+                {cols.map((c) => {
                   const k = c.key as string;
                   const common = { "aria-label": `${c.label}で絞り込み`, value: filters[k] ?? "", style: { height: 32, minWidth: 80, width: "100%", padding: "0 6px", border: "1px solid #c3d3db", borderRadius: 6, fontSize: 12, background: "#fff", fontWeight: 400 } as React.CSSProperties };
                   const setF = (x: string) => setFilters((p) => ({ ...p, [k]: x }));
@@ -226,7 +241,7 @@ export default function OrdersPage() {
           <tbody>
             {rows.map((o) => (
               <tr key={o.id}>
-                {ORDER_COLUMNS.map((c) => (
+                {cols.map((c) => (
                   <td key={c.key} style={{ whiteSpace: c.key === "address" ? "normal" : "nowrap", minWidth: c.key === "address" ? 200 : undefined }}>{cell(o, c.key as string, c.kind)}</td>
                 ))}
                 <td>
@@ -248,7 +263,7 @@ export default function OrdersPage() {
               </tr>
             ))}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={ORDER_COLUMNS.length + 2} style={{ padding: 32, textAlign: "center", color: "#77878f" }}>該当する注文がありません（/design の「注文する」を押すか、「＋ 手動で追加」で登録できます）</td></tr>
+              <tr><td colSpan={cols.length + 2} style={{ padding: 32, textAlign: "center", color: "#77878f" }}>該当する注文がありません（/design の「注文する」を押すか、「＋ 手動で追加」で登録できます）</td></tr>
             )}
           </tbody>
         </table>
@@ -271,6 +286,36 @@ export default function OrdersPage() {
       {pay && <PaymentDialog order={pay} onClose={() => setPay(null)} onDone={async () => { setPay(null); setMsg(""); await load(); }} />}
       {inv && <InvoiceDialog order={inv} onClose={() => setInv(null)} onDone={async (no) => { setInv(null); setMsg(""); await load(); window.alert(`請求書 ${no} を作成し、PDFを保存しました。注文は「入金待ち」になりました`); }} />}
 
+      {colDlg && (
+        <Portal>
+          <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setColDlg(false)}>
+            <div className="adm-card" role="dialog" aria-modal="true" aria-label="列の設定" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, maxHeight: "90vh", display: "flex", flexDirection: "column", padding: 20 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <h2 className="adm-h2" style={{ flex: 1, margin: 0 }}>列の設定</h2>
+                <button className="adm-btn sm" onClick={() => setColDlg(false)}>閉じる</button>
+              </div>
+              <p style={{ fontSize: 12, color: "#77878f", margin: "6px 0 10px" }}>表示する列にチェックを入れます。設定はDBに保存され、全員共通の表示になります。</p>
+              <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
+                <button className="adm-btn sm" onClick={() => saveHidden(new Set())}>すべて表示</button>
+                <button className="adm-btn sm" onClick={() => saveHidden(new Set(ORDER_COLUMNS.map((c) => c.key as string).filter((k) => k !== "designNumber" && k !== "status")))}>主要な列だけ</button>
+                <span style={{ flex: 1 }} /><span style={{ fontSize: 12, color: "#4d595e", alignSelf: "center" }}>{cols.length}/{ORDER_COLUMNS.length}列を表示中</span>
+              </div>
+              <div style={{ overflowY: "auto", display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(160px,1fr))", gap: 6 }}>
+                {ORDER_COLUMNS.map((c) => {
+                  const k = c.key as string;
+                  const on = !hidden.has(k);
+                  return (
+                    <label key={k} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, padding: "6px 8px", border: "1px solid #e6edf1", borderRadius: 8, cursor: "pointer", background: on ? "#eaf3fd" : "#fff" }}>
+                      <input type="checkbox" checked={on} onChange={() => { const n = new Set(hidden); if (on) n.add(k); else n.delete(k); saveHidden(n); }} />
+                      {c.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </Portal>
+      )}
       {detailId !== null && (
         <Portal>
           <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setDetailId(null)}>
