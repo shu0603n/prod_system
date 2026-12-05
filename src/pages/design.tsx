@@ -994,8 +994,22 @@ export default function DesignPage() {
 
   // タブ（写真／背景／文字）を開いているあいだは、そのステップの結果をプレビューに出す
   const peek = sheetOpen && tab === "2d" ? panel : null;
+  // 何もつくっていない最初の状態は、サイズ・注意事項のガイド画像を出す
+  const [guideInfo, setGuideInfo] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    const i = new Image();
+    i.onload = () => setGuideInfo(i);
+    i.src = "/design/guide-info.jpg";
+  }, []);
+  const showInfo = !!guideInfo && !photoSrc && !aiScene && !aiFinal;
   const render = useCallback(() => {
     if (!labelCanvas.current) return;
+    if (showInfo && guideInfo) {
+      const lc = labelCanvas.current;
+      lc.width = A4_W * PX_PER_MM; lc.height = A4_H * PX_PER_MM;
+      lc.getContext("2d")?.drawImage(guideInfo, 0, 0, lc.width, lc.height);
+      return;
+    }
     const base = { taste, extend, zoom: zoom / 100, offX, offY, bgColor, overflow, guides: false };
     if (peek === "upload") {
       // ① 写真: 選んだ画像（または背景除去した画像）だけを、市松模様の上に表示
@@ -1025,7 +1039,7 @@ export default function DesignPage() {
     } else {
       drawLabel(labelCanvas.current, { ...base, fit, photo: aiView.photo, blankPhoto: aiView.blank, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY });
     }
-  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal, peek]);
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal, peek, showInfo, guideInfo]);
 
   // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）。内容が変わるのは ON/OFF のときだけ
   useEffect(() => {
@@ -1827,7 +1841,7 @@ export default function DesignPage() {
               <canvas
                 ref={guideCanvas}
                 aria-hidden="true"
-                style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: `${A4_W}/${A4_H}`, pointerEvents: "none", borderRadius: 4, display: peek === "upload" ? "none" : "block" }}
+                style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: `${A4_W}/${A4_H}`, pointerEvents: "none", borderRadius: 4, display: peek === "upload" || showInfo ? "none" : "block" }}
               />
               {(aiBusy !== "" || aiState === "loading") && (
                 <div role="status" aria-live="polite" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, background: "rgba(10,10,12,0.55)", borderRadius: 4, pointerEvents: "auto" }}>
