@@ -102,6 +102,7 @@ export default function AiUsagePanel() {
           const n = (v: number) => v.toLocaleString("ja-JP");
           const jpy = (u: number) => "約¥" + Math.round(u * ai.price.usdJpy).toLocaleString("ja-JP");
           const usd = (u: number) => "$" + u.toFixed(2);
+          const per = (u: number, c: number) => (c > 0 ? "約¥" + ((u * ai.price.usdJpy) / c).toFixed(1) : "-"); // 1回あたりの金額（円）
           const tiles = [
             { l: "今日", v: `${n(ai.today.calls)}回`, s: `${n(ai.today.tokens)} トークン` },
             { l: "今月", v: `${n(ai.month.calls)}回`, s: `失敗 ${n(ai.month.fails)} ／ 画像 ${n(ai.month.images)}枚` },
@@ -110,6 +111,10 @@ export default function AiUsagePanel() {
             { l: "今日の概算", v: jpy(ai.estimate.todayUsd), s: usd(ai.estimate.todayUsd), tone: true },
             { l: "今月の概算", v: jpy(ai.estimate.monthUsd), s: usd(ai.estimate.monthUsd), tone: true },
             { l: "累計の概算", v: jpy(ai.estimate.totalUsd), s: usd(ai.estimate.totalUsd), tone: true },
+            { l: "1回あたり（今日）", v: per(ai.estimate.todayUsd, ai.today.calls), s: `概算 ÷ ${n(ai.today.calls)}回`, tone: true },
+            { l: "1回あたり（今月）", v: per(ai.estimate.monthUsd, ai.month.calls), s: `概算 ÷ ${n(ai.month.calls)}回`, tone: true },
+            { l: "1回あたり（累計）", v: per(ai.estimate.totalUsd, ai.total.calls), s: `概算 ÷ ${n(ai.total.calls)}回`, tone: true },
+            { l: "1回あたり（今月・実際）", v: ai.actual ? per(ai.actual.usd, ai.month.calls) : "-", s: ai.actual ? `実際の額 ÷ ${n(ai.month.calls)}回` : "管理用キー未設定", tone: true, warn: !ai.actual },
             { l: "今月の実際の額", v: ai.actual ? jpy(ai.actual.usd) : "-", s: ai.actual ? usd(ai.actual.usd) : ai.actualConfigured ? (ai.actualError || "取得できません") : "管理用キー未設定", tone: true, warn: !ai.actual, tip: "OpenAIの請求ベースの実際の利用額を表示するには、環境変数 OPENAI_ADMIN_KEY（OpenAIの管理用APIキー。OpenAI管理画面の Admin keys で作成）をAmplifyに設定して再デプロイしてください。" },
           ];
           const kmax = Math.max(1, ...ai.byKind.map((k) => k.calls));
@@ -133,7 +138,7 @@ export default function AiUsagePanel() {
                   <div style={{ display: "grid", gap: 7 }}>
                     {ai.byKind.map((k) => (
                       <div key={k.kind} title={`${k.label}: ${n(k.calls)}回 ／ 失敗 ${n(k.fails)}回 ／ ${n(k.tokens)}トークン`}>
-                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>{k.label}</span><span><b>{n(k.calls)}</b>回{k.fails ? <span style={{ color: "#c62d33" }}>（失敗 {n(k.fails)}）</span> : null}</span></div>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>{k.label}</span><span><b>{n(k.calls)}</b>回{k.calls > 0 ? <span style={{ color: "#77878f" }}>（1回 約¥{(((k.input * ai.price.inputPerM + k.output * ai.price.outputPerM) / 1e6 * ai.price.usdJpy) / k.calls).toFixed(1)}）</span> : null}{k.fails ? <span style={{ color: "#c62d33" }}>（失敗 {n(k.fails)}）</span> : null}</span></div>
                         <div style={{ height: 8, background: "#eef2f5", borderRadius: 4, overflow: "hidden", marginTop: 2 }}><div style={{ width: `${(k.calls / kmax) * 100}%`, height: "100%", background: "#3385f0", borderRadius: 4 }} /></div>
                       </div>
                     ))}
