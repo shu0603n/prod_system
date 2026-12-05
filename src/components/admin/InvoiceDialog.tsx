@@ -13,9 +13,11 @@ export default function InvoiceDialog({ order, onClose, onDone }: { order: Admin
   const saved = typeof window !== "undefined" ? (JSON.parse(window.localStorage.getItem(SAVED) ?? "{}") as Partial<InvoiceData>) : {};
   const unit = order.amount && order.qty ? Math.round(order.amount / (1 + 0.1) / order.qty) : 0; // 注文の金額（税込）から逆算
   const extras: [boolean, string][] = [[order.led, "LED"], [order.swarovski, "スワロフスキー"], [!!order.neckLabel && order.neckLabel !== "デフォ", `ネックシール（${order.neckLabel}）`], [!!order.capLabel && order.capLabel !== "なし", `キャップシール（${order.capLabel}）`], [order.acrylicKeychain, "アクリルキーチェーン"], [order.tablePop, "卓上ポップ"]];
+  const cu = order.customerInfo; // 顧客と紐づいていれば、請求先は顧客の情報を自動で入れる（注文の入力があれば補う）
+  const cuAddress = cu ? [cu.postalCode && `〒${cu.postalCode}`, cu.address].filter(Boolean).join(" ") : "";
   const [d, setD] = useState<InvoiceData>({
     no: "（作成時に採番）", issuedAt: today(), dueAt: plus(30),
-    billTo: order.storeName || order.customerAccount || order.customer, person: order.personalName, address: order.address,
+    billTo: cu ? cu.storeName || cu.name : order.storeName || order.customer, person: order.personalName || (cu && cu.storeName ? cu.name : ""), address: cuAddress || order.address,
     lines: [{ name: order.bottleType || "ボトル", qty: order.qty || 1, unit }, ...extras.filter(([on]) => on).map<InvoiceLine>(([, name]) => ({ name, qty: order.qty || 1, unit: 0 }))],
     issuer: saved.issuer ?? "", issuerInfo: saved.issuerInfo ?? "", bank: saved.bank ?? "", note: saved.note ?? "",
   });
@@ -50,6 +52,7 @@ export default function InvoiceDialog({ order, onClose, onDone }: { order: Admin
       <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }} onClick={onClose}>
         <div className="adm-card" role="dialog" aria-modal="true" aria-label="請求書の作成" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 1100, maxHeight: "94vh", overflowY: "auto", padding: 18 }}>
           <h2 className="adm-h2">請求書の作成　{order.no}</h2>
+          {cu && <p style={{ margin: "6px 0 0", fontSize: 12, color: "#126a3a" }}>顧客「{cu.name}」の情報を、請求先に自動で入力しました</p>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(360px,100%),1fr))", gap: 18, marginTop: 14, alignItems: "start" }}>
             <div style={{ display: "grid", gap: 10 }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>

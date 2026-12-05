@@ -65,7 +65,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         where: id !== undefined ? { id } : undefined,
         orderBy: { createdAt: "desc" },
         take: 500,
-        include: { statusLogs: { orderBy: { createdAt: "asc" } }, designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true } }, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
+        include: { statusLogs: { orderBy: { createdAt: "asc" } }, designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true, storeName: true, tel: true, postalCode: true, address: true } }, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
       });
       // 発注回数 = 同じアカウント名の注文数
       const all = await prisma.order.groupBy({ by: ["customerName"], _count: { _all: true } });
@@ -105,6 +105,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             note: o.note ?? "",
             customerId: o.customerId,
             customerAccount: o.customerRef?.name ?? "",
+            customerInfo: o.customerRef ? { name: o.customerRef.name, storeName: o.customerRef.storeName ?? "", tel: o.customerRef.tel ?? "", postalCode: o.customerRef.postalCode ?? "", address: o.customerRef.address ?? "" } : null,
             productionStartedAt: dayOf(o.productionStartedAt),
             producedAt: dayOf(o.producedAt),
             shippedAt: dayOf(o.shippedAt),

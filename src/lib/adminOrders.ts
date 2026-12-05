@@ -11,6 +11,7 @@ export type AdminOrder = {
   customer: string; // 注文者（自由入力）
   customerId: number | null; // 紐づけた顧客（アカウント）
   customerAccount: string; // 紐づけた顧客のアカウント名
+  customerInfo: { name: string; storeName: string; tel: string; postalCode: string; address: string } | null; // 紐づけた顧客の情報（請求書などの自動入力用）
   orderDate: string; // yyyy-mm-dd（未入力なら空）
   orderCount: number; // 発注回数（同じアカウント名の注文数）
   printer: string;
@@ -126,7 +127,7 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     id: d.id,
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
-    customer: "", customerId: null, customerAccount: "", paidConfirmed: false, paidAmount: null, productionStartedAt: "", producedAt: "", shippedAt: "", trackingNo: "", deliveredAt: "", cancelReason: "", history: [], invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
+    customer: "", customerId: null, customerAccount: "", customerInfo: null, paidConfirmed: false, paidAmount: null, productionStartedAt: "", producedAt: "", shippedAt: "", trackingNo: "", deliveredAt: "", cancelReason: "", history: [], invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,
