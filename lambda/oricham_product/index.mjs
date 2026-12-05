@@ -1,6 +1,7 @@
 // AWS Lambda: oricham_product
 // 画像生成（OpenAI）を30秒の制限なしで実行する。Lambda関数URL（認証なし＋署名トークンで保護）から呼ぶ。
-// 環境変数: OPENAI_API_KEY（OpenAIのキー） / LAMBDA_SECRET（Amplifyと同じ値） / ALLOWED_ORIGIN（例: https://main.d11nyfjjwn7ds6.amplifyapp.com）
+// モデル名が gemini で始まるときは Gemini、それ以外は OpenAI を呼ぶ。
+// 環境変数: OPENAI_API_KEY（OpenAIのキー） / GEMINI_API_KEY（Geminiのキー） / LAMBDA_SECRET（Amplifyと同じ値） / ALLOWED_ORIGIN（例: https://main.d11nyfjjwn7ds6.amplifyapp.com）
 import crypto from "node:crypto";
 
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex").slice(0, 32);
@@ -39,6 +40,7 @@ export const handler = async (event) => {
   if (!job) return out(403, { error: "認証に失敗しました。ページを開き直してもう一度お試しください" });
   const images = (Array.isArray(b.images) ? b.images : []).slice(0, 3);
   if (!images.length) return out(400, { error: "画像がありません" });
+  if (/^gemini-/.test(job.model)) return gemini(out, job, String(b.prompt), images);
   const key = process.env.OPENAI_API_KEY;
   if (!key) return out(501, { error: "AIの接続設定に問題があります。管理者にお知らせください" });
 
@@ -60,6 +62,44 @@ export const handler = async (event) => {
     return out(502, { error: jaError(e instanceof Error ? e.message : "") });
   }
 };
+
+/** Gemini（Nano Banana）で画像→画像。Gemini 3 Pro は2K（既定の約2倍の解像度）で出す */
+async function gemini(out, job, prompt, images) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return out(501, { error: "AIの接続設定に問題があります。管理者にお知らせください" });
+  try {
+    const parts = [{ text: prompt }];
+    for (const d of images) {
+      const m = /^data:(image\/(?:png|jpeg|webp));base64,(.*)$/i.exec(d);
+      if (!m) throw new Error("画像の形式が正しくありません");
+      parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+    }
+    // 応答の上限（約6MB）に収まらない大きさになったら、1Kで作り直す
+    const call = async (size) => {
+      const imageConfig = { aspectRatio: "3:2" };
+      if (size) imageConfig.imageSize = size;
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${job.model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ["IMAGE"], imageConfig } }),
+      });
+      return { r, j: await r.json() };
+    };
+    let size = job.model === "gemini-3-pro-image" ? "2K" : "";
+    let { r, j } = await call(size);
+    let p = j?.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
+    if (r.ok && p && size && p.inlineData.data.length > 5_600_000) {
+      ({ r, j } = await call("1K"));
+      p = j?.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
+    }
+    if (!r.ok) return out(502, { error: jaError(j?.error?.message) });
+    if (!p) return out(502, { error: "画像が生成されませんでした" });
+    const u = j.usageMetadata;
+    return out(200, { image: `data:${p.inlineData.mimeType || "image/png"};base64,${p.inlineData.data}`, usage: u ? { input_tokens: u.promptTokenCount, output_tokens: u.candidatesTokenCount, total_tokens: u.totalTokenCount } : undefined });
+  } catch (e) {
+    return out(502, { error: jaError(e instanceof Error ? e.message : "") });
+  }
+}
 
 function jaError(m) {
   const t = String(m ?? "");

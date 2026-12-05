@@ -146,7 +146,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const asked = String((req.body as { model?: string } | undefined)?.model ?? "");
-  if (gemini) return composeGemini(res, key, images, prompt, GEMINI_MODELS.includes(asked) ? asked : undefined);
+  if (gemini) {
+    const gm = GEMINI_MODELS.includes(asked) ? asked : process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
+    // Lambda が設定されていれば、時間のかかる生成はそちらで行う（Amplifyの約30秒の制限を避ける）
+    if (lambdaConfigured()) {
+      const { token } = makeLambdaToken(prompt, { model: gm, quality: "-", size: "1536x1024" });
+      return res.status(200).json({ lambda: { url: process.env.AI_LAMBDA_URL, token, prompt, model: gm, quality: "-", size: "1536x1024", kind: b.mode === "text" ? "text" : "scene" } });
+    }
+    return composeGemini(res, key, images, prompt, gm);
+  }
   const model = OPENAI_MODELS.includes(asked) ? asked : await pickImageModel(key);
   if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
