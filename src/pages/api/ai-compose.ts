@@ -68,8 +68,9 @@ function jaError(m?: string): string {
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return res.status(501).json({ error: "AI画像生成が未設定です（OPENAI_API_KEY）" });
+  const gemini = (req.body as { provider?: string } | undefined)?.provider === "gemini";
+  const key = gemini ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY;
+  if (!key) return res.status(501).json({ error: gemini ? "Geminiが未設定です（GEMINI_API_KEY）" : "AI画像生成が未設定です（OPENAI_API_KEY）" });
   if (!(await guardAi(req, res))) return;
   const ip = clientIp(req);
 
@@ -140,6 +141,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     ].filter(Boolean).join("\n");
   }
 
+  if (gemini) return composeGemini(res, key, images, prompt);
   const model = await pickImageModel(key);
   if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
@@ -165,10 +167,36 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const img = data.data?.[0]?.b64_json;
     await logAiUsage({ ip, model, kind, ok: !!img, usage: data.usage, images: img ? 1 : 0, started, error: img ? undefined : "画像なし" });
     if (!img) return res.status(502).json({ error: "画像が生成されませんでした" });
-    return res.status(200).json({ image: `data:image/png;base64,${img}` });
+    return res.status(200).json({ image: `data:image/png;base64,${img}`, model });
   } catch (e) {
     await logAiUsage({ ip, model, kind, ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: jaError(e instanceof Error ? e.message : "") });
+  }
+}
+
+/** Gemini の画像モデル（画像→画像）。環境変数 GEMINI_IMAGE_MODEL で変更できる */
+async function composeGemini(res: NextApiResponse, key: string, images: string[], prompt: string) {
+  const model = process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
+  try {
+    const parts: unknown[] = [{ text: prompt }];
+    for (const d of images) {
+      const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(d);
+      if (!m) throw new Error("画像の形式が不正です");
+      toBlob(d); // サイズの検証
+      parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
+    }
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:2" } } }),
+    });
+    const j = (await r.json()) as { candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] } }[]; error?: { message?: string } };
+    if (!r.ok) return res.status(502).json({ error: (j.error?.message ?? `HTTP ${r.status}`).split("\n")[0].slice(0, 300), model });
+    const p = j.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
+    if (!p?.inlineData) return res.status(502).json({ error: "画像が生成されませんでした", model });
+    return res.status(200).json({ image: `data:${p.inlineData.mimeType ?? "image/png"};base64,${p.inlineData.data}`, model });
+  } catch (e) {
+    return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました", model });
   }
 }
 
