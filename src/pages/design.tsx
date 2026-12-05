@@ -1772,7 +1772,7 @@ export default function DesignPage() {
     : textDone
     ? { label: "3Dプレビュー", run: () => { setSheetOpen(false); void goTo3D(); }, edit: { label: "閉じる", run: () => setSheetOpen(false) } }
     : !ready
-    ? { label: "AIで画像を作成する", run: () => openPanel(!done.upload ? "upload" : !done.ai ? "ai" : "text") } // 未入力のタブを開く（ボタンはグレー表示）
+    ? { label: "写真・背景・文字を入力", run: () => openPanel(!done.upload ? "upload" : !done.ai ? "ai" : "text") } // 未入力のタブを開く（ボタンはグレー表示）
     : { label: "AIで画像を作成する", run: () => { void runGenerate(); } };
 
   const bgPicker = (
