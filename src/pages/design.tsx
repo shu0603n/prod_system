@@ -31,11 +31,6 @@ const TASTES = [
   { id: "wa", name: "和風・モダン", c: ["#d9b27a", "#7a2a22", "#1a1410"] },
 ];
 
-// 3Dプレビューの背景色の選択肢
-const SCENE_BGS: [string, string][] = [
-  ["#f0f0f0", "ライトグレー"], ["#ffffff", "ホワイト"], ["#000000", "ブラック"], ["#ffd9e8", "ピンク"],
-  ["#f3e6c8", "ベージュ"], ["#d8efe3", "ミント"], ["#d9e6fa", "ブルー"], ["#1f2b4d", "ネイビー"],
-];
 
 const CAPS = [
   "gold", "silver", "pink", "white", "black", "red", "purple", "pastelPink",
@@ -807,7 +802,15 @@ export default function DesignPage() {
   const [bgOffX, setBgOffX] = useState(0);
   const [bgOffY, setBgOffY] = useState(0);
   const [bgColor, setBgColor] = useState<string | null>(null);
-  const [sceneBg, setSceneBg] = useState("#000000");
+  const sceneBg = "#000000"; // 3Dプレビューの背景は黒固定
+  const [sheet3d, setSheet3d] = useState(false); // 3Dのボトルの色モーダル
+  const [full3d, setFull3d] = useState(false); // 3Dの全画面表示
+  useEffect(() => {
+    if (!full3d) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setFull3d(false); window.setTimeout(() => window.dispatchEvent(new Event("resize")), 60); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [full3d]);
   // ---- AI合成（①写真 → ②背景と合成 → ③文字を入れて完成）----
   const [aiBusy, setAiBusy] = useState<"" | "scene" | "text">("");
   const [aiScene, setAiScene] = useState<HTMLImageElement | null>(null); // ② 写真+背景の合成画像（文字なし）
@@ -1624,6 +1627,7 @@ export default function DesignPage() {
   }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal]);
 
   const goTo3D = useCallback(async () => {
+    setSheetOpen(false);
     setTab("3d");
     await startThree();
   }, [startThree]);
@@ -1793,8 +1797,8 @@ export default function DesignPage() {
     ? { label: "写真を選択してください", run: () => { openPanel("upload"); photoInput.current?.click(); } }
     : textDone
     ? {
-        label: "注文する",
-        run: () => { setSheetOpen(false); setOrderImages(makeOrderImages()); setOrderDlg(true); },
+        label: "3Dプレビュー",
+        run: () => { setSheetOpen(false); void goTo3D(); },
         edit: sheetOpen ? { label: "閉じる", run: () => setSheetOpen(false) } : { label: "編集する", run: () => openPanel("text") },
       }
     : cur === "auto"
@@ -2088,49 +2092,70 @@ export default function DesignPage() {
 
           {/* ===== 3D（/bottle-maker と同じ three.js ボトル）===== */}
           <section hidden={tab !== "3d"}>
-            <div id="bottleContainer" style={{ position: "relative", height: 440, borderRadius: 12, overflow: "hidden", background: sceneBg }}>
-              <canvas id="bottleCanvas" style={{ width: "100%", height: "100%", display: "block" }} />
-              <div id="loadingIndicator" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#333", fontSize: 14 }}>
-                {threeError || "読み込み中..."}
+            {/* 2Dと同じ形式: 上に固定のプレビュー（同じサイズ）、下に固定のボタンとモーダル */}
+            <div style={{ position: full3d ? "static" : "sticky", top: headerH, zIndex: 20, background: "#0d0d0f", padding: "6px 0" }}>
+              <div id="bottleContainer" style={full3d
+                ? { position: "fixed", inset: 0, zIndex: 300, background: sceneBg, overflow: "hidden", touchAction: "none" }
+                : { position: "relative", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, borderRadius: 4, overflow: "hidden", background: sceneBg }}>
+                <canvas id="bottleCanvas" style={{ width: "100%", height: "100%", display: "block" }} />
+                <div id="loadingIndicator" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#ddd", fontSize: 14 }}>
+                  {threeError || "読み込み中..."}
+                </div>
+                <button
+                  aria-label={full3d ? "全画面を閉じる" : "全画面で表示"}
+                  onClick={() => { setFull3d((v) => !v); window.setTimeout(() => window.dispatchEvent(new Event("resize")), 60); }}
+                  style={{ position: "absolute", right: 8, top: full3d ? "calc(8px + env(safe-area-inset-top))" : 8, zIndex: 2, height: 36, padding: "0 12px", borderRadius: 999, border: "1px solid #ffffff55", background: "rgba(0,0,0,.55)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                >{full3d ? "✕ 閉じる" : "⛶ 全画面"}</button>
               </div>
             </div>
             <p style={{ textAlign: "center", fontSize: 11, color: "#a9a39a", margin: "6px 0 0" }}>ドラッグで回転・ホイール/ピンチで拡大縮小</p>
 
             <input id="labelUpload" type="file" accept="image/*" hidden />
 
-            <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 12, color: "#d7d1c6", marginBottom: 6 }}>キャップシールの色</div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {CAPS.map((c) => (
-                  <label key={c} style={{ cursor: "pointer" }}>
-                    <input type="radio" name="cap-color" id={`cap-${c}`} value={`cap-${c}`} defaultChecked={c === "silver"} style={{ position: "absolute", opacity: 0 }} />
-                    <span className="sw" role="img" aria-label={`cap-${c}`} style={{ display: "block", width: 44, height: 44, borderRadius: "50%", background: toneBg(CAP_TONE[c]), boxShadow: "inset 0 0 0 1px rgba(255,255,255,.18)" }} />
-                  </label>
-                ))}
-              </div>
-              <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>ラベルの地色</div>
-              <div style={{ display: "flex", gap: 8 }}>
-                {LABELS.map((l) => (
-                  <label key={l.value} style={{ cursor: "pointer" }}>
-                    <input type="radio" name="label-color" id={l.value} value={l.value} defaultChecked={l.value === "label-black"} style={{ position: "absolute", opacity: 0 }} />
-                    <span className="sw" role="img" aria-label={l.value} style={{ display: "block", width: 44, height: 44, borderRadius: "50%", background: toneBg(LABEL_TONE[l.value]), boxShadow: "inset 0 0 0 1px rgba(255,255,255,.18)" }} />
-                  </label>
-                ))}
-              </div>
-              <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>背景の色</div>
-              <div role="radiogroup" aria-label="背景の色" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {SCENE_BGS.map(([hex, name]) => (
-                  <button key={hex} role="radio" aria-checked={sceneBg.toLowerCase() === hex} aria-label={name} title={name} onClick={() => setSceneBg(hex)} style={{ width: 44, height: 44, padding: 0, borderRadius: "50%", background: hex, cursor: "pointer", border: `3px solid ${sceneBg.toLowerCase() === hex ? GOLD : "#3a3a40"}`, boxSizing: "border-box" }} />
-                ))}
+            {/* ボトルの色（下から出るモーダル。選択肢は閉じていても保持） */}
+            <div
+              role="dialog"
+              aria-label="ボトルの色"
+              style={{ position: "fixed", left: 0, right: 0, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 50, display: tab === "3d" && sheet3d && !full3d ? "block" : "none", animation: "sheetUp .22s ease-out" }}
+            >
+              <div style={{ maxWidth: 560, margin: "0 auto", background: "#18181c", borderRadius: "18px 18px 0 0", border: "1px solid #2f2f36", borderBottom: 0, boxShadow: "0 -8px 24px rgba(0,0,0,.55)" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px" }}>
+                  <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>ボトルの色</b>
+                  <button aria-label="閉じる" onClick={() => setSheet3d(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", fontSize: 20, cursor: "pointer" }}>✕</button>
+                </div>
+                <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: 300, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", marginBottom: 6 }}>キャップシールの色</div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {CAPS.map((c) => (
+                      <label key={c} style={{ cursor: "pointer" }}>
+                        <input type="radio" name="cap-color" id={`cap-${c}`} value={`cap-${c}`} defaultChecked={c === "silver"} style={{ position: "absolute", opacity: 0 }} />
+                        <span className="sw" role="img" aria-label={`cap-${c}`} style={{ display: "block", width: 44, height: 44, borderRadius: "50%", background: toneBg(CAP_TONE[c]), boxShadow: "inset 0 0 0 1px rgba(255,255,255,.18)" }} />
+                      </label>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px" }}>ラベルの地色</div>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    {LABELS.map((l) => (
+                      <label key={l.value} style={{ cursor: "pointer" }}>
+                        <input type="radio" name="label-color" id={l.value} value={l.value} defaultChecked={l.value === "label-black"} style={{ position: "absolute", opacity: 0 }} />
+                        <span className="sw" role="img" aria-label={l.value} style={{ display: "block", width: 44, height: 44, borderRadius: "50%", background: toneBg(LABEL_TONE[l.value]), boxShadow: "inset 0 0 0 1px rgba(255,255,255,.18)" }} />
+                      </label>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-              <button style={{ flex: 1, height: 50, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }} onClick={() => setTab("2d")}>
-                画像編集に戻る
-              </button>
-              <button id="saveBtn" onClick={() => { setOrderImages(makeOrderImages()); setOrderDlg(true); }} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>注文する</button>
-            </div>
+            {/* 下の固定ボタン */}
+            {tab === "3d" && !full3d && (
+              <nav aria-label="3Dメニュー" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)" }}>
+                <div style={{ maxWidth: 560, margin: "0 auto", padding: "8px 16px", display: "flex", gap: 8 }}>
+                  <button onClick={() => setSheet3d((v) => !v)} aria-expanded={sheet3d} style={{ flex: "0 0 30%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: sheet3d ? GOLD : "none", color: sheet3d ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>ボトルの色</button>
+                  <button onClick={() => { setSheet3d(false); setTab("2d"); }} style={{ flex: "0 0 28%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>編集する</button>
+                  <button id="saveBtn" onClick={() => { setSheet3d(false); setOrderImages(makeOrderImages()); setOrderDlg(true); }} style={{ ...btnGold, flex: 1, height: 48, fontSize: 15 }}>注文する</button>
+                </div>
+              </nav>
+            )}
           </section>
 
 
