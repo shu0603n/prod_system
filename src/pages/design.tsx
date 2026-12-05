@@ -1771,7 +1771,9 @@ export default function DesignPage() {
       ? { label: "AIで画像生成する", run: () => { void runScene(); } }
       : { label: "背景イメージを選択してください", run: () => openPanel("ai") }
     : !textDone
-    ? { label: "文字を入力してください", run: () => openPanel("text") }
+    ? infoText.trim()
+      ? { label: "AIで作成する", run: () => { void runText(); } }
+      : { label: "文字を入力してください", run: () => openPanel("text") }
     : { label: "注文する", run: () => { setSheetOpen(false); setOrderImages(makeOrderImages()); setOrderDlg(true); } };
 
   const openSheet = (p: Panel) => {
