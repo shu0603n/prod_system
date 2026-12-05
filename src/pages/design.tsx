@@ -43,7 +43,7 @@ function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
   if (!ctx) return out;
   // 1) 背景: 小さく縮めてから引き延ばし、ぼかした塗り足しにする（canvasのfilterを使わないのでiPhoneでも動く）
   let cur: HTMLCanvasElement | HTMLImageElement = img;
-  for (const w of [Math.round(W / 4), Math.round(W / 16), Math.round(W / 48)]) {
+  for (const w of [Math.round(W / 2), Math.round(W / 6), Math.round(W / 16)]) {
     const t = document.createElement("canvas");
     t.width = Math.max(2, w); t.height = Math.max(2, Math.round((w * H) / W));
     const tc = t.getContext("2d");
@@ -62,7 +62,7 @@ function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
   if (!bc) return out;
   bc.imageSmoothingQuality = "high";
   bc.drawImage(img, x, y, w, h);
-  const fx = W * 0.03, fy = H * 0.03; // ぼかす幅
+  const fx = W * 0.015, fy = H * 0.015; // 縁をなじませる幅（本体はぼかさない）
   bc.globalCompositeOperation = "destination-in";
   const gx = bc.createLinearGradient(x, 0, x + w, 0);
   gx.addColorStop(0, "rgba(0,0,0,0)"); gx.addColorStop(fx / w, "rgba(0,0,0,1)"); gx.addColorStop(1 - fx / w, "rgba(0,0,0,1)"); gx.addColorStop(1, "rgba(0,0,0,0)");
