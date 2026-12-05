@@ -870,6 +870,20 @@ export default function DesignPage() {
     }
     wasKb.current = kb;
   }, [kb]);
+  // キーボードが出たら、入力中の欄がシートの見える範囲に収まるようシート内をスクロール
+  useEffect(() => {
+    if (!kb) return;
+    const fit = () => {
+      const body = sheetBodyRef.current;
+      const a = document.activeElement as HTMLElement | null;
+      if (!body || !a || !body.contains(a)) return;
+      const br = body.getBoundingClientRect(), ar = a.getBoundingClientRect();
+      if (ar.bottom > br.bottom - 12) body.scrollTop += ar.bottom - br.bottom + 16;
+      else if (ar.top < br.top + 8) body.scrollTop -= br.top - ar.top + 16;
+    };
+    const ids = [60, 250, 500].map((ms) => window.setTimeout(fit, ms));
+    return () => ids.forEach((i) => window.clearTimeout(i));
+  }, [kb, vvH]);
   const headRef = useRef<HTMLDivElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -1954,7 +1968,7 @@ export default function DesignPage() {
                 </div>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
               </div>
-              <div ref={sheetBodyRef} data-scroll-ok style={{ boxSizing: "border-box", maxHeight: kb && vvH ? Math.max(120, Math.min(sheetMax, vvH - 110)) : sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
+              <div ref={sheetBodyRef} data-scroll-ok style={{ boxSizing: "border-box", maxHeight: kb && vvH ? Math.max(120, Math.min(sheetMax, vvH - 110)) : sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: `0 16px ${kb ? 40 : 16}px` }}>
               {panel === "upload" && (
                 <div>
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>デザインに使う写真・ロゴを選びます。位置や大きさはAIが自動で整えます。</p>
