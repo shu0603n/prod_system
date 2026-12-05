@@ -2183,6 +2183,17 @@ export default function DesignPage() {
                 </button>
               </div>
             )}
+            {orderMode === "order" && orderImages.length > 0 && (
+              <div style={{ maxWidth: 560, margin: "0 auto", padding: "16px 16px 0" }}>
+                <div style={{ fontSize: 12, color: "#d7d1c6", marginBottom: 6 }}>ご依頼のデザイン</div>
+                <div style={{ display: "flex", gap: 10, overflowX: "auto" }}>
+                  {orderImages.map((d) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={d.label} src={d.src} alt={d.label} style={{ width: "100%", maxWidth: 360, borderRadius: 8, border: "1px solid #2f2f36" }} />
+                  ))}
+                </div>
+              </div>
+            )}
             {orderMode === "order" && (
               <EstimateOrder
                 embedded
