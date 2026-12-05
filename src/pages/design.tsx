@@ -803,6 +803,12 @@ export default function DesignPage() {
   const sceneBg = "#000000"; // 3Dプレビューの背景は黒固定
   const [sheet3d, setSheet3d] = useState(false); // 3Dのボトルの色モーダル
   // ---- AI合成（①写真 → ②背景と合成 → ③文字を入れて完成）----
+  // 作成した画像のサイズ・位置の調整（拡大縮小・移動）。足りない背景はAIで描き足す
+  const [adjOpen, setAdjOpen] = useState(false);
+  const [aiZ, setAiZ] = useState(100); // 大きさ（%）
+  const [aiX, setAiX] = useState(0); // 左右の移動（画面幅に対する%）
+  const [aiY, setAiY] = useState(0); // 上下の移動（画面高さに対する%）
+  const adjRef = useRef({ on: false, z: 100, x: 0, y: 0 });
   const [aiBusy, setAiBusy] = useState<"" | "scene" | "text">("");
   const [aiScene, setAiScene] = useState<HTMLImageElement | null>(null); // ② 写真+背景の合成画像（文字なし）
   const [aiFinal, setAiFinal] = useState<HTMLImageElement | null>(null); // ③ 文字入りの完成画像
@@ -893,10 +899,11 @@ export default function DesignPage() {
     photo: aiOn ? null : shownPhoto,
     blank: aiOn ? true : hidePhoto,
     texts: aiFinal ? [] : shownTexts,
-    bgZoom: aiOn ? 1 : bgZoom / 100,
-    bgOffX: aiOn ? 0 : bgOffX,
-    bgOffY: aiOn ? 0 : bgOffY,
+    bgZoom: aiOn ? aiZ / 100 : bgZoom / 100,
+    bgOffX: aiOn ? aiX : bgOffX,
+    bgOffY: aiOn ? aiY : bgOffY,
   };
+  adjRef.current = { on: adjOpen && !!aiFinal, z: aiZ, x: aiX, y: aiY };
   const guideCanvas = useRef<HTMLCanvasElement>(null);
   const patchText = (patch: Partial<TextItem>) =>
     setTexts((arr) => arr.map((t, i) => (i === textIdx ? { ...t, ...patch } : t)));
@@ -907,7 +914,7 @@ export default function DesignPage() {
   const textsRef = useRef(texts);
   textsRef.current = texts;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number; photo?: boolean; bg?: boolean; ox?: number; oy?: number } | null>(null);
+  const gesture = useRef<{ idx: number; mode: "drag" | "pinch"; dx: number; dy: number; d0: number; s0: number; adj?: boolean; photo?: boolean; bg?: boolean; ox?: number; oy?: number } | null>(null);
   const activeRef = useRef<Panel | null>(null);
   const textIdxRef = useRef(0);
   const photoRef = useRef({ zoom: 100, offX: 0, offY: 0, has: false });
@@ -935,12 +942,14 @@ export default function DesignPage() {
   // 操作できる対象は、開いている設定（アップロード=写真 / 背景 / 文字=選択中の文字1〜3）だけ
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const act = activeRef.current;
-    if (!act) return;
+    const adjOn = adjRef.current.on; // 作成した画像の拡大縮小・移動
+    if (!act && !adjOn) return;
     (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
       const [a, b] = Array.from(pointers.current.values());
       const d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      if (adjOn) { gesture.current = { idx: -1, mode: "pinch", adj: true, dx: 0, dy: 0, d0, s0: adjRef.current.z }; return; }
       if (act === "upload" && photoRef.current.has) gesture.current = { idx: -1, mode: "pinch", photo: true, dx: 0, dy: 0, d0, s0: photoRef.current.zoom };
       else if (act === "ai" && bgRef.current.has) gesture.current = { idx: -1, mode: "pinch", photo: true, bg: true, dx: 0, dy: 0, d0, s0: bgRef.current.zoom };
       else if (act === "text") gesture.current = { idx: textIdx, mode: "pinch", dx: 0, dy: 0, d0, s0: textsRef.current[textIdx].size };
@@ -948,6 +957,7 @@ export default function DesignPage() {
       return;
     }
     const m = toMM(e);
+    if (adjOn) { gesture.current = { idx: -1, mode: "drag", adj: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: adjRef.current.x, oy: adjRef.current.y }; return; }
     if (act === "upload" && photoRef.current.has) {
       gesture.current = { idx: -1, mode: "drag", photo: true, dx: m.x, dy: m.y, d0: 0, s0: 0, ox: photoRef.current.offX, oy: photoRef.current.offY };
     } else if (act === "ai" && bgRef.current.has) {
@@ -961,6 +971,17 @@ export default function DesignPage() {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gesture.current;
     if (!g) return;
+    if (g.adj) {
+      if (g.mode === "pinch" && pointers.current.size >= 2) {
+        const [a, b] = Array.from(pointers.current.values());
+        setAiZ(clamp(Math.round(g.s0 * (Math.hypot(a.x - b.x, a.y - b.y) / g.d0)), 30, 160));
+      } else if (g.mode === "drag") {
+        const m = toMM(e);
+        setAiX(clamp(Math.round((g.ox ?? 0) + ((m.x - g.dx) / A4_W) * 100), -60, 60));
+        setAiY(clamp(Math.round((g.oy ?? 0) + ((m.y - g.dy) / A4_H) * 100), -60, 60));
+      }
+      return;
+    }
     if (g.photo && g.bg) {
       if (g.mode === "pinch" && pointers.current.size >= 2) {
         const [a, b] = Array.from(pointers.current.values());
@@ -1051,7 +1072,7 @@ export default function DesignPage() {
     } else {
       drawLabel(labelCanvas.current, { ...base, fit, photo: aiView.photo, blankPhoto: aiView.blank, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY });
     }
-  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal, peek, showInfo, guideInfo]);
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal, aiZ, aiX, aiY, peek, showInfo, guideInfo]);
 
   // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）。内容が変わるのは ON/OFF のときだけ
   useEffect(() => {
@@ -1236,7 +1257,7 @@ export default function DesignPage() {
     if (!fontPicker || !fontPrev.current) return;
     drawLabel(fontPrev.current, { taste, extend, fit, photo: aiView.photo, blankPhoto: aiView.blank, zoom: zoom / 100, offX, offY, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY, bgColor, overflow, guides: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fontPicker, taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal]);
+  }, [fontPicker, taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal, aiZ, aiX, aiY]);
 
   // 背景画像の生成（AI API → 未設定なら簡易生成）
   const generateBg = useCallback(async () => {
@@ -1335,7 +1356,7 @@ export default function DesignPage() {
       const t0 = Date.now();
       let lr: Response;
       try {
-        lr = await fetch(L.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: L.token, prompt: L.prompt, model: L.model, quality: L.quality, size: L.size, images: body.images }) });
+        lr = await fetch(L.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: L.token, prompt: L.prompt, model: L.model, quality: L.quality, size: L.size, images: body.images, mask: body.mask }) });
       } catch {
         throw new Error("AIサーバーに接続できませんでした（通信エラー）");
       }
@@ -1388,10 +1409,51 @@ export default function DesignPage() {
       const tasteHint = !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
       const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), layout, style: textStyle, tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
       setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false);
+      setAiZ(100); setAiX(0); setAiY(0);
       setSheetOpen(false);
       say(true, "AIで画像を作成しました");
     } catch (e) {
       say(false, `AI生成に失敗しました: ${e instanceof Error ? e.message : ""}`);
+    }
+    setAiBusy("");
+  };
+  /** 大きさ・位置を変えたあと、足りない部分の背景だけをAIで描き足す（既存の部分はそのまま残す） */
+  const runExtend = async () => {
+    if (!aiFinal) return;
+    const W = 1536, H = 1024;
+    const bw = aiFinal.naturalWidth || aiFinal.width, bh = aiFinal.naturalHeight || aiFinal.height;
+    const k = Math.max(W / bw, H / bh) * (aiZ / 100);
+    const dw = bw * k, dh = bh * k;
+    const dx = (W - dw) / 2 + (aiX / 100) * W, dy = (H - dh) / 2 + (aiY / 100) * H;
+    if (dx <= 0.5 && dy <= 0.5 && dx + dw >= W - 0.5 && dy + dh >= H - 0.5) { flash("足りない背景はありません（画像が全体を覆っています）", false); return; }
+    setAiBusy("scene");
+    setAiMsg(null);
+    try {
+      const base = document.createElement("canvas");
+      base.width = W; base.height = H;
+      const bx = base.getContext("2d");
+      const mask = document.createElement("canvas");
+      mask.width = W; mask.height = H;
+      const mx = mask.getContext("2d");
+      if (!bx || !mx) throw new Error("canvas");
+      bx.fillStyle = "#808080";
+      bx.fillRect(0, 0, W, H);
+      bx.drawImage(aiFinal, dx, dy, dw, dh);
+      mx.fillStyle = "#000";
+      mx.fillRect(dx + 2, dy + 2, dw - 4, dh - 4); // 描き足さない部分（不透明）。透明な部分だけをAIが描く
+      const gen = await callAi({ mode: "extend", images: [base.toDataURL("image/jpeg", 0.92)], mask: mask.toDataURL("image/png"), provider: "openai", model: "gpt-image-2.5-flare" });
+      const out = document.createElement("canvas");
+      out.width = W; out.height = H;
+      const ox = out.getContext("2d");
+      if (!ox) throw new Error("canvas");
+      ox.drawImage(gen, 0, 0, W, H);
+      ox.drawImage(aiFinal, dx, dy, dw, dh); // 元の部分は作り直さず、そのまま重ねる
+      const img = await loadImg(out.toDataURL("image/jpeg", 0.95));
+      setAiScene(img); setAiFinal(img);
+      setAiZ(100); setAiX(0); setAiY(0);
+      say(true, "足りない背景をAIで作成しました");
+    } catch (e) {
+      say(false, "背景の作成に失敗しました: " + (e instanceof Error ? e.message : ""));
     }
     setAiBusy("");
   };
@@ -1594,7 +1656,7 @@ export default function DesignPage() {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }, "image/png");
-  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal]);
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal, aiZ, aiX, aiY]);
 
   const goTo3D = useCallback(async () => {
     setSheetOpen(false);
@@ -1867,7 +1929,7 @@ export default function DesignPage() {
                 ref={labelCanvas}
                 role="img"
                 aria-label="A4横 297mm×210mm のラベル。元画像の上に推奨サイズガイドを重ねた表示"
-                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: "pan-y" }}
+                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: adjOpen && aiFinal ? "none" : "pan-y" }}
               />
               <canvas
                 ref={guideCanvas}
@@ -1887,6 +1949,25 @@ export default function DesignPage() {
             </p>
             <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
               写真・背景・文字は、すべてAIが自動で作成・配置します（「画像を作成」から、写真→背景→文字の順に進めてください）</p>
+            {aiFinal && (
+              <div style={{ margin: "8px 0 0" }}>
+                <button onClick={() => setAdjOpen((v) => !v)} aria-expanded={adjOpen} style={{ width: "100%", height: 44, borderRadius: 999, border: `1px solid ${GOLD}`, background: adjOpen ? GOLD : "none", color: adjOpen ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>{adjOpen ? "サイズ・位置の調整を閉じる" : "サイズ・位置を調整する"}</button>
+                {adjOpen && (
+                  <div style={{ marginTop: 8, padding: "10px 12px", background: "#18181c", borderRadius: 12, display: "grid", gap: 8 }}>
+                    <div style={{ fontSize: 11, color: "#a9a39a" }}>プレビューをドラッグで移動・ピンチで拡大縮小もできます。足りない部分は、下のボタンでAIが描き足します。</div>
+                    {([["大きさ", aiZ, setAiZ, 30, 160, "%"], ["左右", aiX, setAiX, -60, 60, ""], ["上下", aiY, setAiY, -60, 60, ""]] as const).map(([l, v, set, mn, mx, u]) => (
+                      <label key={l} style={{ display: "grid", gridTemplateColumns: "44px 1fr 48px", alignItems: "center", gap: 8, fontSize: 12, color: "#d7d1c6" }}>
+                        {l}<input type="range" min={mn} max={mx} value={v} onChange={(e) => set(Number(e.target.value))} /><span style={{ textAlign: "right" }}>{v}{u}</span>
+                      </label>
+                    ))}
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button onClick={() => { setAiZ(100); setAiX(0); setAiY(0); }} style={{ flex: "0 0 30%", height: 44, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontWeight: 700, cursor: "pointer" }}>リセット</button>
+                      <button onClick={runExtend} disabled={aiBusy !== ""} style={{ ...btnGold, flex: 1, height: 44, fontSize: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>足りない背景をAIで作成</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div
               role="dialog"

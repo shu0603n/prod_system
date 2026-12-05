@@ -52,6 +52,7 @@ export const handler = async (event) => {
     form.append("quality", job.quality);
     form.append("n", "1");
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));
+    if (typeof b.mask === "string" && b.mask.startsWith("data:image/png")) form.append("mask", toBlob(b.mask), "mask.png"); // 足りない背景の描き足し（透明な部分だけを描く）
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     const data = await r.json();
     if (!r.ok) return out(502, { error: jaError(data?.error?.message), usage: data?.usage });

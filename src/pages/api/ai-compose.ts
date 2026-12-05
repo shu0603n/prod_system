@@ -67,6 +67,15 @@ function jaError(m?: string): string {
   return "生成に失敗しました。時間をおいてもう一度お試しください";
 }
 
+/** 作成した画像を拡大縮小・移動したあとの、足りない背景を描き足す指示（マスクの透明な部分だけを描く） */
+const EXTEND_PROMPT = [
+  "1枚目はボトルのラベル用の完成した絵柄です。マスクで透明になっている部分だけを、既存の絵柄とつながる背景で描き足してください。",
+  "- 既存の部分（人物・文字・エンブレム・装飾・背景）は一切変えない。",
+  "- 描き足す部分は、既存の背景と同じ色味・光線・きらめき・金箔・模様・質感の続きだけを描く。継ぎ目や境目が見えないようにする。",
+  "- 新しい人物・文字・ロゴ・エンブレム・ボトル・グラスなど、形のあるものは描き足さない。背景だけにする。",
+  "- 画像の端から端まで、白い余白・無地・黒い帯を残さない。",
+].join("\n");
+
 /** 画面から選べるモデル（許可リスト）。ここに無い名前は無視して既定のモデルを使う */
 const OPENAI_MODELS = ["gpt-image-2.5-flare", "gpt-image-1.5", "gpt-image-1"];
 const GEMINI_MODELS = ["gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3-pro-image"];
@@ -80,13 +89,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const ip = clientIp(req);
 
 
-  const b = (req.body ?? {}) as { mode?: string; images?: string[]; prompt?: string; text?: string; layout?: string; placed?: boolean; tasteHint?: string; colors?: string[]; moods?: string[]; style?: string; refine?: boolean };
+  const b = (req.body ?? {}) as { mask?: string; mode?: string; images?: string[]; prompt?: string; text?: string; layout?: string; placed?: boolean; tasteHint?: string; colors?: string[]; moods?: string[]; style?: string; refine?: boolean };
   const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
   const images = (Array.isArray(b.images) ? b.images : []).slice(0, MAX_IMAGES);
   if (!images.length) return res.status(400).json({ error: "画像がありません" });
 
   let prompt: string;
-  if (b.mode === "simple") {
+  if (b.mode === "extend") {
+    prompt = EXTEND_PROMPT;
+  } else if (b.mode === "simple") {
     // 画像生成（1回）：ガイドと被写体から一度でデザインを作る
     const text = clip(b.text, 120);
     prompt = fillPrompt(await loadSimplePrompt(), {
@@ -159,8 +170,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const model = OPENAI_MODELS.includes(asked) ? asked : await pickImageModel(key);
   if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
-  const kind = b.mode === "text" ? "text" : b.mode === "simple" ? "image" : "scene";
-  const quality = b.mode === "simple" ? (process.env.AI_QUALITY_SIMPLE || "low") : (process.env.AI_QUALITY || "medium");
+  const kind = b.mode === "text" ? "text" : b.mode === "simple" || b.mode === "extend" ? "image" : "scene";
+  const quality = b.mode === "simple" || b.mode === "extend" ? (process.env.AI_QUALITY_SIMPLE || "low") : (process.env.AI_QUALITY || "medium");
   // Lambda（oricham_product）が設定されていれば、時間のかかる生成はそちらで行う（Amplifyの約30秒の制限を避ける）
   if (lambdaConfigured()) {
     const { token } = makeLambdaToken(prompt, { model, quality, size: "1536x1024" });
@@ -175,6 +186,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     form.append("quality", b.mode === "simple" ? (process.env.AI_QUALITY_SIMPLE || "low") : (process.env.AI_QUALITY || "medium"));
     form.append("n", "1");
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));
+    if (b.mode === "extend" && typeof b.mask === "string" && b.mask.startsWith("data:image/png")) form.append("mask", toBlob(b.mask), "mask.png");
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
     if (!r.ok) { console.error("[ai-compose] OpenAI error", r.status, data.error?.message); await logAiUsage({ ip, model, kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: jaError(data.error?.message) }); }
