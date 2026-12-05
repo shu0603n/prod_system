@@ -1656,6 +1656,21 @@ export default function DesignPage() {
     return () => window.clearTimeout(t);
   }, [threeStarted, applyTo3D]);
 
+  // スマホで入力欄を閉じたあと、キーボードで動いた表示位置を元に戻す
+  useEffect(() => {
+    const onOut = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      window.setTimeout(() => {
+        const a = document.activeElement as HTMLElement | null;
+        if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+        window.scrollTo(0, 0);
+      }, 120);
+    };
+    document.addEventListener("focusout", onOut);
+    return () => document.removeEventListener("focusout", onOut);
+  }, []);
+
   // 3Dプレビューの背景色
   useEffect(() => {
     const w = window as unknown as { setBottleBackground?: (h: string) => void; __bottleBg?: string };
@@ -1841,7 +1856,7 @@ export default function DesignPage() {
           href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&display=swap"
           rel="stylesheet"
         />
-        <style>{`input[type=radio]:checked + img,input[type=radio]:checked + .sw{outline:3px solid ${GOLD};outline-offset:2px}@keyframes aiSpin{to{transform:rotate(360deg)}}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}button{-webkit-tap-highlight-color:transparent}`}</style>
+        <style>{`input[type=radio]:checked + img,input[type=radio]:checked + .sw{outline:3px solid ${GOLD};outline-offset:2px}@keyframes aiSpin{to{transform:rotate(360deg)}}@keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select{-webkit-user-select:text;user-select:text}canvas,img{-webkit-user-drag:none;-webkit-touch-callout:none}.cf-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:12px 0 0;border-radius:9px;background:var(--cf-bg);border:1px solid #ffffff40}.cf-range::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #222;box-shadow:0 0 0 1px #fff8}.cf-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #222}html,body{background:#0d0d0f;margin:0;max-width:100%;overflow-x:clip}html{-webkit-text-size-adjust:100%}input:not([type=radio]):not([type=range]):not([type=file]):not([type=checkbox]),textarea,select{font-size:16px !important}button{-webkit-tap-highlight-color:transparent}`}</style>
       </Head>
       <div onContextMenu={(e) => { if ((e.target as HTMLElement).closest("canvas,img")) e.preventDefault(); }} style={{ minHeight: "100vh", background: "#0d0d0f", color: "#f4efe4", fontFamily: "'Noto Sans JP', sans-serif" }}>
         <div style={{ maxWidth: 560, margin: "0 auto", padding: `0 16px calc(${editing ? "100vh" : "96px"} + env(safe-area-inset-bottom))` }}>
