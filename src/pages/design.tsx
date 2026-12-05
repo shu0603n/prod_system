@@ -1846,7 +1846,7 @@ export default function DesignPage() {
               style={{ ...btnGold, height: 44, minWidth: 110, fontSize: 13 }}
               onClick={() => (tab === "2d" ? goTo3D() : setTab("2d"))}
             >
-              {tab === "2d" ? "3Dプレビュー" : "画像選択"}
+              {tab === "2d" ? "3Dプレビュー" : "画像編集"}
             </button>
           </header>
           </div>
