@@ -1390,7 +1390,7 @@ export default function DesignPage() {
     try {
       const guide = await loadImg("/design/guide-info.jpg?v=3");
       const ref = refImg ?? bgImage;
-      const imgs = [dataOf(guide, 1280, false), dataOf(photo, 1024, true)];
+      const imgs = [dataOf(guide, 640, false), dataOf(photo, 896, true)]; // 小さめにして生成を速くする
       if (ref) imgs.push(dataOf(ref, 1024, false));
       const tasteHint = !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
       const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), layout, style: textStyle, tasteHint, provider: "openai", model: "gpt-image-2.5-flare" });
