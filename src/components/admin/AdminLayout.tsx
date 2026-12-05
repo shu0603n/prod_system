@@ -9,8 +9,10 @@ import { useRouter } from "next/router";
 
 export const ADM = { primary: "#3385f0", primaryDark: "#2b71cc", primaryLight: "#eaf3fd", bg: "#ffffff", panel: "#f7fafc", line: "#dbe6eb", text: "#1b2124", sub: "#77878f" };
 
-type IconName = "params" | "home" | "order" | "link" | "users" | "menu" | "logout" | "search" | "bell" | "close";
+type IconName = "invoice" | "box" | "params" | "home" | "order" | "link" | "users" | "menu" | "logout" | "search" | "bell" | "close";
 const PATHS: Record<IconName, string> = {
+  invoice: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6",
+  box: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
   params: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4",
   home: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   order: "M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4",
@@ -30,9 +32,11 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   );
 }
 
-const NAV: { href: string; label: string; icon: IconName }[] = [
+const NAV: { href: string; label: string; icon: IconName; demo?: boolean }[] = [
   { href: "/admin", label: "ダッシュボード", icon: "home" },
   { href: "/admin/orders", label: "注文管理表", icon: "order" },
+  { href: "/admin/invoice", label: "請求書発行", icon: "invoice", demo: true },
+  { href: "/admin/inventory", label: "在庫管理", icon: "box", demo: true },
   { href: "/admin/customers", label: "顧客管理", icon: "users" },
   { href: "/admin/parameters", label: "パラメータ管理", icon: "params" },
   { href: "/admin/links", label: "ページリンク", icon: "link" },
@@ -69,6 +73,7 @@ html,body{background:#fff;margin:0;max-width:100%;overflow-x:clip}
 .adm-portal{position:relative;z-index:100;font-family:'Noto Sans JP','Plus Jakarta Sans',system-ui,sans-serif;color:#1b2124}
 .adm-portal>div{overflow:hidden;overscroll-behavior:contain}
 .adm-portal [role=dialog]{overflow-x:hidden!important;max-width:100%}
+.adm-demo-tag{margin-left:auto;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:#fff1e3;color:#c76a00}
 .adm-bleed{margin:0 -40px;background:#fff;border-bottom:1px solid #d8e2e8}
 .adm-bleed:first-child{margin-top:-32px}
 .adm-pad{padding:36px 40px}
@@ -124,6 +129,22 @@ export function Portal({ children }: { children: ReactNode }) {
   useEffect(() => setOk(true), []);
   return ok ? createPortal(<div className="adm-portal">{children}</div>, document.body) : null;
 }
+/** デモ機能（未実装）の案内。購入・導入を促す帯 */
+export function DemoBanner({ feature, points }: { feature: string; points: string[] }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div style={{ background: "linear-gradient(90deg,#fff7ec,#fff1e3)", border: "1px solid #ffd9a8", borderRadius: 12, padding: "16px 20px", marginBottom: 24, display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+      <span className="adm-demo-tag" style={{ marginLeft: 0, fontSize: 12 }}>デモ機能</span>
+      <div style={{ flex: 1, minWidth: 240 }}>
+        <div style={{ fontWeight: 800, fontSize: 15 }}>{feature}は、いまはデモ画面です（実際には保存・送信されません）</div>
+        <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13, color: "#4d595e", lineHeight: 1.7 }}>{points.map((x) => <li key={x}>{x}</li>)}</ul>
+      </div>
+      <button className="adm-btn pri" onClick={() => setShown(true)}>この機能を導入する</button>
+      {shown && <div role="status" style={{ flexBasis: "100%", fontSize: 13, color: "#8a5a00" }}>ご関心ありがとうございます。導入のご相談は、担当者までお声がけください（このボタンは、デモのため送信されません）。</div>}
+    </div>
+  );
+}
+
 const ICON_EDIT = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4";
 const ICON_DEL = "M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3";
 export function IconSvg({ kind }: { kind: "edit" | "del" }) {
@@ -167,7 +188,7 @@ export default function AdminLayout({ title, children, actions, crumb }: { title
           <nav className="adm-nav">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} className={`adm-item${pathname === n.href ? " on" : ""}`} onClick={() => setOpen(false)}>
-                <Icon name={n.icon} size={18} />{n.label}
+                <Icon name={n.icon} size={18} />{n.label}{n.demo && <span className="adm-demo-tag">デモ</span>}
               </Link>
             ))}
             <div style={{ flex: 1 }} />
