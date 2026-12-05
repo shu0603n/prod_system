@@ -1951,9 +1951,7 @@ export default function DesignPage() {
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
                   {bgPicker}
-                  <button onClick={runGenerate} disabled={aiBusy !== "" || !ready} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" || !ready ? 0.4 : 1, filter: ready ? "none" : "grayscale(1)" }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {!ready && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#a9a39a" }}>写真・背景・文字の3つを入力すると押せます（✓が付いたら入力済み）。</p>}
                 </div>
               )}
               {panel === "text" && (
@@ -1961,9 +1959,7 @@ export default function DesignPage() {
                   <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>ラベルに入れる文字を入力します。AIが背景に合わせてデザインして入れます。</p>
                   <label htmlFor="infotext" style={{ display: "block", fontSize: 12, color: "#d7d1c6", margin: "12px 0 0", fontWeight: 700 }}>テキスト入力</label>
                   <input id="infotext" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518" }} />
-                  <button onClick={runGenerate} disabled={aiBusy !== "" || !ready} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" || !ready ? 0.4 : 1, filter: ready ? "none" : "grayscale(1)" }}>{aiBusy !== "" ? "AIが作成中…（30秒〜1分ほど）" : aiFinal ? "もう一度作成する" : "AIで画像を作成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
-                  {!ready && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#a9a39a" }}>写真・背景・文字の3つを入力すると押せます（✓が付いたら入力済み）。</p>}
                 </div>
               )}
               </div>
