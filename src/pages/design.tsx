@@ -1333,7 +1333,7 @@ export default function DesignPage() {
     try {
       const refine = textRefine && !!aiFinal && !base;
       const src = refine ? (aiFinal as HTMLImageElement) : (base ?? aiScene ?? (await loadImg(renderBase().toDataURL("image/jpeg", 0.9))));
-      const img = await callAi({ mode: "text", images: photo ? [dataOf(src, 1280, false), dataOf(photo, 1024, true)] : [dataOf(src, 1280, false)], text, layout, style: textStyle, refine });
+      const img = await callAi({ mode: "text", images: refine && aiScene ? [dataOf(src, 1280, false), dataOf(aiScene, 1280, false)] : photo ? [dataOf(src, 1280, false), dataOf(photo, 1024, true)] : [dataOf(src, 1280, false)], text, layout, style: textStyle, refine });
       setAiFinal(img);
       if (!aiScene && !base) setAiScene(src);
       say(true, "文字を入れた完成画像を作成しました");
