@@ -18,7 +18,7 @@ export default function Dashboard() {
   const [customers, setCustomers] = useState<number | null>(null);
   const { features } = useFeatures();
   type Agg = { calls: number; fails: number; tokens: number; input: number; output: number; images: number };
-  const [ai, setAi] = useState<{ today: Agg; month: Agg; total: { calls: number; tokens: number; input: number; output: number }; byKind: (Agg & { kind: string; label: string })[]; days: { day: string; calls: number; tokens: number }[] } | null | "error">(null);
+  const [ai, setAi] = useState<{ price: { inputPerM: number; outputPerM: number; usdJpy: number }; estimate: { todayUsd: number; monthUsd: number; totalUsd: number }; actual: { usd: number; days: { day: string; usd: number }[] } | null; actualError: string; actualConfigured: boolean; today: Agg; month: Agg; total: { calls: number; tokens: number; input: number; output: number }; byKind: (Agg & { kind: string; label: string })[]; days: { day: string; calls: number; tokens: number }[] } | null | "error">(null);
   useEffect(() => {
     void fetchOrders().then((r) => { setOrders(r.orders); setSource(r.source); setLoaded(true); });
     void fetch("/api/admin/customers").then((r) => (r.ok ? r.json() : null)).then((j: { customers: unknown[] } | null) => j && setCustomers(j.customers.length)).catch(() => undefined);
@@ -196,6 +196,14 @@ export default function Dashboard() {
             { l: "今月の使用トークン", v: n(ai.month.tokens), s: `入力 ${n(ai.month.input)} ／ 出力 ${n(ai.month.output)}` },
             { l: "累計", v: `${n(ai.total.calls)}回`, s: `トークン ${n(ai.total.tokens)}` },
           ];
+          const jpy = (u: number) => "約¥" + Math.round(u * ai.price.usdJpy).toLocaleString("ja-JP");
+          const usd = (u: number) => "$" + u.toFixed(2);
+          const costs = [
+            { l: "今日の概算", v: jpy(ai.estimate.todayUsd), s: usd(ai.estimate.todayUsd) },
+            { l: "今月の概算", v: jpy(ai.estimate.monthUsd), s: usd(ai.estimate.monthUsd) },
+            { l: "累計の概算", v: jpy(ai.estimate.totalUsd), s: usd(ai.estimate.totalUsd) },
+            { l: "今月の実際の利用額（OpenAI）", v: ai.actual ? jpy(ai.actual.usd) : "-", s: ai.actual ? usd(ai.actual.usd) + "（請求ベース）" : ai.actualConfigured ? (ai.actualError || "取得できません") : "管理用キー未設定" },
+          ];
           return (
             <>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginTop: 12 }}>
@@ -207,6 +215,16 @@ export default function Dashboard() {
                   </div>
                 ))}
               </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginTop: 12 }}>
+                {costs.map((t) => (
+                  <div key={t.l} style={{ border: "1px solid #e6edf1", borderRadius: 12, padding: "12px 14px", background: "#f9fbfc" }}>
+                    <div style={{ fontSize: 12, color: "#77878f" }}>{t.l}</div>
+                    <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{t.v}</div>
+                    <div style={{ fontSize: 11, color: t.s === "管理用キー未設定" ? "#d98a00" : "#77878f", marginTop: 2 }}>{t.s}</div>
+                  </div>
+                ))}
+              </div>
+              <p style={{ margin: "8px 0 0", fontSize: 11, color: "#77878f", lineHeight: 1.6 }}>概算は、記録したトークン数 × 単価（入力 ${ai.price.inputPerM}／出力 ${ai.price.outputPerM}／100万トークン、$1={ai.price.usdJpy}円）での目安で、実際の請求とは差が出ます。{!ai.actualConfigured && "実際の利用額を出すには、環境変数 OPENAI_ADMIN_KEY（OpenAIの管理用キー）を設定してください。"}</p>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(320px,100%),1fr))", gap: 20, marginTop: 16 }}>
                 <div style={{ overflowX: "auto" }}>
                   <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>今月の種類別</div>

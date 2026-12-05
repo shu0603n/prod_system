@@ -28,7 +28,34 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (r.createdAt >= monthStart) { add(month, r); (byKind[r.kind] ??= empty()); add(byKind[r.kind], r); }
       if (r.createdAt >= dayStart) add(today, r);
     }
+    // 概算（記録したトークン × 単価）。単価は環境変数で変更できる（USD / 100万トークン）
+    const pin = Number(process.env.AI_PRICE_INPUT_PER_M) || 10;
+    const pout = Number(process.env.AI_PRICE_OUTPUT_PER_M) || 40;
+    const rate = Number(process.env.USD_JPY) || 150;
+    const est = (a: { input: number; output: number }) => (a.input * pin + a.output * pout) / 1e6;
+    const price = { inputPerM: pin, outputPerM: pout, usdJpy: rate };
+
+    // 実際の利用額（OpenAIのCosts API。管理用キー OPENAI_ADMIN_KEY が必要）
+    let actual: { usd: number; days: { day: string; usd: number }[] } | null = null;
+    let actualError = "";
+    const adminKey = process.env.OPENAI_ADMIN_KEY;
+    if (adminKey) {
+      try {
+        const r = await fetch("https://api.openai.com/v1/organization/costs?start_time=" + Math.floor(monthStart.getTime() / 1000) + "&bucket_width=1d&limit=31", { headers: { Authorization: "Bearer " + adminKey } });
+        const j = (await r.json()) as { data?: { start_time: number; results?: { amount?: { value?: number } }[] }[]; error?: { message?: string } };
+        if (!r.ok) actualError = j.error?.message ?? "取得に失敗しました（" + r.status + "）";
+        else {
+          const dd = (j.data ?? []).map((b) => ({ day: new Date(b.start_time * 1000 + 9 * 3600000).toISOString().slice(0, 10), usd: (b.results ?? []).reduce((t, x) => t + (x.amount?.value ?? 0), 0) }));
+          actual = { usd: dd.reduce((t, d) => t + d.usd, 0), days: dd };
+        }
+      } catch (e) {
+        actualError = e instanceof Error ? e.message : "取得に失敗しました";
+      }
+    }
     return res.status(200).json({
+      price,
+      estimate: { todayUsd: est(today), monthUsd: est(month), totalUsd: est({ input: all._sum.inputTokens ?? 0, output: all._sum.outputTokens ?? 0 }) },
+      actual, actualError, actualConfigured: !!adminKey,
       today, month,
       total: { calls: all._count._all, tokens: all._sum.totalTokens ?? 0, input: all._sum.inputTokens ?? 0, output: all._sum.outputTokens ?? 0 },
       byKind: Object.entries(byKind).map(([k, v]) => ({ kind: k, label: KINDS[k] ?? k, ...v })).sort((a, b) => b.calls - a.calls),
