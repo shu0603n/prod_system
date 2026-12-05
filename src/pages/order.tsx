@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Head from "next/head";
 import { emptyItem, type ItemInput } from "../lib/orderItems";
+import ItemsEditor from "../components/ItemsEditor";
 
 type Opts = Record<string, string[]>;
 type Liff = { init: (o: { liffId: string }) => Promise<void>; isLoggedIn: () => boolean; login: () => void; getIDToken: () => string | null; getDecodedIDToken: () => { name?: string } | null };
@@ -14,7 +15,6 @@ export default function OrderFormPage() {
   const [opts, setOpts] = useState<Opts>({});
   const [v, setV] = useState<Record<string, string>>({ orderer: "", storeName: "", tel: "", postalCode: "", address: "", paymentMethod: "", shippingMethod: "", receiptName: "", note: "", designNumber: "", website: "" });
   const [items, setItems] = useState<ItemInput[]>([emptyItem()]);
-  const setItem = (i: number, patch: Partial<ItemInput>) => setItems((p) => p.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const [idToken, setIdToken] = useState("");
   const [lineOn, setLineOn] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -94,25 +94,7 @@ export default function OrderFormPage() {
               <hr style={{ border: 0, borderTop: `1px solid ${C.line}`, width: "100%" }} />
               <fieldset style={{ border: 0, margin: 0, padding: 0, display: "grid", gap: 12 }}>
                 <legend style={{ ...lab, padding: 0, marginBottom: 8 }}>ご注文内容（ボトルを複数選べます）</legend>
-                {items.map((it, i) => (
-                  <div key={i} style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 12, display: "grid", gap: 12, background: "#fbfcfd" }}>
-                    <div style={{ display: "flex", alignItems: "center" }}><b style={{ fontSize: 14 }}>ボトル {i + 1}</b><span style={{ flex: 1 }} />{items.length > 1 && <button type="button" onClick={() => setItems((p) => p.filter((_, j) => j !== i))} style={{ border: 0, background: "none", color: "#c62d33", fontSize: 13, cursor: "pointer" }}>削除</button>}</div>
-                    <label style={lab}>ボトル種類 *
-                      <select style={inp} required value={it.bottleType} onChange={(e) => setItem(i, { bottleType: e.target.value })}><option value="">選択してください</option>{(opts.bottle_type ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select>
-                    </label>
-                    <label style={lab}>本数 *<input style={inp} type="number" required min={1} inputMode="numeric" value={it.quantity || ""} onChange={(e) => setItem(i, { quantity: Number(e.target.value) || 0 })} /></label>
-                    <label style={lab}>ネックシール<select style={inp} value={it.neckLabel} onChange={(e) => setItem(i, { neckLabel: e.target.value })}><option value="">選択してください</option>{(opts.neck_label ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
-                    <label style={lab}>キャップシール<select style={inp} value={it.capLabel} onChange={(e) => setItem(i, { capLabel: e.target.value })}><option value="">選択してください</option>{(opts.cap_label ?? []).map((o) => <option key={o} value={o}>{o}</option>)}</select></label>
-                    <div style={{ display: "grid", gap: 8 }}>
-                      <span style={lab}>オプション</span>
-                      {([["led", "LED"], ["swarovski", "スワロ"], ["acrylicKeychain", "アクキー"], ["tablePop", "卓上ポップ"]] as const).map(([k, l]) => (
-                        <label key={k} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 15 }}><input type="checkbox" style={{ width: 20, height: 20 }} checked={it[k]} onChange={(e) => setItem(i, { [k]: e.target.checked })} />{l}</label>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <button type="button" onClick={() => setItems((p) => [...p, emptyItem()])} disabled={items.length >= 30} style={{ minHeight: 44, border: `1px dashed ${C.accent}`, borderRadius: 10, background: "#fff", color: C.accent, fontWeight: 800, fontSize: 15, cursor: "pointer" }}>＋ ボトルを追加する</button>
-                <p style={{ margin: 0, fontSize: 13, color: C.sub }}>合計 <b style={{ color: C.text }}>{items.reduce((n, i) => n + i.quantity, 0)}本</b></p>
+                <ItemsEditor items={items} onChange={setItems} opts={opts} />
               </fieldset>
               {select("paymentMethod", "支払い方法", opts.payment_method)}
               {select("shippingMethod", "配送方法", opts.shipping_method)}

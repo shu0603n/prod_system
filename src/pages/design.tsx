@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { addDesign } from "../lib/savedDesigns";
+import ItemsEditor, { DARK } from "../components/ItemsEditor";
+import { emptyItem, type ItemInput } from "../lib/orderItems";
 
 /**
  * AIオリシャンメーカー（2Dデザイン編集 / 3Dボトルプレビュー）
@@ -795,6 +797,11 @@ export default function DesignPage() {
   const [orderDlg, setOrderDlg] = useState(false);
   const [orderName, setOrderName] = useState("");
   const [orderQty, setOrderQty] = useState(1);
+  const [orderItems, setOrderItems] = useState<ItemInput[]>([emptyItem()]);
+  const [orderTel, setOrderTel] = useState("");
+  const [orderNote, setOrderNote] = useState("");
+  const [orderOpts, setOrderOpts] = useState<Record<string, string[]>>({});
+  const [orderDetail, setOrderDetail] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
@@ -1190,7 +1197,8 @@ export default function DesignPage() {
   };
 
   // 「画像を保存」→ 管理画面へ登録（仮: localStorage）
-  const registerDesign = useCallback((customerName: string, quantity: number) => {
+  const registerDesign = useCallback((extra: { customerName: string; quantity: number; items: ItemInput[]; tel: string; note: string }) => {
+    const { customerName, quantity } = extra;
     const make = (layer: "all" | "noText" | "bg" | "photo", width: number) => {
       const big = document.createElement("canvas");
       drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
@@ -1202,9 +1210,10 @@ export default function DesignPage() {
       return layer === "photo" ? small.toDataURL("image/png") : small.toDataURL("image/jpeg", 0.92);
     };
     // 文字あり／文字なし／背景のみ／素材のみ の4枚。サーバーの受信上限（約5MB）に収まる最大の解像度で送る
-    let payload = { summary: "", customerName, quantity, withText: "", noText: "", bgOnly: "", photoOnly: "" };
+    let payload: Record<string, unknown> & { withText: string; noText: string; bgOnly: string; photoOnly: string; summary: string } = { summary: "", customerName, quantity, withText: "", noText: "", bgOnly: "", photoOnly: "" };
     for (const w of [1485, 1100, 800, 594]) {
       payload = {
+        ...extra,
         customerName,
         quantity,
         summary: texts.filter((t) => t.visible).map((t) => t.text).filter(Boolean).join(" / "),
@@ -2235,11 +2244,22 @@ export default function DesignPage() {
               <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>ご注文内容</div>
               <label htmlFor="o-name" style={{ fontSize: 12, color: "#d7d1c6" }}>注文者（お名前・店名）</label>
               <input id="o-name" value={orderName} onChange={(e) => setOrderName(e.target.value)} placeholder="例: Club ROSE" style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 12px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
-              <label htmlFor="o-qty" style={{ fontSize: 12, color: "#d7d1c6" }}>本数</label>
-              <input id="o-qty" type="number" inputMode="numeric" min={1} value={orderQty} onChange={(e) => setOrderQty(Math.max(1, Number(e.target.value) || 1))} style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 16px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
+              {!orderDetail ? (
+                <>
+                  <label htmlFor="o-qty" style={{ fontSize: 12, color: "#d7d1c6" }}>本数</label>
+                  <input id="o-qty" type="number" inputMode="numeric" min={1} value={orderQty} onChange={(e) => setOrderQty(Math.max(1, Number(e.target.value) || 1))} style={{ display: "block", width: "100%", boxSizing: "border-box", height: 46, margin: "4px 0 12px", padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} />
+                  <button type="button" onClick={() => { setOrderDetail(true); setOrderItems([{ ...emptyItem(), quantity: orderQty }]); if (!Object.keys(orderOpts).length) void fetch("/api/order-form").then((r) => r.json()).then((j) => setOrderOpts(j.options ?? {})).catch(() => undefined); }} style={{ width: "100%", height: 44, margin: "0 0 16px", borderRadius: 8, border: "1px dashed #d4af37", background: "none", color: "#d4af37", fontWeight: 700, cursor: "pointer" }}>ボトル・オプションを指定して注文する</button>
+                </>
+              ) : (
+                <div style={{ maxHeight: "56vh", overflowY: "auto", margin: "0 -4px 12px", padding: "0 4px", display: "grid", gap: 12 }}>
+                  <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#d7d1c6" }}>電話番号<input type="tel" inputMode="tel" value={orderTel} onChange={(e) => setOrderTel(e.target.value)} style={{ height: 46, padding: "0 12px", borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15 }} /></label>
+                  <ItemsEditor items={orderItems} onChange={setOrderItems} opts={orderOpts} theme={DARK} bottleRequired={false} />
+                  <label style={{ display: "grid", gap: 6, fontSize: 12, color: "#d7d1c6" }}>備考<textarea value={orderNote} onChange={(e) => setOrderNote(e.target.value)} placeholder="ご要望・納期など" style={{ minHeight: 72, padding: 10, borderRadius: 8, border: "1px solid #3a3a40", background: "#151518", color: "#f4efe4", fontSize: 15, fontFamily: "inherit" }} /></label>
+                </div>
+              )}
               <div style={{ display: "flex", gap: 8 }}>
                 <button onClick={() => setOrderDlg(false)} style={{ flex: 1, height: 48, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>戻る</button>
-                <button onClick={() => { setOrderDlg(false); registerDesign(orderName.trim(), orderQty); }} style={{ ...btnGold, flex: 2, height: 48, fontSize: 15 }}>注文を確定する</button>
+                <button onClick={() => { setOrderDlg(false); { const its = orderDetail ? orderItems.filter((i) => i.quantity >= 1) : []; registerDesign({ customerName: orderName.trim(), quantity: its.length ? its.reduce((n, i) => n + i.quantity, 0) : orderQty, items: its, tel: orderTel.trim(), note: orderNote.trim() }); } }} style={{ ...btnGold, flex: 2, height: 48, fontSize: 15 }}>注文を確定する</button>
               </div>
             </div>
           </div>

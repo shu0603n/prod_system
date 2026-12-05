@@ -58,6 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         paymentMethod: clip(b.paymentMethod, 200) || null, shippingMethod: clip(b.shippingMethod, 200) || null,
         postalCode: clip(b.postalCode, 20) || null, address: clip(b.address, 2000) || null, storeName: clip(b.storeName, 200) || null,
         note: clip(b.note, 2000) || null,
+        amount: Number.isFinite(Number(b.amount)) && Number(b.amount) > 0 ? Math.min(Math.floor(Number(b.amount)), 100000000) : null,
         tel, receiptName: clip(b.receiptName, 200) || null, designNumber: clip(b.designNumber, 200) || null,
       },
     });
