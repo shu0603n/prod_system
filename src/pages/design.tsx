@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { addDesign } from "../lib/savedDesigns";
-import dynamic from "next/dynamic";
-const EstimateOrder = dynamic(() => import("../components/EstimateOrder"), { ssr: false });
+import EstimateOrder from "../components/EstimateOrder";
 
 /**
  * AIオリシャンメーカー（2Dデザイン編集 / 3Dボトルプレビュー）
