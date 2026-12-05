@@ -40,7 +40,7 @@ async function series(period: Period) {
   });
 }
 
-const KINDS: Record<string, string> = { scene: "背景の合成", text: "文字入れ", background: "背景の生成", removebg: "背景の除去" };
+const KINDS: Record<string, string> = { image: "画像作成", scene: "背景の合成（旧）", text: "文字入れ（旧）", background: "背景の生成（旧）", removebg: "背景の除去（旧）" };
 
 /** AI利用状況（回数・使用トークン）の集計。今日／今月／累計、種類別、直近30日の推移 */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {

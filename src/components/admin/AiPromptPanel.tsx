@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 const card: React.CSSProperties = { background: "#fff", border: "1px solid #dbe6eb", borderRadius: 12, padding: 14 };
 const VARS = ["{{背景参考}}", "{{色味}}", "{{雰囲気}}", "{{イメージ}}", "{{文字}}", "{{方向性}}"];
 
-/** おまかせ（3パターン）でAIに渡す基本指示の編集。システム管理に表示 */
+/** 画像生成でAIに渡す基本指示の編集。システム管理に表示 */
 export default function AiPromptPanel() {
   const [v, setV] = useState<string | null>(null);
   const [def, setDef] = useState("");
@@ -18,8 +18,8 @@ export default function AiPromptPanel() {
   };
   return (
     <section style={card} aria-labelledby="aiprm">
-      <h2 id="aiprm" className="adm-h2">おまかせ（3パターン）のAI指示</h2>
-      <p style={{ margin: "4px 0 8px", fontSize: 12, color: "#77878f", lineHeight: 1.7 }}>お客様が「おまかせで3パターン作成」を押したとき、AIに渡す基本の指示です。Geminiの設定などを貼って調整できます。1枚目＝ガイド画像、2枚目＝被写体の写真、3枚目＝背景の参考画像（選んだ場合）の順で送られます。下の差し込み項目は、お客様の入力に置き換わります（書かなくても末尾に自動で追加されます）。</p>
+      <h2 id="aiprm" className="adm-h2">画像生成のAI指示</h2>
+      <p style={{ margin: "4px 0 8px", fontSize: 12, color: "#77878f", lineHeight: 1.7 }}>お客様が「AIで画像を作成する」を押したとき、AIに1回だけ渡す基本の指示です（gpt-image-2.5-flare）。Geminiの設定などを貼って調整できます。1枚目＝ガイド画像、2枚目＝被写体の写真、3枚目＝背景の参考画像（選んだ場合）の順で送られます。下の差し込み項目は、お客様の入力に置き換わります（書かなくても末尾に自動で追加されます）。</p>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
         {VARS.map((t) => <button key={t} onClick={() => setV((x) => (x ?? "") + (x?.endsWith("\n") ? "" : "\n") + t)} style={{ border: "1px solid #cfdbe1", background: "#f6f9fa", borderRadius: 999, padding: "2px 10px", fontSize: 12, cursor: "pointer" }}>{t}</button>)}
       </div>

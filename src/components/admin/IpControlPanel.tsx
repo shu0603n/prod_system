@@ -100,7 +100,7 @@ export default function IpControlPanel() {
               <input type="number" min={1} value={set.max} onChange={(e) => setSet({ ...set, max: Number(e.target.value) })} style={{ ...input, width: 80 }} aria-label="回数" />回以上のAI利用があったら、
               <input type="number" min={0} value={set.blockMin} onChange={(e) => setSet({ ...set, blockMin: Number(e.target.value) })} style={{ ...input, width: 90 }} aria-label="ブロック時間（分）" />分間ブロックする（0＝解除するまで）
             </div>
-            <p style={{ margin: "8px 0 0", fontSize: 11, color: "#77878f", lineHeight: 1.6 }}>写真の背景除去・背景の合成・文字入れの利用回数で数えます。許可リストのIPは対象外です。ブロックされたIPには、画面にエラーが表示されます。</p>
+            <p style={{ margin: "8px 0 0", fontSize: 11, color: "#77878f", lineHeight: 1.6 }}>AI画像作成の利用回数で数えます。許可リストのIPは対象外です。ブロックされたIPには、画面にエラーが表示されます。</p>
             <button className="adm-btn" style={{ marginTop: 10 }} onClick={() => void save()}>設定を保存</button>
           </div>
 

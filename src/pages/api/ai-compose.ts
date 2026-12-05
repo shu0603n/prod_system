@@ -87,7 +87,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   let prompt: string;
   if (b.mode === "simple") {
-    // 3パターン提案用：細かいルールで縛らず、ガイドと被写体から一度でデザインを作る
+    // 画像生成（1回）：ガイドと被写体から一度でデザインを作る
     const text = clip(b.text, 120);
     prompt = fillPrompt(await loadSimplePrompt(), {
       背景参考: images.length > 2 ? "3枚目は背景の参考イメージです。色・模様・雰囲気を反映してください。" : "",
@@ -152,14 +152,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Lambda が設定されていれば、時間のかかる生成はそちらで行う（Amplifyの約30秒の制限を避ける）
     if (lambdaConfigured()) {
       const { token } = makeLambdaToken(prompt, { model: gm, quality: "-", size: "1536x1024" });
-      return res.status(200).json({ lambda: { url: process.env.AI_LAMBDA_URL, token, prompt, model: gm, quality: "-", size: "1536x1024", kind: b.mode === "text" ? "text" : "scene" } });
+      return res.status(200).json({ lambda: { url: process.env.AI_LAMBDA_URL, token, prompt, model: gm, quality: "-", size: "1536x1024", kind: b.mode === "text" ? "text" : b.mode === "simple" ? "image" : "scene" } });
     }
     return composeGemini(res, key, images, prompt, gm);
   }
   const model = OPENAI_MODELS.includes(asked) ? asked : await pickImageModel(key);
   if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
-  const kind = b.mode === "text" ? "text" : "scene";
+  const kind = b.mode === "text" ? "text" : b.mode === "simple" ? "image" : "scene";
   const quality = b.mode === "simple" ? (process.env.AI_QUALITY_SIMPLE || "low") : (process.env.AI_QUALITY || "medium");
   // Lambda（oricham_product）が設定されていれば、時間のかかる生成はそちらで行う（Amplifyの約30秒の制限を避ける）
   if (lambdaConfigured()) {
@@ -171,7 +171,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     form.append("model", model);
     form.append("prompt", prompt);
     form.append("size", "1536x1024");
-    // 3パターン（おまかせ）はAmplifyの約30秒の制限に収めるため、既定を low にする（環境変数 AI_QUALITY_SIMPLE / AI_QUALITY で変更可）
+    // 画像生成（simple）はAmplifyの約30秒の制限に収めるため、既定を low にする（環境変数 AI_QUALITY_SIMPLE / AI_QUALITY で変更可）
     form.append("quality", b.mode === "simple" ? (process.env.AI_QUALITY_SIMPLE || "low") : (process.env.AI_QUALITY || "medium"));
     form.append("n", "1");
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));

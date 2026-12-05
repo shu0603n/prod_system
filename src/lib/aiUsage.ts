@@ -3,7 +3,7 @@ import { prisma } from "./prisma";
 export type OpenAiUsage = { input_tokens?: number; output_tokens?: number; total_tokens?: number };
 
 /** AI（OpenAI）を呼んだ記録を残す。記録に失敗しても本処理には影響させない */
-export async function logAiUsage(p: { kind: "scene" | "text" | "background" | "removebg"; model?: string; ok: boolean; usage?: OpenAiUsage; images?: number; started: number; error?: string; ip?: string }) {
+export async function logAiUsage(p: { kind: "image" | "scene" | "text" | "background" | "removebg"; model?: string; ok: boolean; usage?: OpenAiUsage; images?: number; started: number; error?: string; ip?: string }) {
   try {
     const u = p.usage ?? {};
     const input = Math.max(0, Math.floor(u.input_tokens ?? 0));
