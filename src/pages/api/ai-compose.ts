@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { fillPrompt, loadSimplePrompt } from "../../lib/aiPrompt";
 import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
 import { clientIp, guardAi } from "../../lib/ipGuard";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
@@ -79,17 +80,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (b.mode === "simple") {
     // 3パターン提案用：細かいルールで縛らず、ガイドと被写体から一度でデザインを作る
     const text = clip(b.text, 120);
-    prompt = [
-      "オリシャン（オリジナルシャンパン）のラベルのデザインを作成してください。",
-      "1枚目はガイドライン（サイズ・印刷範囲）の画像、2枚目が被写体（人物またはロゴ）です。" + (images.length > 2 ? "3枚目は背景の参考イメージです。色・模様・雰囲気を反映してください。" : ""),
-      "中央の縦長の枠（ボトルの正面になる部分）に被写体を大きく見栄え良く配置し、そのまわりに背景・光・装飾を回り込ませて、被写体と一体になった華やかなデザインにする。被写体の顔・服装・見た目は変えない。",
-      "ガイドの枠線・注釈の文字・ピンクの帯などは、出力に絶対に含めない。画像の全面を背景デザインで埋め、余白や無地を残さない。",
-      b.colors?.length ? `色味: ${b.colors.map((c) => clip(c, 20)).join("・")}` : "",
-      b.moods?.length ? `雰囲気: ${b.moods.map((c) => clip(c, 20)).join("・")}` : "",
-      clip(b.prompt, 300) ? `イメージ: ${clip(b.prompt, 300)}` : "",
-      text ? `文字: 「${text}」を一字一句この通りに、大きく装飾的なデザイン文字で入れる。文字は被写体の顔を隠さず、重要な部分は中央の枠の近くに収める。` : "文字は入れない。",
-      clip(b.tasteHint, 80) ? `パターンの方向性: ${clip(b.tasteHint, 80)}` : "",
-    ].filter(Boolean).join("\n");
+    prompt = fillPrompt(await loadSimplePrompt(), {
+      背景参考: images.length > 2 ? "3枚目は背景の参考イメージです。色・模様・雰囲気を反映してください。" : "",
+      色味: b.colors?.length ? `色味: ${b.colors.map((c) => clip(c, 20)).join("・")}` : "",
+      雰囲気: b.moods?.length ? `雰囲気: ${b.moods.map((c) => clip(c, 20)).join("・")}` : "",
+      イメージ: clip(b.prompt, 300) ? `イメージ: ${clip(b.prompt, 300)}` : "",
+      文字: text ? `文字: 「${text}」を一字一句この通りに、大きく装飾的なデザイン文字で入れる。文字は被写体の顔を隠さず、重要な部分は中央の枠の近くに収める。` : "文字は入れない。",
+      方向性: clip(b.tasteHint, 80) ? `パターンの方向性: ${clip(b.tasteHint, 80)}` : "",
+    });
   } else if (b.mode === "text") {
     const text = clip(b.text, 120);
     if (!text && !b.refine) return res.status(400).json({ error: "文字を入力してください" });

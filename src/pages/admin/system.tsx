@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import AdminLayout from "../../components/admin/AdminLayout";
 import AiUsagePanel from "../../components/admin/AiUsagePanel";
 import IpControlPanel from "../../components/admin/IpControlPanel";
+import AiPromptPanel from "../../components/admin/AiPromptPanel";
 import { useMe } from "../../lib/useMe";
 
 type Job = { id: string; status: string; commitId: string; message: string; startedAt: string | null; endedAt: string | null };
@@ -82,6 +83,7 @@ export default function SystemPage() {
         )}
       </section>
       <div style={{ marginTop: 12 }}><AiUsagePanel /></div>
+      <div style={{ marginTop: 12 }}><AiPromptPanel /></div>
       <div style={{ marginTop: 12 }}><IpControlPanel /></div>
     </AdminLayout>
   );
