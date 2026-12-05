@@ -991,10 +991,29 @@ export default function DesignPage() {
   const labelCanvas = useRef<HTMLCanvasElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
 
+  // タブ（写真／背景／文字）を開いているあいだは、そのステップの結果をプレビューに出す
+  const peek = sheetOpen && tab === "2d" ? panel : null;
   const render = useCallback(() => {
-    if (labelCanvas.current)
-      drawLabel(labelCanvas.current, { taste, extend, fit, photo: aiView.photo, blankPhoto: aiView.blank, zoom: zoom / 100, offX, offY, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY, bgColor, overflow, guides: false });
-  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal]);
+    if (!labelCanvas.current) return;
+    const base = { taste, extend, zoom: zoom / 100, offX, offY, bgColor, overflow, guides: false };
+    if (peek === "upload") {
+      // ① 写真: 選んだ画像（または背景除去した画像）だけを、市松模様の上に表示
+      const c = document.createElement("canvas");
+      c.width = 60; c.height = 40;
+      const x = c.getContext("2d");
+      if (x) {
+        for (let i = 0; i < 10; i++) for (let j = 0; j < 7; j++) { x.fillStyle = (i + j) % 2 ? "#3a3a40" : "#2a2a2f"; x.fillRect(i * 6, j * 6, 6, 6); }
+      }
+      drawLabel(labelCanvas.current, { ...base, fit: false, photo: shownPhoto, blankPhoto: false, texts: [], bgImage: c, bgZoom: 1, bgOffX: 0, bgOffY: 0 });
+    } else if (peek === "ai") {
+      // ② 背景: 背景と合成した画像（文字なし）
+      drawLabel(labelCanvas.current, aiScene
+        ? { ...base, fit, photo: null, blankPhoto: true, texts: [], bgImage: aiScene, bgZoom: 1, bgOffX: 0, bgOffY: 0 }
+        : { ...base, fit, photo: shownPhoto, blankPhoto: hidePhoto, texts: [], bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY });
+    } else {
+      drawLabel(labelCanvas.current, { ...base, fit, photo: aiView.photo, blankPhoto: aiView.blank, texts: aiView.texts, bgImage: aiView.bg, bgZoom: aiView.bgZoom, bgOffX: aiView.bgOffX, bgOffY: aiView.bgOffY });
+    }
+  }, [taste, extend, fit, shownPhoto, hidePhoto, zoom, offX, offY, shownTexts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow, fontTick, aiScene, aiFinal, peek]);
 
   // ガイド（線だけの画像）は写真・文字とは別の固定レイヤー（常に画像の上）。内容が変わるのは ON/OFF のときだけ
   useEffect(() => {
