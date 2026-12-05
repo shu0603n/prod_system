@@ -33,7 +33,7 @@ const TASTES = [
 
 
 // AIが外枠（安全枠）からはみ出しても必ず収まるよう、作成後の画像を縮小して、上端をネックシールのくぼみの一番低いところに合わせる。
-// 空いた外側は、縮小した画像を鏡のように折り返して埋める（ぼかさず、つなぎ目も出ない塗り足し）
+// 空いた外側は、縮小した画像の端の1列をそのまま外へ延ばして埋める（ぼかさない・鏡像も出ない塗り足し）
 const AI_FIT = 0.78;
 const NOTCH_BOTTOM_MM = 31; // くぼみの一番低い位置（上端から。中心4mm＋半径27mm）
 function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
@@ -44,15 +44,17 @@ function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
   if (!ctx) return out;
   ctx.imageSmoothingQuality = "high";
   const w = W * AI_FIT, h = H * AI_FIT, x = (W - w) / 2, y = Math.min((H * NOTCH_BOTTOM_MM) / A4_H, H - h);
-  for (let j = -1; j <= 1; j++) {
-    for (let k = -1; k <= 1; k++) {
-      ctx.save();
-      ctx.translate(x + k * w + (k !== 0 ? w : 0), y + j * h + (j !== 0 ? h : 0));
-      ctx.scale(k !== 0 ? -1 : 1, j !== 0 ? -1 : 1);
-      ctx.drawImage(img, 0, 0, w, h);
-      ctx.restore();
-    }
-  }
+  const b = 2; // 端から2ピクセル分を延ばす
+  // 四隅 → 上下 → 左右 の順に、端の色を外へ延ばす
+  ctx.drawImage(img, 0, 0, b, b, 0, 0, x, y);
+  ctx.drawImage(img, W - b, 0, b, b, x + w, 0, W - x - w, y);
+  ctx.drawImage(img, 0, H - b, b, b, 0, y + h, x, H - y - h);
+  ctx.drawImage(img, W - b, H - b, b, b, x + w, y + h, W - x - w, H - y - h);
+  ctx.drawImage(img, 0, 0, W, b, x, 0, w, y);
+  ctx.drawImage(img, 0, H - b, W, b, x, y + h, w, H - y - h);
+  ctx.drawImage(img, 0, 0, b, H, 0, y, x, h);
+  ctx.drawImage(img, W - b, 0, b, H, x + w, y, W - x - w, h);
+  ctx.drawImage(img, 0, 0, W, H, x, y, w, h); // 本体（縮小）
   return out;
 }
 
