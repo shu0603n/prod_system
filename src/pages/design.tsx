@@ -1068,7 +1068,7 @@ export default function DesignPage() {
     const c = guideCanvas.current;
     const ctx = c?.getContext("2d");
     // 作成した画像には、隠れる部分（貼り合わせ・ネックシール＋切り欠き・底の巻き込み）に暗いマスクをかけて見せる（プレビュー専用）
-    if (c && ctx && (aiFinal || aiScene)) {
+    if (c && ctx && showGuide && (aiFinal || aiScene)) {
       const m = PX_PER_MM;
       ctx.save();
       ctx.fillStyle = "rgba(0,0,0,.55)";
