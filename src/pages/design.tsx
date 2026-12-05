@@ -1784,7 +1784,7 @@ export default function DesignPage() {
               全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
             </p>
             <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
-              写真・背景・文字は、すべてAIが自動で作成・配置します（下のメニューから順に進めてください）</p>
+              写真・背景・文字は、すべてAIが自動で作成・配置します（「画像を作成」から、写真→背景→文字の順に進めてください）</p>
 
             <div
               role="dialog"
@@ -1816,7 +1816,11 @@ export default function DesignPage() {
                 style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 8px 4px 16px", touchAction: "none", cursor: "grab" }}
               >
                 <div aria-hidden style={{ position: "absolute", left: "50%", top: 6, width: 40, height: 4, borderRadius: 2, background: "#44444c", transform: "translateX(-50%)" }} />
-                <b style={{ fontSize: 14, color: GOLD, marginTop: 6 }}>{panel === "upload" ? "① 写真・ロゴを選ぶ" : panel === "ai" ? "② 背景イメージを選んで合成" : panel === "text" ? "③ 文字を入れて完成" : "おまかせで作る"}</b>
+                <div role="tablist" aria-label="作成メニュー" style={{ flex: 1, display: "flex", gap: 4, marginTop: 8, marginRight: 4 }}>
+                  {([["upload", "写真"], ["ai", "背景"], ["text", "文字"], ["auto", "おまかせ"]] as const).map(([p, label]) => (
+                    <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)} style={{ flex: 1, minHeight: 40, borderRadius: 999, border: `1px solid ${panel === p ? GOLD : "#3a3a40"}`, background: panel === p ? GOLD : "none", color: panel === p ? "#1a1408" : "#d7d1c6", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>{label}</button>
+                  ))}
+                </div>
                 <button aria-label="閉じる" onClick={() => setSheetOpen(false)} style={{ width: 44, height: 44, background: "none", border: 0, color: "#d7d1c6", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Icon name="close" /></button>
               </div>
               <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: kb && vvH ? Math.max(120, Math.min(sheetMax, vvH - 110)) : sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
@@ -1962,21 +1966,10 @@ export default function DesignPage() {
               aria-label="編集メニュー"
               style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "#111114", borderTop: "1px solid #2a2a2f", paddingBottom: "env(safe-area-inset-bottom)", display: kb ? "none" : "block" }}
             >
-              <div style={{ maxWidth: 560, margin: "0 auto", display: "flex" }}>
-                {([
-                  ["upload", "写真・ロゴ", "upload"],
-                  ["ai", "背景", "bg"],
-                  ["text", "文字", "text"],
-                  ["auto", "おまかせ", "wand"],
-                ] as const).map(([p, label, icon]) => {
-                  const active = sheetOpen && panel === p;
-                  return (
-                    <button key={p} aria-pressed={active} onClick={() => openSheet(p)} style={toolBtn(active)}>
-                      <Icon name={icon} />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
+              <div style={{ maxWidth: 560, margin: "0 auto", padding: "8px 16px" }}>
+                <button aria-expanded={sheetOpen} onClick={() => { if (sheetOpen) setSheetOpen(false); else { setPanel("upload"); setSheetOpen(true); } }} style={{ ...btnGold, width: "100%", height: 48, fontSize: 16 }}>
+                  {sheetOpen ? "閉じる" : "✦ 画像を作成"}
+                </button>
               </div>
             </nav>
           </section>
