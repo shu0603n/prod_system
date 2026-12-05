@@ -470,7 +470,6 @@ function createBottle() {
       scene.add(bottleGroup);
       window.bottleGroup = bottleGroup;
 
-      reshapeBottleGeometry(root);
       normalizeAndCenterModel(root, { targetHeight: 6 });
 
       bottleMeshes = pickBottlePartsFromScene(root);
@@ -502,41 +501,6 @@ function createBottle() {
       showErrorMessage("GLBの読み込みに失敗しました。コンソールを確認してください。");
     }
   );
-}
-
-
-// 参照ボトル画像（スパークリング型：細身・長いなで肩・長い首）の輪郭に合わせてGLBの形状を変形する
-// UVは変えないので、ラベル/キャップのテクスチャ割り当てはそのまま使える
-function reshapeBottleGeometry(root) {
-  const H = 0.316;
-  const interp = (pts, t) => {
-    if (t <= pts[0][0]) return pts[0][1];
-    for (let i = 1; i < pts.length; i++) {
-      if (t <= pts[i][0]) {
-        const a = pts[i - 1], b = pts[i];
-        return a[1] + ((t - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
-      }
-    }
-    return pts[pts.length - 1][1];
-  };
-  const OLD_R = [[0, .036], [.038, .042], [.47, .042], [.5, .040], [.575, .032], [.60, .030], [.687, .021], [.76, .016], [.80, .015], [1, .0145]];
-  const Y_MAP = [[0, 0], [.038, .03], [.47, .52], [.60, .745], [.687, .79], [1, 1]];
-  const NEW_R = [[0, .07], [.03, .109], [.04, .111], [.25, .111], [.375, .109], [.437, .104], [.4985, .0915], [.56, .0754], [.59, .0677], [.62, .0615], [.65, .0546], [.683, .049], [.714, .0446], [.745, .0423], [.79, .0408], [.837, .049], [.868, .0477], [.9, .0454], [.93, .0415], [.97, .040], [1, .032]].map((p) => [p[0], p[1] * H]);
-  root.traverse((o) => {
-    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
-    const pos = o.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const yo = pos.getY(i) / H;
-      const yn = interp(Y_MAP, yo);
-      const ro = interp(OLD_R, yo);
-      const k = interp(NEW_R, yn) / ro;
-      pos.setXYZ(i, pos.getX(i) * k, yn * H, pos.getZ(i) * k);
-    }
-    pos.needsUpdate = true;
-    o.geometry.computeVertexNormals();
-    o.geometry.computeBoundingBox();
-    o.geometry.computeBoundingSphere();
-  });
 }
 
 // モデルを原点センタリング＆高さ規格化
@@ -985,75 +949,6 @@ function onWindowResize() {
   renderer.setSize(width, height, false);
 }
 
-
-// ===== LEDライト（ボトル底から光る）=====
-// mode: "off" | "solid"（単色, hex指定） | "rainbow"（自動で色が変化） | "flash"（7色の点滅）
-const LED_COLORS = ["#ff2d3d", "#2d6bff", "#2dff6b", "#2de6ff", "#b13dff", "#ff4fd8", "#ffd23d"];
-const ledState = { mode: "off", hex: "#2d6bff", objs: null };
-window.LED_COLORS = LED_COLORS;
-window.setBottleLed = function (mode, hex) {
-  ledState.mode = mode || "off";
-  if (hex) ledState.hex = hex;
-  if (ledState.mode === "off" && ledState.objs) ledState.objs.group.visible = false;
-};
-function ensureLed() {
-  if (ledState.objs || typeof scene === "undefined" || !scene) return ledState.objs;
-  const mk = () => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 128;
-    const g = c.getContext("2d");
-    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, "rgba(255,255,255,1)");
-    r.addColorStop(0.35, "rgba(255,255,255,0.45)");
-    r.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = r;
-    g.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(c);
-  };
-  const tex = mk();
-  const sprite = (sx, sy, y, op) => {
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: op }));
-    m.scale.set(sx, sy, 1);
-    m.position.set(0, y, 0);
-    return m;
-  };
-  const group = new THREE.Group();
-  const light = new THREE.PointLight(0xffffff, 3, 9, 1.4);
-  light.position.set(0, -2.4, 0);
-  const lightMid = new THREE.PointLight(0xffffff, 1.2, 8, 1.6);
-  lightMid.position.set(0, -1.0, 0.6);
-  const halo = sprite(3.4, 7.4, 0, 0.35); // ボトル全体のにじみ
-  const base = sprite(3.0, 2.6, -2.7, 0.9); // 底の発光
-  const floor = sprite(5.5, 1.6, -3.0, 0.6);
-  group.add(light, lightMid, halo, base, floor);
-  group.visible = false;
-  scene.add(group);
-  ledState.objs = { group, light, lightMid, halo, base, floor };
-  return ledState.objs;
-}
-function updateLed(t) {
-  if (ledState.mode === "off") return;
-  const o = ensureLed();
-  if (!o) return;
-  o.group.visible = true;
-  const col = new THREE.Color();
-  let k = 1;
-  if (ledState.mode === "rainbow") col.setHSL((t * 0.08) % 1, 1, 0.55);
-  else if (ledState.mode === "flash") {
-    const i = Math.floor(t / 0.7) % LED_COLORS.length;
-    col.set(LED_COLORS[i]);
-    k = 0.25 + 0.75 * Math.max(0, Math.sin(((t % 0.7) / 0.7) * Math.PI));
-  } else col.set(ledState.hex);
-  o.light.color.copy(col);
-  o.lightMid.color.copy(col);
-  o.light.intensity = 3.2 * k;
-  o.lightMid.intensity = 1.2 * k;
-  [o.halo, o.base, o.floor].forEach((sp) => sp.material.color.copy(col));
-  o.halo.material.opacity = 0.35 * k;
-  o.base.material.opacity = 0.9 * k;
-  o.floor.material.opacity = 0.6 * k;
-}
-
 // アニメーション
 function animate() {
   requestAnimationFrame(animate);
@@ -1066,7 +961,6 @@ function animate() {
     window.bottleGroup.rotation.y = rotationY;
   }
 
-  updateLed(performance.now() / 1000);
   if (renderer && scene && camera) {
     renderer.render(scene, camera);
   }
