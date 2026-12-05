@@ -818,6 +818,7 @@ export default function DesignPage() {
   const [textStyle, setTextStyle] = useState("");
   const [textAdv, setTextAdv] = useState(false);
   const refInput = useRef<HTMLInputElement>(null);
+  const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [orderDlg, setOrderDlg] = useState(false);
   const [orderImages, setOrderImages] = useState<{ label: string; src: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -1247,16 +1248,24 @@ export default function DesignPage() {
     return c;
   };
   const callAi = async (body: Record<string, unknown>) => {
-    const r = await fetch("/api/ai-compose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = (await r.json().catch(() => ({}))) as { image?: string; error?: string };
-    if (!r.ok || !j.image) throw new Error(j.error ?? "生成に失敗しました");
+    let r: Response;
+    try {
+      r = await fetch("/api/ai-compose", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch {
+      throw new Error("サーバーに接続できませんでした（通信エラー）");
+    }
+    const j = (await r.json().catch(() => null)) as { image?: string; error?: string } | null;
+    if (!j) throw new Error(`サーバーから正しい応答がありませんでした（HTTP ${r.status}）。${r.status === 504 || r.status === 502 || r.status === 500 ? "処理に時間がかかりすぎた可能性があります。" : ""}`);
+    if (!r.ok || !j.image) throw new Error(`${j.error ?? "生成に失敗しました"}（HTTP ${r.status}）`);
     return loadImg(j.image);
   };
   const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(""), 4500); };
+  const say = (ok: boolean, text: string) => { setAiMsg({ ok, text }); flash(text); };
   /** ② 写真 + 背景イメージ → 合成画像 */
   const runScene = async (): Promise<HTMLImageElement | null> => {
     if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください"); setPanel("upload"); return null; }
     setAiBusy("scene");
+    setAiMsg(null);
     let out: HTMLImageElement | null = null;
     try {
       const images = [dataOf(photo, 1024, true)];
@@ -1264,10 +1273,10 @@ export default function DesignPage() {
       if (ref) images.push(dataOf(ref, 1024, false));
       const colors = aiColors;
       out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods });
-      flash("AIで写真と背景を合成しました");
+      say(true, "AIで写真と背景を合成しました");
     } catch (e) {
       try { out = await loadImg(renderBase().toDataURL("image/jpeg", 0.9)); } catch { out = null; }
-      flash(`${e instanceof Error ? e.message : "AI合成に失敗しました"}（写真と背景を重ねた簡易表示にしています）`);
+      say(false, `AI合成に失敗しました: ${e instanceof Error ? e.message : ""}　→ 写真と背景を重ねた簡易表示にしています`);
     }
     if (out) { setAiScene(out); setAiFinal(null); }
     setAiBusy("");
@@ -1278,12 +1287,13 @@ export default function DesignPage() {
     const text = infoText.trim();
     if (!text) { flash("文字を入力してください"); return; }
     setAiBusy("text");
+    setAiMsg(null);
     try {
       const src = base ?? aiScene ?? (await loadImg(renderBase().toDataURL("image/jpeg", 0.9)));
       const img = await callAi({ mode: "text", images: [dataOf(src, 1280, false)], text, layout, style: textStyle });
       setAiFinal(img);
       if (!aiScene && !base) setAiScene(src);
-      flash("文字を入れた完成画像を作成しました");
+      say(true, "文字を入れた完成画像を作成しました");
     } catch (e) {
       // AIが使えないときは、通常の文字レイヤーで入れる
       // 黒枠（横130×縦155mm）の内側に収まるよう、文字の幅に合わせて大きさを自動で小さくする
@@ -1300,7 +1310,7 @@ export default function DesignPage() {
       setTexts((a) => a.map((t, i) => (i === 0 ? { ...t, text, size, ...pos, visible: true } : { ...t, text: "" })));
       setHideText(false);
       setAiFinal(null);
-      flash(`${e instanceof Error ? e.message : "AI生成に失敗しました"}（通常の文字として入れました）`);
+      say(false, `AI生成に失敗しました: ${e instanceof Error ? e.message : ""}　→ 通常の文字として入れました`);
     }
     setAiBusy("");
   };
@@ -1872,7 +1882,8 @@ export default function DesignPage() {
                     </button>
                   </div>
                   <button onClick={runScene} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "scene" ? "AIが合成中…（30秒〜1分ほど）" : aiScene || aiFinal ? "もう一度AIで合成する" : "AIで写真と背景を合成する"}</button>
-                  {aiScene && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 合成できました。気に入らなければ「もう一度」を押してください。<button onClick={clearAi} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>合成をやめる</button></p>}
+                  {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
+                  {aiScene && aiMsg?.ok && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 合成できました。気に入らなければ「もう一度」を押してください。<button onClick={clearAi} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>合成をやめる</button></p>}
                   <details style={{ marginTop: 16, borderTop: "1px solid #2a2a2f", paddingTop: 8 }}>
                     <summary style={{ minHeight: 40, display: "flex", alignItems: "center", fontSize: 13, color: "#d7d1c6", cursor: "pointer" }}>背景を細かく設定する（背景のみ生成・調整）</summary>
                   <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6" }}>プロンプト</label>
@@ -1986,6 +1997,7 @@ export default function DesignPage() {
                   <label htmlFor="textstyle" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>文字の雰囲気・プロンプト（自由入力）</label>
                   <input id="textstyle" value={textStyle} onChange={(e) => setTextStyle(e.target.value)} placeholder="空欄＝背景・雰囲気に自動で合わせる（例：キラキラ輝くゴールド3Dの立体文字）" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
                   <button onClick={() => runText()} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "text" ? "AIが文字を入れています…（30秒〜1分ほど）" : aiFinal ? "もう一度テキストを反映してAI生成" : "テキストを反映してAI生成"}</button>
+                  {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {aiFinal && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 完成しました。<button onClick={() => setAiFinal(null)} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>文字を入れる前に戻す</button></p>}
                   <details onToggle={(e) => setTextAdv((e.currentTarget as HTMLDetailsElement).open)} style={{ marginTop: 16, borderTop: "1px solid #2a2a2f", paddingTop: 8 }}>
                     <summary style={{ minHeight: 40, display: "flex", alignItems: "center", fontSize: 13, color: "#d7d1c6", cursor: "pointer" }}>文字を細かく調整する（フォント・色・位置）</summary>
@@ -2121,6 +2133,7 @@ export default function DesignPage() {
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
                   <button onClick={runAuto} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy ? "AIが作成中…（1〜2分ほど）" : "おまかせでAI作成"}</button>
+                  {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真・ロゴ」で写真を選んでください。</p>}
                 </div>
               )}
@@ -2480,7 +2493,7 @@ export default function DesignPage() {
           </div>
         )}
         {toast && (
-          <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 20, maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 20, textAlign: "center" }}>{toast}</div>
+          <div role="status" style={{ position: "fixed", left: 16, right: 16, bottom: 20, maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 200, textAlign: "center" }}>{toast}</div>
         )}
       </div>
     </>
