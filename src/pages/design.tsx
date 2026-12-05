@@ -32,45 +32,27 @@ const TASTES = [
 ];
 
 
-// AIが外枠（安全枠）からはみ出しても必ず収まるよう、作成後の画像を縮小し、上端をネックシールのくぼみの一番低いところに合わせて、左右は中央に置く。外側は、同じ画像をぼかして延ばした背景で埋める（塗り足し）
+// AIが外枠（安全枠）からはみ出しても必ず収まるよう、作成後の画像を縮小して、上端をネックシールのくぼみの一番低いところに合わせる。
+// 空いた外側は、縮小した画像を鏡のように折り返して埋める（ぼかさず、つなぎ目も出ない塗り足し）
 const AI_FIT = 0.78;
-const NOTCH_BOTTOM_MM = 31; // ネックシールのくぼみの一番低い位置（上端から。中心4mm＋半径27mm）。縮小した画像の上端をここに合わせる
+const NOTCH_BOTTOM_MM = 31; // くぼみの一番低い位置（上端から。中心4mm＋半径27mm）
 function fitInsideFrame(img: HTMLImageElement): HTMLCanvasElement {
   const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
   const out = document.createElement("canvas");
   out.width = W; out.height = H;
   const ctx = out.getContext("2d");
   if (!ctx) return out;
-  // 1) 背景: 小さく縮めてから引き延ばし、ぼかした塗り足しにする（canvasのfilterを使わないのでiPhoneでも動く）
-  let cur: HTMLCanvasElement | HTMLImageElement = img;
-  for (const w of [Math.round(W / 2), Math.round(W / 6), Math.round(W / 16)]) {
-    const t = document.createElement("canvas");
-    t.width = Math.max(2, w); t.height = Math.max(2, Math.round((w * H) / W));
-    const tc = t.getContext("2d");
-    if (!tc) break;
-    tc.imageSmoothingQuality = "high";
-    tc.drawImage(cur, 0, 0, t.width, t.height);
-    cur = t;
-  }
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(cur, 0, 0, W, H);
-  // 2) 縮小した本体。縁をぼかして背景となじませる
-  const w = W * AI_FIT, h = H * AI_FIT, x = (W - w) / 2, y = Math.min((H * NOTCH_BOTTOM_MM) / A4_H, H - h); // 上端＝くぼみの一番低いところ
-  const body = document.createElement("canvas");
-  body.width = W; body.height = H;
-  const bc = body.getContext("2d");
-  if (!bc) return out;
-  bc.imageSmoothingQuality = "high";
-  bc.drawImage(img, x, y, w, h);
-  const fx = W * 0.015, fy = H * 0.015; // 縁をなじませる幅（本体はぼかさない）
-  bc.globalCompositeOperation = "destination-in";
-  const gx = bc.createLinearGradient(x, 0, x + w, 0);
-  gx.addColorStop(0, "rgba(0,0,0,0)"); gx.addColorStop(fx / w, "rgba(0,0,0,1)"); gx.addColorStop(1 - fx / w, "rgba(0,0,0,1)"); gx.addColorStop(1, "rgba(0,0,0,0)");
-  bc.fillStyle = gx; bc.fillRect(0, 0, W, H);
-  const gy = bc.createLinearGradient(0, y, 0, y + h);
-  gy.addColorStop(0, "rgba(0,0,0,0)"); gy.addColorStop(fy / h, "rgba(0,0,0,1)"); gy.addColorStop(1 - fy / h, "rgba(0,0,0,1)"); gy.addColorStop(1, "rgba(0,0,0,0)");
-  bc.fillStyle = gy; bc.fillRect(0, 0, W, H);
-  ctx.drawImage(body, 0, 0);
+  const w = W * AI_FIT, h = H * AI_FIT, x = (W - w) / 2, y = Math.min((H * NOTCH_BOTTOM_MM) / A4_H, H - h);
+  for (let j = -1; j <= 1; j++) {
+    for (let k = -1; k <= 1; k++) {
+      ctx.save();
+      ctx.translate(x + k * w + (k !== 0 ? w : 0), y + j * h + (j !== 0 ? h : 0));
+      ctx.scale(k !== 0 ? -1 : 1, j !== 0 ? -1 : 1);
+      ctx.drawImage(img, 0, 0, w, h);
+      ctx.restore();
+    }
+  }
   return out;
 }
 
