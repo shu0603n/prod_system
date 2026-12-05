@@ -67,25 +67,25 @@ model Customer {
 }
 
 model Order {
-  id           Int           @id @default(autoincrement())
-  productId    Int?
-  quantity     Int?
-  customerName String? // 注文者（自由入力）
-  customerId   Int? // 紐づけた顧客（アカウント）
-  customerRef  Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  otherFiles   String[]      @default([]) // その他ファイル（S3キー|元のファイル名）
+  id              Int           @id @default(autoincrement())
+  productId       Int?
+  quantity        Int?
+  customerName    String? // 注文者（自由入力）
+  customerId      Int? // 紐づけた顧客（アカウント）
+  customerRef     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  otherFiles      String[]      @default([]) // その他ファイル（S3キー|元のファイル名）
   designNumber    String? // デザイン番号
   media           String? // 媒体（LINE / Instagram / 個人）
   orderDate       DateTime? // 注文日（手入力）
   printer         String? // 印刷機
   printMethod     String? // 印刷方式
   bottleType      String? // ボトル種類
-  led             Boolean @default(false)
-  swarovski       Boolean @default(false)
+  led             Boolean       @default(false)
+  swarovski       Boolean       @default(false)
   neckLabel       String? // ネックシール
   capLabel        String? // キャップシール
-  acrylicKeychain Boolean @default(false)
-  tablePop        Boolean @default(false)
+  acrylicKeychain Boolean       @default(false)
+  tablePop        Boolean       @default(false)
   paymentMethod   String?
   shippingMethod  String?
   postalCode      String?
@@ -97,11 +97,11 @@ model Order {
   note            String? // 備考
   dataUrl         String?
   amount          Int? // 金額（円）
-  status       String        @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED
-  createdAt    DateTime      @default(now())
-  product      Product?      @relation(fields: [productId], references: [id])
-  options      OrderOption[]
-  designs      Design[]
+  status          String        @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED
+  createdAt       DateTime      @default(now())
+  product         Product?      @relation(fields: [productId], references: [id])
+  options         OrderOption[]
+  designs         Design[]
 }
 
 /// /design で「画像を保存」した内容。画像本体は S3（または開発時はローカル）に置き、キーだけ保持する
@@ -129,11 +129,11 @@ model OrderOption {
 
 /// 管理者アカウント（/admin ログイン用）。パスワードは scrypt ハッシュで保存
 model AdminUser {
-  id           Int       @id @default(autoincrement())
-  username     String    @unique
+  id           Int             @id @default(autoincrement())
+  username     String          @unique
   passwordHash String
-  email        String?   @unique
-  createdAt    DateTime  @default(now())
+  email        String?         @unique
+  createdAt    DateTime        @default(now())
   lastLoginAt  DateTime?
   resets       PasswordReset[]
 }
@@ -153,4 +153,52 @@ model ParameterList {
   category  String   @id
   values    Json
   updatedAt DateTime @default(now())
+}
+
+/// 在庫（品目 = ボトル種類）
+model StockItem {
+  id            Int            @id @default(autoincrement())
+  name          String         @unique
+  stock         Int            @default(0)
+  reorderPoint  Int            @default(0) // 発注点（これを下回ると「不足」）
+  createdAt     DateTime       @default(now())
+  moves         StockMove[]
+  purchaseLines PurchaseLine[]
+}
+
+/// 在庫の増減の履歴（仕入れの入荷・注文の引当・手動の調整）
+model StockMove {
+  id         Int       @id @default(autoincrement())
+  itemId     Int
+  item       StockItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  delta      Int
+  reason     String // PURCHASE / ORDER / ADJUST
+  orderId    Int?
+  purchaseId Int?
+  note       String?
+  createdAt  DateTime  @default(now())
+
+  @@index([orderId])
+}
+
+/// 仕入れ（発注 → 入荷）
+model Purchase {
+  id           Int            @id @default(autoincrement())
+  supplierName String
+  status       String         @default("ORDERED") // ORDERED / RECEIVED / CANCELED
+  expectedAt   DateTime?
+  receivedAt   DateTime?
+  note         String?
+  createdAt    DateTime       @default(now())
+  lines        PurchaseLine[]
+}
+
+model PurchaseLine {
+  id         Int       @id @default(autoincrement())
+  purchaseId Int
+  purchase   Purchase  @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  itemId     Int
+  item       StockItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  qty        Int
+  unitCost   Int?
 }

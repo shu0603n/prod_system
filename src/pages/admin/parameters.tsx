@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import FeatureSettings from "../../components/admin/FeatureSettings";
 import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
 import { PARAM_CATEGORIES } from "../../lib/parameterDefaults";
 
@@ -81,10 +82,13 @@ export default function ParametersPage() {
           {PARAM_CATEGORIES.map((c) => (
             <button key={c.key} onClick={() => setSel(c.key)} style={{ display: "block", width: "100%", textAlign: "left", padding: "12px 16px", border: 0, borderLeft: `3px solid ${sel === c.key ? "#3385f0" : "transparent"}`, background: sel === c.key ? "#eaf3fd" : "none", font: "inherit", fontWeight: sel === c.key ? 700 : 400, cursor: "pointer" }}>{c.label}</button>
           ))}
+          <button onClick={() => setSel("__features")} style={{ display: "block", width: "100%", textAlign: "left", padding: "12px 16px", border: 0, borderTop: "1px solid #dbe6eb", borderLeft: `3px solid ${sel === "__features" ? "#3385f0" : "transparent"}`, background: sel === "__features" ? "#eaf3fd" : "none", color: sel === "__features" ? "#1c4984" : "#4d595e", fontWeight: 700, cursor: "pointer", font: "inherit" }}>機能の表示設定</button>
         </nav>
 
         <div style={{ flex: 1, minWidth: 0, padding: 20 }}>
-          {sel === "bottle_type" ? (
+          {sel === "__features" ? (
+            <FeatureSettings />
+          ) : sel === "bottle_type" ? (
             <>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}><h2 className="adm-h2">{label}（商品）</h2><span style={{ fontSize: 13, color: "#77878f" }}>{products.length} 件</span></div>

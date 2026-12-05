@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import AdminLayout, { DemoBanner } from "../../components/admin/AdminLayout";
+import { useFeatures } from "../../lib/useFeatures";
 import { ORDER_OPTIONS, fetchOrders, type AdminOrder } from "../../lib/adminOrders";
 
 const OPTIONS = [["led", "LED", 1500], ["swarovski", "スワロフスキー", 3000], ["neck", "ネックシール", 300], ["cap", "キャップシール", 200], ["keychain", "アクリルキーチェーン", 500], ["pop", "卓上ポップ", 400]] as const;
@@ -9,6 +10,7 @@ const plus = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sl
 
 /** 請求書発行（デモ）: 注文から請求書を自動作成・送信できる未実装機能のイメージ */
 export default function Invoice() {
+  const { features, loaded } = useFeatures();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [f, setF] = useState({ company: "", person: "", email: "", tel: "", address: "", date: today(), due: plus(30), bottle: "", qty: 1, price: 4800 });
   const [opts, setOpts] = useState<Record<string, boolean>>({});
@@ -39,6 +41,7 @@ export default function Invoice() {
   );
   const h = (x: string) => <h3 style={{ margin: "24px 0 12px", fontSize: 14, color: "#4d595e", borderTop: "1px solid #dbe6eb", paddingTop: 20 }}>{x}</h3>;
 
+  if (loaded && features.invoice === "off") return <AdminLayout title="請求書発行" crumb="請求書発行"><p>この機能は、現在表示しない設定になっています（パラメータ管理 → 機能の表示設定）。</p></AdminLayout>;
   return (
     <AdminLayout title="請求書発行" crumb="請求書発行" actions={<span className="adm-chip" style={{ background: "#fff1e3", color: "#c76a00" }}>デモ</span>}>
       <DemoBanner feature="請求書の自動発行" points={["注文が入った時点で、請求書を自動で作成（PDF）", "お客様のメールへ自動で送信し、入金期限の前に自動でリマインド", "入金を確認すると、ステータスが自動で「入金確認済」に変わります"]} />
