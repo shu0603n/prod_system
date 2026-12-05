@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import InvoiceDialog from "../../components/admin/InvoiceDialog";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
 import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
 import { ORDER_COLUMNS, ORDER_OPTIONS, STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
@@ -32,6 +33,7 @@ export default function OrdersPage() {
   const [view, setView] = useState<AdminOrder | null>(null);
   const [msg, setMsg] = useState("");
   const [adding, setAdding] = useState(false);
+  const [inv, setInv] = useState<AdminOrder | null>(null);
   const q = String(router.query.q ?? "").toLowerCase();
 
   const load = useCallback(async () => {
@@ -220,6 +222,8 @@ export default function OrdersPage() {
                 </td>
                 <td>
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                    {source === "server" && <button className="adm-btn sm" title={o.invoiceNo ? `請求書 ${o.invoiceNo} を発行済み。再発行できます` : "請求書を自動で作成"} onClick={() => setInv(o)} style={{ whiteSpace: "nowrap" }}>{o.invoiceNo ? "請求書 再発行" : "請求書発行"}</button>}
+                    {o.invoiceUrl && <a className="adm-btn sm" href={o.invoiceUrl} target="_blank" rel="noreferrer" title={`${o.invoiceNo} のPDFを開く`}>PDF</a>}
                     {source === "server" && <Link href={`/admin/orders/${o.id}`} className="adm-btn ico" aria-label="編集" title="編集"><IconSvg kind="edit" /></Link>}
                     <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => del(o)}><IconSvg kind="del" /></button>
                   </div>
@@ -245,6 +249,8 @@ export default function OrdersPage() {
           <button className="adm-btn sm" disabled={cur >= pages} onClick={() => setPage(pages)} aria-label="最後のページ">»</button>
         </div>
       </div>
+
+      {inv && <InvoiceDialog order={inv} onClose={() => setInv(null)} onDone={async (no) => { setInv(null); setMsg(""); await load(); window.alert(`請求書 ${no} を作成し、PDFを保存しました。注文は「入金待ち」になりました`); }} />}
 
       {adding && (
         <Portal>

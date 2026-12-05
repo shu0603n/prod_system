@@ -47,7 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         where: id !== undefined ? { id } : undefined,
         orderBy: { createdAt: "desc" },
         take: 500,
-        include: { designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true } } },
+        include: { designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true } }, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
       });
       // 発注回数 = 同じアカウント名の注文数
       const all = await prisma.order.groupBy({ by: ["customerName"], _count: { _all: true } });
@@ -87,6 +87,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             note: o.note ?? "",
             customerId: o.customerId,
             customerAccount: o.customerRef?.name ?? "",
+            invoiceNo: o.invoices[0]?.no ?? "",
+            invoiceUrl: o.invoices[0] ? await viewUrl(o.invoices[0].pdfKey) : "",
             files: await Promise.all(o.otherFiles.map(async (e) => ({ entry: e, name: e.slice(e.indexOf("|") + 1), url: await viewUrl(e.slice(0, e.indexOf("|"))) }))),
             design: d
               ? {

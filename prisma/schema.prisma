@@ -102,6 +102,7 @@ model Order {
   product         Product?      @relation(fields: [productId], references: [id])
   options         OrderOption[]
   designs         Design[]
+  invoices        Invoice[]
 }
 
 /// /design で「画像を保存」した内容。画像本体は S3（または開発時はローカル）に置き、キーだけ保持する
@@ -202,4 +203,19 @@ model PurchaseLine {
   item       StockItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
   qty        Int
   unitCost   Int?
+}
+
+/// 請求書（PDFは S3 に保存。作成すると注文は「入金待ち」になる）
+model Invoice {
+  id        Int       @id @default(autoincrement())
+  no        String    @unique // 請求書番号（INV-000001）
+  orderId   Int
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  pdfKey    String
+  total     Int // 税込合計（円）
+  issuedAt  DateTime
+  dueAt     DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([orderId])
 }

@@ -33,13 +33,15 @@ export type AdminOrder = {
   personalName: string;
   receiptName: string;
   note: string; // 備考
+  invoiceNo: string; // 最新の請求書番号
+  invoiceUrl: string; // 最新の請求書PDF
   files: { entry: string; name: string; url: string }[]; // その他ファイル（S3）
 };
 
 /** 元の注文管理表（prod_crm）と同じステータスの流れ */
 export const STATUS_LIST = [
   { key: "NEW", label: "注文", fg: "#1c4984", bg: "#eaf3fd" },
-  { key: "INVOICE_SENT", label: "請求書送付済", fg: "#8a5a00", bg: "#fff4d6" },
+  { key: "INVOICE_SENT", label: "入金待ち", fg: "#8a5a00", bg: "#fff4d6" },
   { key: "PAID", label: "入金確認済", fg: "#7a4a00", bg: "#ffe8c2" },
   { key: "IN_PRODUCTION", label: "制作中", fg: "#126a3a", bg: "#dff6e8" },
   { key: "PRODUCED", label: "制作完了", fg: "#0f5d57", bg: "#d4f3ef" },
@@ -106,7 +108,7 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     id: d.id,
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
-    customer: "", customerId: null, customerAccount: "", files: [],
+    customer: "", customerId: null, customerAccount: "", invoiceNo: "", invoiceUrl: "", files: [],
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,
