@@ -795,6 +795,7 @@ export default function DesignPage() {
   const [bgColor, setBgColor] = useState<string | null>(null);
   const [sceneBg, setSceneBg] = useState("#000000");
   const [orderDlg, setOrderDlg] = useState(false);
+  const [orderImages, setOrderImages] = useState<{ label: string; src: string }[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [precise, setPrecise] = useState(false);
   const [fontPicker, setFontPicker] = useState(false);
@@ -1240,6 +1241,20 @@ export default function DesignPage() {
       return { ok, no, error: ok ? undefined : "登録できませんでした" };
     })();
   }, [taste, extend, fit, photo, zoom, offX, offY, texts, bgImage, bgZoom, bgOffX, bgOffY, bgColor, overflow]);
+
+  /** 注文の確認画面に出すデザイン画像（文字あり／素材のみ） */
+  const makeOrderImages = () => {
+    const mk = (layer: "all" | "photo") => {
+      const big = document.createElement("canvas");
+      drawLabel(big, { taste, extend, fit, photo, zoom: zoom / 100, offX, offY, texts, bgImage, bgZoom: bgZoom / 100, bgOffX, bgOffY, bgColor, overflow, guides: false, layer });
+      const c = document.createElement("canvas");
+      c.width = 480;
+      c.height = Math.round((big.height * 480) / big.width);
+      c.getContext("2d")?.drawImage(big, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.85);
+    };
+    try { return [{ label: "デザイン（文字あり）", src: mk("all") }]; } catch { return []; }
+  };
 
   // ---- 元に戻す / やり直す（Ctrl+Z / Ctrl+Y）----
   const snap = { texts, ops, bgStrength, zoom, offX, offY, taste, extend, fit, bgImage, photoSrc, overflow, bgZoom, bgOffX, bgOffY, bgColor };
@@ -2239,7 +2254,7 @@ export default function DesignPage() {
               <button style={{ flex: 1, height: 50, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }} onClick={() => setTab("2d")}>
                 画像編集に戻る
               </button>
-              <button id="saveBtn" onClick={() => setOrderDlg(true)} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>注文する</button>
+              <button id="saveBtn" onClick={() => { setOrderImages(makeOrderImages()); setOrderDlg(true); }} style={{ ...btnGold, flex: 1, height: 50, fontSize: 14 }}>注文する</button>
             </div>
           </section>
 
@@ -2258,6 +2273,7 @@ export default function DesignPage() {
             </div>
             <EstimateOrder
               embedded
+              designImages={orderImages}
               onClose={() => setOrderDlg(false)}
               submitOrder={(p) => registerDesign({ customerName: p.orderer, tel: p.tel, postalCode: p.postalCode, address: p.address, note: p.note, items: p.items, amount: p.amount, quantity: p.items.reduce((n, i) => n + Number(i.quantity || 0), 0) })}
             />

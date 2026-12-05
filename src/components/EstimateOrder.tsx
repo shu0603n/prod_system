@@ -27,7 +27,7 @@ const newLine = (): Line => ({ catalog: cloneProducts(), order: { product: null,
 export type OrderPayload = { orderer: string; tel: string; postalCode: string; address: string; note: string; website: string; items: Record<string, unknown>[]; amount: number };
 export type OrderResult = { ok: boolean; no?: string; error?: string };
 
-export default function EstimateOrder({ submitOrder, onClose, embedded }: { submitOrder: (p: OrderPayload) => Promise<OrderResult>; onClose?: () => void; embedded?: boolean }) {
+export default function EstimateOrder({ submitOrder, onClose, embedded, designImages }: { submitOrder: (p: OrderPayload) => Promise<OrderResult>; onClose?: () => void; embedded?: boolean; designImages?: { label: string; src: string }[] }) {
   const router = useRouter();
   const { main, light, dark } = router.query;
   const theme = createTheme({
@@ -46,6 +46,7 @@ export default function EstimateOrder({ submitOrder, onClose, embedded }: { subm
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ payload: OrderPayload; rows: { title: string; sub: string; price: number }[]; subtotal: number; tax: number } | null>(null);
   const orders = lines.map((l) => l.order);
 
   const patch = (i: number, p: Partial<Order>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, order: { ...l.order, ...p } } : l)));
@@ -76,8 +77,18 @@ export default function EstimateOrder({ submitOrder, onClose, embedded }: { subm
       return { bottleType: `${o.product!.name}${v ? `（${v}）` : ""}`, quantity: o.quantity ?? 0, led: has("LED"), swarovski: has("スワロ"), neckLabel: pick("ネック"), capLabel: pick("キャップ"), acrylicKeychain: has("アクキー") || has("アクリル"), tablePop: has("ポップ") };
     });
     const detail = ready.map((o, i) => `【${i + 1}】${o.product!.name}（${o.product!.varieties.find((x) => x.selected)?.name}）${o.quantity}本 ／ ${o.options.filter((x) => x.id !== 1).map((x) => x.name).join("・") || "オプションなし"} ／ ${yen(orderTotal(o))}`).join("\n");
-    const j = await submitOrder({ ...form, items, amount: total, note: `${form.note ? form.note + "\n\n" : ""}【見積もり内容（税込 ${yen(total)}）】\n${detail}` }).catch((): OrderResult => ({ ok: false }));
-    if (j.ok) setDone(j.no ?? ""); else setErr(j.error ?? "送信できませんでした");
+    const rows = ready.map((o) => ({ title: `${o.product!.name}（${o.product!.varieties.find((x) => x.selected)?.name}） ${o.quantity}本`, sub: o.options.filter((x) => x.id !== 1).map((x) => x.name).join("・") || "オプションなし", price: orderTotal(o) }));
+    setPending({ rows, subtotal, tax: total - subtotal, payload: { ...form, items, amount: total, note: `${form.note ? form.note + "\n\n" : ""}【見積もり内容（税込 ${yen(total)}）】\n${detail}` } });
+    setBusy(false);
+    window.scrollTo?.({ top: 0 });
+  };
+
+  /** 確認画面で「確定」したときに送信 */
+  const confirmSend = async () => {
+    if (!pending) return;
+    setBusy(true); setErr("");
+    const j = await submitOrder(pending.payload).catch((): OrderResult => ({ ok: false }));
+    if (j.ok) { setDone(j.no ?? ""); setPending(null); } else setErr(j.error ?? "送信できませんでした");
     setBusy(false);
   };
 
@@ -95,7 +106,7 @@ export default function EstimateOrder({ submitOrder, onClose, embedded }: { subm
       {field("note", "備考（ご要望・納期など）", { multiline: true, minRows: 2 })}
       <input tabIndex={-1} autoComplete="off" aria-hidden style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} value={form.website} onChange={(e) => setForm((p) => ({ ...p, website: e.target.value }))} />
       {err && <Alert severity="error">{err}</Alert>}
-      <Button variant="contained" size="large" disabled={busy} onClick={submit} sx={{ py: 1.5, fontWeight: "bold", borderRadius: 3, textTransform: "none" }}>{busy ? "送信中…" : "注文する"}</Button>
+      <Button variant="contained" size="large" disabled={busy} onClick={submit} sx={{ py: 1.5, fontWeight: "bold", borderRadius: 3, textTransform: "none" }}>{busy ? "確認中…" : "注文内容を確認する"}</Button>
     </Box>
   );
 
@@ -109,6 +120,47 @@ export default function EstimateOrder({ submitOrder, onClose, embedded }: { subm
               <Typography variant="h5" sx={{ fontWeight: "bold", mb: 1 }}>ご注文を受け付けました</Typography>
               <Typography color="text.secondary">受付番号: <b>{done}</b><br />担当者より確認のご連絡をいたします。</Typography>
               {onClose && <Button variant="contained" onClick={onClose} sx={{ mt: 3, borderRadius: 3, fontWeight: "bold" }}>閉じる</Button>}
+            </Box>
+          ) : pending ? (
+            <Box sx={{ display: "grid", gap: 2 }}>
+              <Typography variant="h6" sx={{ fontWeight: "bold", color: "primary.main" }}>ご注文内容の確認</Typography>
+              <Typography variant="body2" color="text.secondary">内容をご確認のうえ、「この内容で注文を確定する」を押してください。</Typography>
+              {designImages && designImages.length > 0 && (
+                <Box>
+                  <Typography sx={{ fontWeight: "bold", mb: 1 }}>■ デザイン</Typography>
+                  <Box sx={{ display: "flex", gap: 1.5, overflowX: "auto", pb: 1 }}>
+                    {designImages.map((d) => (
+                      <Box key={d.label} sx={{ flex: "0 0 auto", width: 180, textAlign: "center" }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={d.src} alt={d.label} style={{ width: "100%", borderRadius: 8, border: "1px solid #ddd", background: "#fafafa" }} />
+                        <Typography variant="caption" color="text.secondary">{d.label}</Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
+              )}
+              <Box>
+                <Typography sx={{ fontWeight: "bold", mb: 1 }}>■ ご注文内容</Typography>
+                {pending.rows.map((r, i) => (
+                  <Box key={i} sx={{ display: "flex", gap: 1, py: 1, borderBottom: "1px solid #eee" }}>
+                    <Box sx={{ flex: 1 }}><Typography variant="body2" sx={{ fontWeight: "bold" }}>{r.title}</Typography><Typography variant="caption" color="text.secondary">{r.sub}</Typography></Box>
+                    <Typography variant="body2">{yen(r.price)}</Typography>
+                  </Box>
+                ))}
+                <Box sx={{ display: "flex", mt: 1 }}><Typography sx={{ flex: 1 }} variant="body2">小計</Typography><Typography variant="body2">{yen(pending.subtotal)}</Typography></Box>
+                <Box sx={{ display: "flex" }}><Typography sx={{ flex: 1 }} variant="body2">消費税（10%）</Typography><Typography variant="body2">{yen(pending.tax)}</Typography></Box>
+                <Box sx={{ display: "flex", mt: 0.5 }}><Typography sx={{ flex: 1, fontWeight: "bold" }}>合計（税込）</Typography><Typography sx={{ fontWeight: "bold", color: "primary.main", fontSize: 20 }}>{yen(pending.payload.amount)}</Typography></Box>
+              </Box>
+              <Box>
+                <Typography sx={{ fontWeight: "bold", mb: 1 }}>■ ご注文者</Typography>
+                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{pending.payload.orderer}{"\n"}TEL: {pending.payload.tel}{pending.payload.postalCode || pending.payload.address ? `\n〒${pending.payload.postalCode} ${pending.payload.address}` : ""}</Typography>
+                {form.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 1, whiteSpace: "pre-wrap" }}>備考: {form.note}</Typography>}
+              </Box>
+              {err && <Alert severity="error">{err}</Alert>}
+              <Box sx={{ display: "flex", gap: 1.5 }}>
+                <Button variant="outlined" disabled={busy} onClick={() => { setPending(null); setErr(""); }} sx={{ flex: 1, py: 1.5, borderRadius: 3, textTransform: "none", fontWeight: "bold" }}>修正する</Button>
+                <Button variant="contained" disabled={busy} onClick={confirmSend} sx={{ flex: 2, py: 1.5, borderRadius: 3, textTransform: "none", fontWeight: "bold" }}>{busy ? "送信中…" : "この内容で注文を確定する"}</Button>
+              </Box>
             </Box>
           ) : (
             <>
