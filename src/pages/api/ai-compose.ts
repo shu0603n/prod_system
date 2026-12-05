@@ -50,6 +50,18 @@ function toBlob(dataUrl: string): Blob {
   return new Blob([buf], { type: `image/${m[1]}` });
 }
 
+/** OpenAIの英語エラーを、利用者にわかる日本語にする */
+function jaError(m?: string): string {
+  const t = String(m ?? "");
+  if (/safety system|safety_violations|content_policy|moderation/i.test(t)) return "AIの安全基準により、この内容では生成できませんでした。写真・プロンプト（言葉づかい）・文字を変えてお試しください";
+  if (/rate limit|too many requests/i.test(t)) return "AIが混み合っています。しばらく待ってからもう一度お試しください";
+  if (/billing|quota|insufficient/i.test(t)) return "AIの利用上限に達しているため生成できません。管理者にお知らせください";
+  if (/api key|incorrect api|invalid_api_key|unauthorized/i.test(t)) return "AIの接続設定に問題があります。管理者にお知らせください";
+  if (/timeout|timed out|aborted|fetch failed|ECONN/i.test(t)) return "AIとの通信がタイムアウトしました。もう一度お試しください";
+  if (/image.*(size|large|invalid|format|decode)|unsupported/i.test(t)) return "画像を読み込めませんでした。別の画像でお試しください";
+  return "生成に失敗しました。時間をおいてもう一度お試しください";
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
   const key = process.env.OPENAI_API_KEY;
@@ -127,14 +139,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
-    if (!r.ok) { console.error("[ai-compose] OpenAI error", r.status, data.error?.message); await logAiUsage({ ip, model, kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" }); }
+    if (!r.ok) { console.error("[ai-compose] OpenAI error", r.status, data.error?.message); await logAiUsage({ ip, model, kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: jaError(data.error?.message) }); }
     const img = data.data?.[0]?.b64_json;
     await logAiUsage({ ip, model, kind, ok: !!img, usage: data.usage, images: img ? 1 : 0, started, error: img ? undefined : "画像なし" });
     if (!img) return res.status(502).json({ error: "画像が生成されませんでした" });
     return res.status(200).json({ image: `data:image/png;base64,${img}` });
   } catch (e) {
     await logAiUsage({ ip, model, kind, ok: false, started, error: e instanceof Error ? e.message : "error" });
-    return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました" });
+    return res.status(502).json({ error: jaError(e instanceof Error ? e.message : "") });
   }
 }
 

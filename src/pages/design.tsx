@@ -794,6 +794,7 @@ export default function DesignPage() {
   const [fontTick, setFontTick] = useState(0);
   const [detailOpen, setDetailOpen] = useState(false);
   const [toast, setToast] = useState("");
+  const [toastOk, setToastOk] = useState(true);
   const [hideText, setHideText] = useState(false);
   const [showGuide, setShowGuide] = useState(true);
   const [guideTick, setGuideTick] = useState(0);
@@ -1366,8 +1367,8 @@ export default function DesignPage() {
     }
     return loadImg(j.image);
   };
-  const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(""), 4500); };
-  const say = (ok: boolean, text: string) => { setAiMsg({ ok, text }); flash(text); };
+  const flash = (m: string, ok = true) => { setToast(m); setToastOk(ok); window.setTimeout(() => setToast(""), 4500); };
+  const say = (ok: boolean, text: string) => { setAiMsg({ ok, text }); flash(text, ok); };
   /** 人物をガイドの内側の枠（ボトル正面）の中に先に配置した 3:2 のレイアウト画像。AIには位置を変えさせない */
   const layoutOf = (src: HTMLCanvasElement | HTMLImageElement) => {
     const W = 1536, H = 1024;
@@ -2291,7 +2292,7 @@ export default function DesignPage() {
           </div>
         )}
         {toast && (
-          <div role="status" style={{ position: "fixed", left: 16, right: 16, top: "calc(env(safe-area-inset-top) + 12px)", maxWidth: 520, margin: "0 auto", background: "#2fc16a", color: "#07210f", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 200, textAlign: "center" }}>{toast}</div>
+          <div role="status" style={{ position: "fixed", left: 16, right: 16, top: "calc(env(safe-area-inset-top) + 12px)", maxWidth: 520, margin: "0 auto", background: toastOk ? "#2fc16a" : "#d93a3a", color: toastOk ? "#07210f" : "#fff", fontWeight: 700, fontSize: 13, padding: "12px 16px", borderRadius: 10, zIndex: 200, textAlign: "center" }}>{toast}</div>
         )}
       </div>
     </>
