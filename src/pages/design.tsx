@@ -813,6 +813,8 @@ export default function DesignPage() {
     return () => window.removeEventListener("keydown", k);
   }, [full3d]);
   // ---- AI合成（①写真 → ②背景と合成 → ③文字を入れて完成）----
+  const [pats, setPats] = useState<(HTMLImageElement | "error")[]>([]); // おまかせの3パターン
+  const [candBusy, setCandBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState<"" | "scene" | "text">("");
   const [aiScene, setAiScene] = useState<HTMLImageElement | null>(null); // ② 写真+背景の合成画像（文字なし）
   const [aiFinal, setAiFinal] = useState<HTMLImageElement | null>(null); // ③ 文字入りの完成画像
@@ -1445,6 +1447,30 @@ export default function DesignPage() {
     }
     setAiBusy("");
   };
+  /** おまかせ：Gemini風にシンプルな指示で3パターン作り、お客様に選んでもらう */
+  const runCandidates = async () => {
+    if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください", false); setPanel("upload"); return; }
+    setCandBusy(true);
+    setPats([]);
+    setAiMsg(null);
+    try {
+      const guide = await loadImg("/design/guide-info.jpg");
+      const ref = refImg ?? bgImage;
+      const imgs = [dataOf(guide, 1280, false), dataOf(photo, 1024, true)];
+      if (ref) imgs.push(dataOf(ref, 1024, false));
+      const hints = ["中央にドーンと被写体を大きく、放射状の光とキラキラで華やかに", "被写体を囲む装飾フレームやリボン・花火などで豪華に", "シンプルで洗練された、高級感のある落ち着いたデザイン"];
+      const res = await Promise.allSettled(hints.map((h) => callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint: h })));
+      const out = res.map((r) => (r.status === "fulfilled" ? r.value : "error" as const));
+      setPats(out);
+      const firstErr = res.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
+      if (out.every((o) => o === "error")) say(false, `AI作成に失敗しました: ${firstErr?.reason instanceof Error ? firstErr.reason.message : ""}`);
+      else say(true, "3パターンできました。気に入ったものを選んでください");
+    } catch (e) {
+      say(false, `AI作成に失敗しました: ${e instanceof Error ? e.message : ""}`);
+    }
+    setCandBusy(false);
+  };
+  const pickCandidate = (img: HTMLImageElement) => { setAiScene(img); setAiFinal(img); setTexts(INITIAL_TEXTS); setHideText(false); };
   const runAuto = async () => {
     const scene = await runScene();
     if (scene && infoText.trim()) await runText(scene);
@@ -2096,7 +2122,7 @@ export default function DesignPage() {
 
               {panel === "auto" && (
                 <div>
-                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>写真・色味・雰囲気・文字を決めるだけで、背景の合成から文字入れまで、AIがまとめて作ります。</p>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>写真・色味・雰囲気・文字を決めるだけで、AIが3パターンのデザインを作ります。気に入ったものを選んでください。</p>
                   <label htmlFor="auto-text" style={{ fontSize: 12, color: "#d7d1c6", fontWeight: 700 }}>入れたい文字</label>
                   <input id="auto-text" value={infoText} onChange={(e) => setInfoText(e.target.value)} placeholder="例：HAPPY Birthday YUKI 2026th0308" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 14, color: "#f4efe4", background: "#151518", fontFamily: "inherit" }} />
                   <label htmlFor="auto-prompt" style={{ ...{ fontSize: 12, color: "#d7d1c6", margin: "12px 0 6px", fontWeight: 700 }, display: "block" }}>イメージ（自由入力）</label>
@@ -2110,7 +2136,23 @@ export default function DesignPage() {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
-                  <button onClick={runAuto} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy ? "AIが作成中…（1〜2分ほど）" : "おまかせでAI作成"}</button>
+                  <button onClick={runCandidates} disabled={candBusy || aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: candBusy || aiBusy !== "" ? 0.6 : 1 }}>{candBusy ? "AIが3パターン作成中…（1分ほど）" : pats.length ? "もう一度3パターン作る" : "おまかせで3パターン作成"}</button>
+                  {(candBusy || pats.length > 0) && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8, marginTop: 12 }}>
+                      {[0, 1, 2].map((i) => {
+                        const c = pats[i];
+                        return c && c !== "error" ? (
+                          <button key={i} onClick={() => pickCandidate(c)} aria-pressed={aiFinal === c} style={{ padding: 0, border: `2px solid ${aiFinal === c ? GOLD : "#3a3a40"}`, borderRadius: 10, overflow: "hidden", background: "#151518", cursor: "pointer", color: "#f4efe4", fontSize: 11, fontWeight: 700 }}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={c.src} alt={`パターン${i + 1}`} style={{ display: "block", width: "100%", aspectRatio: "3 / 2", objectFit: "cover" }} />
+                            <div style={{ padding: "5px 0" }}>{aiFinal === c ? "✔ 選択中" : `パターン${i + 1}`}</div>
+                          </button>
+                        ) : (
+                          <div key={i} style={{ aspectRatio: "3 / 2", borderRadius: 10, border: "1px dashed #3a3a40", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: c === "error" ? "#e0a0a0" : "#a9a39a", textAlign: "center", padding: 4 }}>{c === "error" ? "作成できませんでした" : "作成中…"}</div>
+                        );
+                      })}
+                    </div>
+                  )}
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {!photo && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#e0a0a0" }}>先に「写真・ロゴ」で写真を選んでください。</p>}
                 </div>
