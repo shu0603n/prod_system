@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFeatures } from "../../lib/useFeatures";
 import { useMe } from "../../lib/useMe";
@@ -156,8 +156,11 @@ export function IconSvg({ kind }: { kind: "edit" | "del" }) {
 
 export function Brand({ height = 44 }: { height?: number }) {
   const [ok, setOk] = useState(true);
+  const ref = useRef<HTMLImageElement>(null);
+  // 読み込みの失敗が、画面が動き出す前に起きていても拾う（ロゴ未設置のときは文字のロゴにする）
+  useEffect(() => { const im = ref.current; if (im && im.complete && im.naturalWidth === 0) setOk(false); }, []);
   // eslint-disable-next-line @next/next/no-img-element
-  if (ok) return <img src="/brand/logo.png" alt="オリシャンプロダクト" height={height} style={{ height, width: "auto", display: "block" }} onError={() => setOk(false)} />;
+  if (ok) return <img ref={ref} src="/brand/logo.png" alt="オリシャンプロダクト" height={height} style={{ height, width: "auto", display: "block" }} onError={() => setOk(false)} />;
   return <><span className="adm-logo">AI</span>オリシャン</>;
 }
 

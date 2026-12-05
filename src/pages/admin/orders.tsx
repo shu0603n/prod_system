@@ -41,6 +41,8 @@ export default function OrdersPage() {
   const [pay, setPay] = useState<AdminOrder | null>(null);
   const [stepDlg, setStepDlg] = useState<{ order: AdminOrder; step: StepKey } | null>(null);
   const q = String(router.query.q ?? "").toLowerCase();
+  const qStatus = typeof router.query.status === "string" ? router.query.status : "";
+  useEffect(() => { if (qStatus && STATUS_LIST.some((s) => s.key === qStatus)) setTab(qStatus); }, [qStatus]); // ダッシュボードからの遷移（?status=）
 
   const load = useCallback(async () => {
     setLoading(true);

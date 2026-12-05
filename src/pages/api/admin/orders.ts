@@ -116,6 +116,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             history: id !== undefined ? o.statusLogs.map((l) => ({ from: l.fromState ?? "", to: l.toState, note: l.note ?? "", at: l.createdAt.toISOString().slice(0, 16).replace("T", " ") })) : [],
             paidConfirmed: o.paidConfirmed,
             paidAmount: o.paidAmount,
+            invoiceDueAt: dayOf(o.invoices[0]?.dueAt ?? null),
             invoiceTotal: o.invoices[0]?.total ?? null,
             invoiceNo: o.invoices[0]?.no ?? "",
             invoiceUrl: o.invoices[0] ? await viewUrl(o.invoices[0].pdfKey) : "",

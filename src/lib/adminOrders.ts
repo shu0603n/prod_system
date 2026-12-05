@@ -44,6 +44,7 @@ export type AdminOrder = {
   deliveredAt: string; // 納品日
   cancelReason: string; // キャンセル理由
   history: { from: string; to: string; note: string; at: string }[]; // ステータスの履歴（詳細のみ）
+  invoiceDueAt: string; // 最新の請求書の支払期限（yyyy-mm-dd）
   invoiceTotal: number | null; // 最新の請求書の税込合計
   items: ItemInput[]; // 明細（ボトル種類・本数・仕様を複数）
   invoiceNo: string; // 最新の請求書番号
@@ -129,7 +130,7 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     id: d.id,
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
-    customer: "", customerId: null, customerAccount: "", customerInfo: null, items: [], paidConfirmed: false, paidAmount: null, productionStartedAt: "", producedAt: "", shippedAt: "", trackingNo: "", deliveredAt: "", cancelReason: "", history: [], invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
+    customer: "", customerId: null, customerAccount: "", customerInfo: null, items: [], paidConfirmed: false, paidAmount: null, productionStartedAt: "", producedAt: "", shippedAt: "", trackingNo: "", deliveredAt: "", cancelReason: "", history: [], invoiceDueAt: "", invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,
