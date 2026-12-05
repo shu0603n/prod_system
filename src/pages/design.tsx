@@ -1838,9 +1838,14 @@ export default function DesignPage() {
           </header>
           </div>
           <nav aria-label="手順" style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#a9a39a", margin: "10px 0 8px" }}>
-            <span>1.素材アップ</span><span aria-hidden>→</span>
-            <span style={{ color: "#fff", fontWeight: 700 }}>2. AIデザイン作成</span><span aria-hidden>→</span>
-            <span>3. 3Dプレビュー</span>
+            {(() => {
+              const step = orderDlg ? 3 : tab === "3d" ? 2 : 1; // 今いる手順
+              const items = ["デザイン作成", "3Dプレビュー", "注文"];
+              return items.flatMap((t, k) => [
+                k > 0 ? <span key={"a" + k} aria-hidden>→</span> : null,
+                <span key={t} aria-current={step === k + 1 ? "step" : undefined} style={step === k + 1 ? { color: "#fff", fontWeight: 700 } : undefined}>{k + 1}. {t}</span>,
+              ]);
+            })()}
           </nav>
 
           {/* ===== 2D ===== */}
