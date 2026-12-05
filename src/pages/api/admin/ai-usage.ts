@@ -1,6 +1,37 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
+import { Prisma } from "@prisma/client";
 import { requireAdmin } from "../../../lib/adminRole";
+
+
+type Period = "day" | "week" | "month" | "year";
+const SPAN: Record<Period, number> = { day: 30, week: 12, month: 12, year: 5 };
+const ymd = (d: Date) => d.toISOString().slice(0, 10);
+/** 日本時間で、期間ごとの区切りの先頭日（YYYY-MM-DD）を新しい順の数だけ作る */
+function bucketKeys(period: Period): string[] {
+  const j = new Date(Date.now() + 9 * 3600000);
+  const base = new Date(Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate()));
+  const out: string[] = [];
+  for (let i = SPAN[period] - 1; i >= 0; i--) {
+    const d = new Date(base);
+    if (period === "day") d.setUTCDate(d.getUTCDate() - i);
+    else if (period === "week") { d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) - i * 7); } // 月曜始まり
+    else if (period === "month") { d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); }
+    else { d.setUTCMonth(0, 1); d.setUTCFullYear(d.getUTCFullYear() - i); }
+    out.push(ymd(d));
+  }
+  return out;
+}
+async function series(period: Period) {
+  const keys = bucketKeys(period);
+  const since = new Date(new Date(keys[0] + "T00:00:00Z").getTime() - 9 * 3600000);
+  const rows = await prisma.$queryRaw<{ bucket: string; calls: number; tokens: number; fails: number }[]>(Prisma.sql`
+    SELECT to_char(date_trunc(${Prisma.raw(`'${period}'`)}, ("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Tokyo')), 'YYYY-MM-DD') AS bucket,
+           COUNT(*)::float8 AS calls, COALESCE(SUM("totalTokens"), 0)::float8 AS tokens, COUNT(*) FILTER (WHERE NOT "ok")::float8 AS fails
+    FROM "AiUsage" WHERE "createdAt" >= ${since} GROUP BY 1`);
+  const m = new Map(rows.map((r) => [r.bucket, r]));
+  return keys.map((k) => ({ key: k, calls: Number(m.get(k)?.calls ?? 0), tokens: Number(m.get(k)?.tokens ?? 0), fails: Number(m.get(k)?.fails ?? 0) }));
+}
 
 const KINDS: Record<string, string> = { scene: "背景の合成", text: "文字入れ", background: "背景の生成", removebg: "背景の除去" };
 
@@ -9,6 +40,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "GET") return res.status(405).json({ error: "Method Not Allowed" });
   if (!(await requireAdmin(req, res))) return;
   try {
+    const q = String(req.query.period ?? "");
+    if (q) {
+      if (!["day", "week", "month", "year"].includes(q)) return res.status(400).json({ error: "period が不正です" });
+      return res.status(200).json({ period: q, series: await series(q as Period) });
+    }
     // 集計は日本時間（JST）の日付・月で区切る
     const j = new Date(Date.now() + 9 * 3600000);
     const dayStart = new Date(Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate()) - 9 * 3600000);

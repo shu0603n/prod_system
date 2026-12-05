@@ -1,14 +1,14 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
+import { clientIp, guardAi } from "../../lib/ipGuard";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
  * AI合成API（画像→画像）。OpenAI の画像編集API（gpt-image-1）に、写真・背景イメージ・（生成済みの画像）を渡して合成する。
  *  mode "scene": 写真 + 背景イメージ → 人物と背景を合成した画像（文字なし）
  *  mode "text" : ②の合成画像 + 文字情報 → 文字入りの完成画像
- * OPENAI_API_KEY 未設定なら 501（画面側は簡易合成にフォールバック）。公開エンドポイントなので簡易レート制限あり。
+ * OPENAI_API_KEY 未設定なら 501（画面側は簡易合成にフォールバック）。公開エンドポイントなので、管理画面で設定するIPの許可/ブロックと大量アクセスの自動ブロックを適用する。
  */
-const hits = new Map<string, number[]>();
 const MAX_IMAGES = 3;
 const MAX_BYTES = 4 * 1024 * 1024;
 
@@ -54,12 +54,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
   const key = process.env.OPENAI_API_KEY;
   if (!key) return res.status(501).json({ error: "AI画像生成が未設定です（OPENAI_API_KEY）" });
+  if (!(await guardAi(req, res))) return;
+  const ip = clientIp(req);
 
-  const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 600000);
-  if (recent.length >= 20) return res.status(429).json({ error: "しばらくしてからもう一度お試しください" });
-  hits.set(ip, [...recent, now]);
 
   const b = (req.body ?? {}) as { mode?: string; images?: string[]; prompt?: string; text?: string; layout?: string; placed?: boolean; tasteHint?: string; colors?: string[]; moods?: string[]; style?: string; refine?: boolean };
   const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
@@ -124,13 +121,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     images.forEach((d, i) => form.append("image[]", toBlob(d), `img${i}.${d.startsWith("data:image/png") ? "png" : "jpg"}`));
     const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
-    if (!r.ok) { console.error("[ai-compose] OpenAI error", r.status, data.error?.message); await logAiUsage({ model, kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" }); }
+    if (!r.ok) { console.error("[ai-compose] OpenAI error", r.status, data.error?.message); await logAiUsage({ ip, model, kind, ok: false, usage: data.usage, started, error: data.error?.message }); return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" }); }
     const img = data.data?.[0]?.b64_json;
-    await logAiUsage({ model, kind, ok: !!img, usage: data.usage, images: img ? 1 : 0, started, error: img ? undefined : "画像なし" });
+    await logAiUsage({ ip, model, kind, ok: !!img, usage: data.usage, images: img ? 1 : 0, started, error: img ? undefined : "画像なし" });
     if (!img) return res.status(502).json({ error: "画像が生成されませんでした" });
     return res.status(200).json({ image: `data:image/png;base64,${img}` });
   } catch (e) {
-    await logAiUsage({ model, kind, ok: false, started, error: e instanceof Error ? e.message : "error" });
+    await logAiUsage({ ip, model, kind, ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました" });
   }
 }

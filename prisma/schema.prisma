@@ -276,7 +276,29 @@ model AiUsage {
   images       Int      @default(0) // 生成した枚数
   ms           Int      @default(0) // 所要時間（ミリ秒）
   error        String?
+  ip           String? // 呼び出し元のIPアドレス
 
   @@index([createdAt])
   @@index([kind, createdAt])
+  @@index([ip, createdAt])
+}
+
+// IPアドレスの許可リスト／ブロックリスト（kind: ALLOW | BLOCK）。auto=大量アクセスで自動ブロックしたもの
+model IpRule {
+  id        Int       @id @default(autoincrement())
+  ip        String    @unique // 単一のIP、またはIPv4のCIDR（例 203.0.113.0/24）
+  kind      String
+  note      String?
+  auto      Boolean   @default(false)
+  expiresAt DateTime? // 空なら無期限
+  createdAt DateTime  @default(now())
+
+  @@index([kind])
+}
+
+// 管理画面で変更できる設定（キー・値）
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

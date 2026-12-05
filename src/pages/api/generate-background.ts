@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
+import { clientIp, guardAi } from "../../lib/ipGuard";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
@@ -11,6 +12,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
   const key = process.env.OPENAI_API_KEY;
   if (!key) return res.status(501).json({ error: "AI画像生成が未設定です（OPENAI_API_KEY）" });
+  if (!(await guardAi(req, res))) return;
+  const ip = clientIp(req);
 
   const { prompt, taste, n } = (req.body ?? {}) as { prompt?: string; taste?: string; n?: number };
   const text = String(prompt ?? "").slice(0, 400);
@@ -33,12 +36,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }),
     });
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
-    await logAiUsage({ model, kind: "background", ok: r.ok, usage: data.usage, images: data.data?.length ?? 0, started, error: r.ok ? undefined : data.error?.message });
+    await logAiUsage({ ip, model, kind: "background", ok: r.ok, usage: data.usage, images: data.data?.length ?? 0, started, error: r.ok ? undefined : data.error?.message });
     if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "生成に失敗しました" });
     const images = (data.data ?? []).map((d) => `data:image/png;base64,${d.b64_json}`);
     return res.status(200).json({ images });
   } catch (e) {
-    await logAiUsage({ model, kind: "background", ok: false, started, error: e instanceof Error ? e.message : "error" });
+    await logAiUsage({ ip, model, kind: "background", ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "生成に失敗しました" });
   }
 }

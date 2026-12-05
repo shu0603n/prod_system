@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
+import { clientIp, guardAi } from "../../lib/ipGuard";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
@@ -10,6 +11,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (req.method !== "POST") return res.status(405).json({ error: "Method Not Allowed" });
   const key = process.env.OPENAI_API_KEY;
   if (!key) return res.status(501).json({ error: "AI背景除去が未設定です（OPENAI_API_KEY）" });
+  if (!(await guardAi(req, res))) return;
+  const ip = clientIp(req);
 
   const src = String((req.body as { image?: string } | undefined)?.image ?? "");
   const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(src);
@@ -44,12 +47,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
     const b64 = data.data?.[0]?.b64_json;
-    await logAiUsage({ model, kind: "removebg", ok: r.ok && !!b64, usage: data.usage, images: b64 ? 1 : 0, started, error: r.ok ? undefined : data.error?.message });
+    await logAiUsage({ ip, model, kind: "removebg", ok: r.ok && !!b64, usage: data.usage, images: b64 ? 1 : 0, started, error: r.ok ? undefined : data.error?.message });
     if (!r.ok) return res.status(502).json({ error: data.error?.message ?? "背景除去に失敗しました" });
     if (!b64) return res.status(502).json({ error: "結果を受け取れませんでした" });
     return res.status(200).json({ image: `data:image/png;base64,${b64}` });
   } catch (e) {
-    await logAiUsage({ model, kind: "removebg", ok: false, started, error: e instanceof Error ? e.message : "error" });
+    await logAiUsage({ ip, model, kind: "removebg", ok: false, started, error: e instanceof Error ? e.message : "error" });
     return res.status(502).json({ error: e instanceof Error ? e.message : "背景除去に失敗しました" });
   }
 }
