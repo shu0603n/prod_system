@@ -1303,8 +1303,13 @@ export default function DesignPage() {
     try {
       const refine = sceneRefine && !!aiScene;
       const images = refine ? [dataOf(aiScene as HTMLImageElement, 1280, false), dataOf(photo, 1024, true)] : [dataOf(photo, 1024, true)];
-      const ref = refImg ?? bgImage;
-      if (!refine && ref) images.push(dataOf(ref, 1024, false));
+      let ref: CanvasImageSource | null = refImg ?? bgImage;
+      if (!ref && !refine) { // 選択した背景イメージ（テイスト）も参考画像として渡す
+        const c = document.createElement("canvas");
+        drawLabel(c, { taste, extend, fit, photo: null, blankPhoto: true, zoom: 1, offX: 0, offY: 0, texts: [], bgImage: null, bgZoom: 1, bgOffX: 0, bgOffY: 0, bgColor, overflow, guides: false, layer: "all" });
+        ref = c;
+      }
+      if (!refine && ref) images.push(dataOf(ref as HTMLImageElement, 1024, false));
       const colors = aiColors;
       out = await callAi({ mode: "scene", images, prompt, colors, moods: aiMoods, refine });
       say(true, "AIで写真と背景を合成しました");
