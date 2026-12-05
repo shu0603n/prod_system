@@ -1,11 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { prisma } from "../../../lib/prisma";
+import { requireAdmin } from "../../../lib/adminRole";
 
 const KINDS: Record<string, string> = { scene: "背景の合成", text: "文字入れ", background: "背景の生成", removebg: "背景の除去" };
 
 /** AI利用状況（回数・使用トークン）の集計。今日／今月／累計、種類別、直近30日の推移 */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") return res.status(405).json({ error: "Method Not Allowed" });
+  if (!(await requireAdmin(req, res))) return;
   try {
     // 集計は日本時間（JST）の日付・月で区切る
     const j = new Date(Date.now() + 9 * 3600000);

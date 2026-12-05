@@ -13,7 +13,7 @@ import { useRouter } from "next/router";
 
 export const ADM = { primary: "#3385f0", primaryDark: "#2b71cc", primaryLight: "#eaf3fd", bg: "#ffffff", panel: "#f7fafc", line: "#dbe6eb", text: "#1b2124", sub: "#77878f" };
 
-type IconName = "invoice" | "box" | "params" | "home" | "order" | "link" | "users" | "menu" | "logout" | "search" | "bell" | "close";
+type IconName = "invoice" | "box" | "params" | "home" | "order" | "link" | "users" | "menu" | "logout" | "search" | "bell" | "close" | "system";
 const PATHS: Record<IconName, string> = {
   invoice: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6",
   box: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10",
@@ -27,6 +27,7 @@ const PATHS: Record<IconName, string> = {
   search: "M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM21 21l-4.3-4.3",
   bell: "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
   close: "M6 6l12 12M18 6L6 18",
+  system: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
 };
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
@@ -45,6 +46,7 @@ const NAV: { href: string; label: string; icon: IconName; demo?: boolean; featur
   { href: "/admin/parameters", label: "パラメータ管理", icon: "params", adminOnly: true },
   { href: "/admin/links", label: "ページリンク", icon: "link" },
   { href: "/admin/users", label: "アカウント管理", icon: "users" },
+  { href: "/admin/system", label: "システム管理", icon: "system", adminOnly: true },
 ];
 
 const CSS = `
