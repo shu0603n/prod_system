@@ -5,6 +5,7 @@ import StepDialog, { STEPS, stepFor, type StepKey } from "../../components/admin
 import PaymentDialog from "../../components/admin/PaymentDialog";
 import { DesignImage, GuideSwitch } from "../../components/admin/DesignImage";
 import InvoiceDialog from "../../components/admin/InvoiceDialog";
+import OrderDetailBody from "../../components/admin/OrderDetailBody";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
 import AdminLayout, { IconSvg, Portal } from "../../components/admin/AdminLayout";
 import { ORDER_COLUMNS, ORDER_OPTIONS, STATUS_LIST, fetchOrders, statusOf, type AdminOrder } from "../../lib/adminOrders";
@@ -36,6 +37,7 @@ export default function OrdersPage() {
   const [view, setView] = useState<AdminOrder | null>(null);
   const [msg, setMsg] = useState("");
   const [adding, setAdding] = useState(false);
+  const [detailId, setDetailId] = useState<string | number | null>(null); // 一覧から開く注文詳細モーダル
   const [guide, setGuide] = useState(false);
   const [inv, setInv] = useState<AdminOrder | null>(null);
   const [pay, setPay] = useState<AdminOrder | null>(null);
@@ -161,7 +163,7 @@ export default function OrdersPage() {
     <AdminLayout
       title="注文管理表"
       crumb="注文管理表"
-      actions={<><span className="adm-chip" style={{ background: "#eaf0f3", color: "#4d595e" }}>{source === "server" ? "DB" : "仮保存（DB未接続）"}</span><button className="adm-btn" onClick={load}>再取得</button>{source === "server" && <button className="adm-btn pri" onClick={() => setAdding(true)}>＋ 手動で追加</button>}</>}
+      actions={<><span className="adm-chip" style={{ background: "#eaf0f3", color: "#4d595e" }}>{source === "server" ? "DB" : "仮保存（DB未接続）"}</span>{source === "server" && <button className="adm-btn pri" onClick={() => setAdding(true)}>＋ 手動で追加</button>}</>}
     >
       {msg && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16, background: "#fdeceb", color: "#c62d33" }}>{msg}</div>}
       <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10, marginBottom: 16 }}>
@@ -230,7 +232,7 @@ export default function OrdersPage() {
                 <td>
                   {o.design ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img className="adm-thumb" src={o.design.withText} alt={`${o.no} 文字あり`} title="押すと詳細を表示" onClick={() => (source === "server" ? router.push(`/admin/orders/${o.id}`) : setView(o))} />
+                    <img className="adm-thumb" src={o.design.withText} alt={`${o.no} 文字あり`} title="押すと詳細を表示" onClick={() => (source === "server" ? setDetailId(o.id) : setView(o))} />
                   ) : dash}
                 </td>
                 <td>
@@ -239,7 +241,7 @@ export default function OrdersPage() {
                     {source === "server" && o.status === "INVOICE_SENT" && <button className="adm-btn sm pri" style={{ whiteSpace: "nowrap" }} onClick={() => setPay(o)}>入金確認</button>}
                     {source === "server" && <button className="adm-btn sm" title={o.invoiceNo ? `請求書 ${o.invoiceNo} を発行済み。再発行できます` : "請求書を自動で作成"} onClick={() => setInv(o)} style={{ whiteSpace: "nowrap" }}>{o.invoiceNo ? "請求書 再発行" : "請求書発行"}</button>}
                     {o.invoiceUrl && <a className="adm-btn sm" href={o.invoiceUrl} target="_blank" rel="noreferrer" title={`${o.invoiceNo} のPDFを開く`}>PDF</a>}
-                    {source === "server" && <Link href={`/admin/orders/${o.id}`} className="adm-btn ico" aria-label="編集" title="編集"><IconSvg kind="edit" /></Link>}
+                    {source === "server" && <button className="adm-btn ico" aria-label="編集" title="編集" onClick={() => setDetailId(o.id)}><IconSvg kind="edit" /></button>}
                     <button className="adm-btn ico dng" aria-label="削除" title="削除" onClick={() => del(o)}><IconSvg kind="del" /></button>
                   </div>
                 </td>
@@ -269,6 +271,22 @@ export default function OrdersPage() {
       {pay && <PaymentDialog order={pay} onClose={() => setPay(null)} onDone={async () => { setPay(null); setMsg(""); await load(); }} />}
       {inv && <InvoiceDialog order={inv} onClose={() => setInv(null)} onDone={async (no) => { setInv(null); setMsg(""); await load(); window.alert(`請求書 ${no} を作成し、PDFを保存しました。注文は「入金待ち」になりました`); }} />}
 
+      {detailId !== null && (
+        <Portal>
+          <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setDetailId(null)}>
+            <div role="dialog" aria-modal="true" aria-label="注文の詳細" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 980, maxHeight: "94vh", overflowY: "auto", background: "#f4f7f9", borderRadius: 14, padding: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <h2 className="adm-h2" style={{ margin: 0 }}>注文の詳細</h2>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <Link href={`/admin/orders/${detailId}`} className="adm-btn sm">別ページで開く</Link>
+                  <button className="adm-btn sm" onClick={() => setDetailId(null)}>閉じる</button>
+                </div>
+              </div>
+              <OrderDetailBody id={Number(detailId)} onSaved={() => void load()} onDeleted={() => { setDetailId(null); void load(); }} />
+            </div>
+          </div>
+        </Portal>
+      )}
       {adding && (
         <Portal>
         <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 100 }} onClick={() => setAdding(false)}>
