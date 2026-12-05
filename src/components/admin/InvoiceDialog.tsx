@@ -1,11 +1,79 @@
 import { useEffect, useRef, useState } from "react";
 import { Portal } from "./AdminLayout";
 import type { AdminOrder } from "../../lib/adminOrders";
+import { options as OPTS, products as PRODUCTS, type Product } from "../../data/data";
 import { calc, canvasToPdf, drawInvoice, toBase64, type InvoiceData, type InvoiceLine } from "../../lib/invoicePdf";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const plus = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
 const SAVED = "invoice-issuer-v1";
+const MAX_LINES = 12;
+/** 本数に応じた単価（見積もりシステムと同じ計算。税抜） */
+const unitPrice = (p: Product, qty: number) => {
+  const hit = p.priceRanges.find((x) => qty >= x.minQuantity && (x.maxQuantity === null || qty <= x.maxQuantity));
+  return (hit ?? p.priceRanges[p.priceRanges.length - 1])?.price ?? 0;
+};
+const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
+
+/** 見積もりシステムと同じ選び方（ボトル・味・本数・オプション）で、請求書の明細に追加する */
+function ItemPicker({ room, onAdd }: { room: number; onAdd: (lines: InvoiceLine[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [pi, setPi] = useState(0);
+  const [variety, setVariety] = useState("");
+  const [qty, setQty] = useState(6);
+  const [opt, setOpt] = useState<number[]>([]);
+  const product = PRODUCTS[pi];
+  const choices = OPTS.filter((o) => o.id !== 1);
+  const lines: InvoiceLine[] = [
+    { name: `${product.name}${(variety || product.varieties[0]?.name) ? `（${variety || product.varieties[0]?.name}）` : ""}`, qty, unit: unitPrice(product, qty) },
+    ...choices.filter((o) => opt.includes(o.id)).map((o) => ({ name: o.name, qty: o.id === 5 ? 1 : qty, unit: o.price })),
+  ];
+  const sub = lines.reduce((n, l) => n + l.qty * l.unit, 0);
+  const inp: React.CSSProperties = { height: 36, padding: "0 8px", border: "1px solid #c3d3db", borderRadius: 6, fontSize: 13, background: "#fff", fontFamily: "inherit", width: "100%" };
+  if (!open) return <div><button type="button" className="adm-btn sm pri" onClick={() => setOpen(true)}>＋ 商品を選んで追加</button></div>;
+  return (
+    <div style={{ border: "1px solid #dbe6eb", borderRadius: 10, padding: 12, background: "#f9fbfc", display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <b style={{ fontSize: 13 }}>商品を選んで追加</b>
+        <button type="button" className="adm-btn sm" onClick={() => setOpen(false)}>閉じる</button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(110px,1fr))", gap: 8 }} role="radiogroup" aria-label="ボトル">
+        {PRODUCTS.map((p, i) => (
+          <button key={p.name} type="button" role="radio" aria-checked={pi === i} onClick={() => { setPi(i); setVariety(""); }} style={{ border: `2px solid ${pi === i ? "#3385f0" : "#dbe6eb"}`, borderRadius: 10, background: "#fff", padding: 6, cursor: "pointer", fontSize: 12, fontWeight: 700 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.image} alt="" style={{ width: "100%", height: 70, objectFit: "contain" }} />
+            {p.name}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+        <label style={{ display: "grid", gap: 3, fontSize: 12, color: "#77878f" }}>味
+          <select style={inp} value={variety || product.varieties[0]?.name || ""} onChange={(e) => setVariety(e.target.value)}>
+            {product.varieties.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+          </select>
+        </label>
+        <label style={{ display: "grid", gap: 3, fontSize: 12, color: "#77878f" }}>本数
+          <input type="number" min={1} style={inp} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(100000, Number(e.target.value) || 1)))} />
+        </label>
+      </div>
+      <div>
+        <div style={{ fontSize: 12, color: "#77878f", marginBottom: 4 }}>オプション（複数選択可）</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {choices.map((o) => {
+            const on = opt.includes(o.id);
+            return <button key={o.id} type="button" aria-pressed={on} onClick={() => setOpt((a) => (on ? a.filter((x) => x !== o.id) : [...a, o.id]))} style={{ border: `1px solid ${on ? "#3385f0" : "#c3d3db"}`, background: on ? "#eaf3fd" : "#fff", color: on ? "#1c4984" : "#4d595e", borderRadius: 999, padding: "5px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{on ? "✓ " : ""}{o.name}（{yen(o.price)}{o.id === 5 ? "" : "/本"}）</button>;
+          })}
+        </div>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12, color: "#4d595e" }}>
+        <span>単価 {yen(lines[0].unit)} × {qty}本 ／ 追加分の小計（税抜） <b>{yen(sub)}</b></span>
+        <span style={{ flex: 1 }} />
+        {lines.length > room && <span style={{ color: "#c62d33" }}>明細の行数が上限（{MAX_LINES}行）を超えます</span>}
+        <button type="button" className="adm-btn sm pri" disabled={lines.length > room} onClick={() => { onAdd(lines); setOpt([]); }}>登録（明細に追加）</button>
+      </div>
+    </div>
+  );
+}
 
 /** 注文から請求書を作る: プレビューを見て「作成」→ PDF を S3 に保存し、注文を「入金待ち」にする */
 export default function InvoiceDialog({ order, onClose, onDone }: { order: AdminOrder; onClose: () => void; onDone: (no: string) => void }) {
@@ -76,7 +144,8 @@ export default function InvoiceDialog({ order, onClose, onDone }: { order: Admin
                   <button type="button" className="adm-btn sm dng" aria-label="この行を削除" onClick={() => set("lines", d.lines.filter((_, j) => j !== i))}>×</button>
                 </div>
               ))}
-              <div><button type="button" className="adm-btn sm" disabled={d.lines.length >= 12} onClick={() => set("lines", [...d.lines, { name: "", qty: 1, unit: 0 }])}>＋ 明細を追加</button></div>
+              <ItemPicker room={MAX_LINES - d.lines.length} onAdd={(ls) => set("lines", [...d.lines, ...ls])} />
+              <div><button type="button" className="adm-btn sm" disabled={d.lines.length >= MAX_LINES} onClick={() => set("lines", [...d.lines, { name: "", qty: 1, unit: 0 }])}>＋ 空の明細を追加</button></div>
               <div style={{ display: "grid", gap: 10 }}>
                 {lab("発行元（会社名）", <input style={inp} value={d.issuer} onChange={(e) => set("issuer", e.target.value)} />)}
                 {lab("発行元の住所・TEL", <textarea style={{ ...inp, height: 56, padding: 8 }} value={d.issuerInfo} onChange={(e) => set("issuerInfo", e.target.value)} />)}
