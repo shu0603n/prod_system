@@ -1776,25 +1776,40 @@ export default function DesignPage() {
 
   // 下の大きなボタン: 今の進み具合に合わせて、次にやることを案内する
   const openPanel = (p: Panel) => { setPanel(p); setSheetOpen(true); };
+  // 必須は「写真」だけ。背景除去・背景合成は、先のタブへ進んだら飛ばしてよい（任意）
   const cutDone = !!photoBackup || !!cutCache || skipCut;
   const textDone = !!aiFinal || texts.some((t) => t.text);
-  const nextAction: { label: string; run: () => void; edit?: { label: string; run: () => void } } = !photoSrc
+  const cur: Panel | null = sheetOpen ? panel : null; // いま開いているタブ
+  const cutOk = cutDone || !!aiScene || textDone || (cur !== null && cur !== "upload");
+  const sceneOk = !!aiScene || textDone;
+  type Act = { label: string; run: () => void; edit?: { label: string; run: () => void } };
+  const textStep: Act = infoText.trim()
+    ? { label: "AIで作成する", run: () => { void runText(); } }
+    : { label: "文字を入力してください", run: () => { openPanel("text"); window.setTimeout(() => document.getElementById("infotext")?.focus(), 80); } };
+  const sceneStep: Act = cur === "ai"
+    ? { label: "AIで画像生成する", run: () => { void runScene(); } }
+    : { label: "背景イメージを選択してください", run: () => openPanel("ai") };
+  const nextAction: Act = !photoSrc
     ? { label: "写真を選択してください", run: () => { openPanel("upload"); photoInput.current?.click(); } }
-    : !cutDone
-    ? { label: "背景除去をしてください", run: () => { openPanel("upload"); aiRemoveBg(); } }
-    : !aiScene
-    ? sheetOpen && panel === "ai"
-      ? { label: "AIで画像生成する", run: () => { void runScene(); } }
-      : { label: "背景イメージを選択してください", run: () => openPanel("ai") }
-    : !textDone
-    ? infoText.trim()
-      ? { label: "AIで作成する", run: () => { void runText(); } }
-      : { label: "文字を入力してください", run: () => openPanel("text") }
-    : {
+    : textDone
+    ? {
         label: "注文する",
         run: () => { setSheetOpen(false); setOrderImages(makeOrderImages()); setOrderDlg(true); },
         edit: sheetOpen ? { label: "閉じる", run: () => setSheetOpen(false) } : { label: "編集する", run: () => openPanel("text") },
-      };
+      }
+    : cur === "auto"
+    ? { label: "おまかせで作成する", run: () => { void runAuto(); } }
+    : cur === "text"
+    ? textStep
+    : !cutOk
+    ? {
+        label: "背景除去をしてください",
+        run: () => { openPanel("upload"); void aiRemoveBg(); },
+        edit: { label: "スキップ", run: () => { setSkipCut(true); openPanel("ai"); } },
+      }
+    : !sceneOk
+    ? sceneStep
+    : textStep;
 
   const openSheet = (p: Panel) => {
     if (sheetOpen && panel === p) setSheetOpen(false);
