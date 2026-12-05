@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ORDER_OPTIONS } from "../../lib/adminOrders";
 import Link from "next/link";
 import AdminLayout, { IconSvg } from "../../components/admin/AdminLayout";
 import CustomerDialog, { emptyCustomer, type CustomerInput } from "../../components/admin/CustomerDialog";
@@ -31,9 +32,34 @@ export default function Customers() {
     setMsg(r.ok ? "" : "削除できませんでした"); await load();
   };
 
+  const COLS = [
+    { key: "name", label: "アカウント名" }, { key: "storeName", label: "店名" }, { key: "tel", label: "TEL" },
+    { key: "media", label: "媒体", select: true }, { key: "orderCount", label: "注文回数", num: true }, { key: "lastOrderDate", label: "最終注文日" },
+  ] as const;
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [showFilter, setShowFilter] = useState(true);
+  const [per, setPer] = useState(20);
+  const get = (c: CustomerRow, k: string) => String((c as unknown as Record<string, unknown>)[k] ?? "");
   const kw = q.trim().toLowerCase();
-  const list = rows.filter((c) => !kw || [c.name, c.storeName, c.tel].some((s) => s.toLowerCase().includes(kw)));
-  const per = 20;
+  const filtered = rows.filter((c) =>
+    (!kw || [c.name, c.storeName, c.tel].some((s) => s.toLowerCase().includes(kw))) &&
+    COLS.every((col) => {
+      const f = (filters[col.key] ?? "").trim().toLowerCase();
+      if (!f) return true;
+      const x = get(c, col.key).toLowerCase();
+      return "select" in col ? x === f : x.includes(f);
+    }),
+  );
+  const list = sort
+    ? [...filtered].sort((a, b) => {
+        const x = get(a, sort.key), y = get(b, sort.key);
+        return (sort.key === "orderCount" ? Number(x) - Number(y) : x.localeCompare(y, "ja")) * sort.dir;
+      })
+    : filtered;
+  useEffect(() => setPage(1), [filters, sort, per]);
+  const toggleSort = (key: string) => setSort((p) => (!p || p.key !== key ? { key, dir: 1 } : p.dir === 1 ? { key, dir: -1 } : null));
+  const activeFilters = Object.values(filters).filter((x) => x.trim()).length;
   const pages = Math.max(1, Math.ceil(list.length / per));
   const cur = Math.min(page, pages);
   const shown = list.slice((cur - 1) * per, cur * per);
@@ -43,11 +69,41 @@ export default function Customers() {
       {(msg || state === "ng") && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16, background: "#fdeceb", color: "#c62d33" }}>{msg || "データベースに接続できません"}</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16, flexWrap: "wrap" }}>
         <input className="adm-in" style={{ maxWidth: 280, background: "#eaf0f3", border: 0 }} aria-label="顧客を検索" placeholder="アカウント名・店名・TELで検索" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+        <button className={`adm-btn sm${showFilter ? " pri" : ""}`} onClick={() => setShowFilter((x) => !x)}>絞り込み{activeFilters ? `（${activeFilters}）` : ""}</button>
+        {(activeFilters > 0 || sort) && <button className="adm-btn sm" onClick={() => { setFilters({}); setSort(null); }}>条件をクリア</button>}
         <span style={{ fontWeight: 700, color: "#4d595e" }}>{list.length}件</span>
       </div>
       <div style={{ overflowX: "auto" }}>
         <table className="adm-table">
-          <thead><tr>{["アカウント名", "店名", "TEL", "媒体", "注文回数", "最終注文日", ""].map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+          <thead>
+            <tr>
+              {COLS.map((c) => {
+                const on = sort?.key === c.key;
+                return (
+                  <th key={c.key} scope="col" aria-sort={on ? (sort!.dir === 1 ? "ascending" : "descending") : "none"}>
+                    <button type="button" onClick={() => toggleSort(c.key)} title="クリックで並び替え" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: "inherit", color: on ? "#3385f0" : "inherit", cursor: "pointer", whiteSpace: "nowrap" }}>
+                      {c.label}<span aria-hidden style={{ marginLeft: 4, fontSize: 10, opacity: on ? 1 : 0.35 }}>{on ? (sort!.dir === 1 ? "▲" : "▼") : "⇅"}</span>
+                    </button>
+                  </th>
+                );
+              })}
+              <th />
+            </tr>
+            {showFilter && (
+              <tr>
+                {COLS.map((c) => {
+                  const common = { "aria-label": `${c.label}で絞り込み`, value: filters[c.key] ?? "", style: { height: 32, minWidth: 80, width: "100%", padding: "0 6px", border: "1px solid #c3d3db", borderRadius: 6, fontSize: 12, background: "#fff", fontWeight: 400 } as React.CSSProperties };
+                  const setF = (x: string) => setFilters((p) => ({ ...p, [c.key]: x }));
+                  return (
+                    <th key={c.key} style={{ padding: "4px 8px", background: "#f7fafc" }}>
+                      {"select" in c ? <select {...common} onChange={(e) => setF(e.target.value)}><option value="">すべて</option>{ORDER_OPTIONS.media.map((m) => <option key={m} value={m}>{m}</option>)}</select> : <input {...common} placeholder="絞り込み" onChange={(e) => setF(e.target.value)} />}
+                    </th>
+                  );
+                })}
+                <th style={{ background: "#f7fafc" }} />
+              </tr>
+            )}
+          </thead>
           <tbody>
             {shown.map((c) => (
               <tr key={c.id}>
@@ -69,12 +125,17 @@ export default function Customers() {
           </tbody>
         </table>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, padding: "12px 16px", background: "#f7fafc", borderRadius: 12, fontSize: 13 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 16, padding: "12px 16px", background: "#f7fafc", borderRadius: 12, fontSize: 13 }}>
         <span>{list.length === 0 ? "0件" : `${(cur - 1) * per + 1}–${Math.min(cur * per, list.length)} / ${list.length}件`}</span>
+        <label style={{ display: "flex", alignItems: "center", gap: 6 }}>表示件数
+          <select value={per} onChange={(e) => setPer(Number(e.target.value))} style={{ height: 32, border: "1px solid #c3d3db", borderRadius: 6, background: "#fff" }}>{[20, 50, 100].map((n) => <option key={n} value={n}>{n}件</option>)}</select>
+        </label>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <button className="adm-btn sm" disabled={cur <= 1} onClick={() => setPage(1)} aria-label="最初のページ">«</button>
           <button className="adm-btn sm" disabled={cur <= 1} onClick={() => setPage(cur - 1)} aria-label="前のページ">＜</button>
           <span style={{ minWidth: 48, textAlign: "center", fontWeight: 700 }}>{cur} / {pages}</span>
           <button className="adm-btn sm" disabled={cur >= pages} onClick={() => setPage(cur + 1)} aria-label="次のページ">＞</button>
+          <button className="adm-btn sm" disabled={cur >= pages} onClick={() => setPage(pages)} aria-label="最後のページ">»</button>
         </div>
       </div>
       {dlg && <CustomerDialog title={dlg.id ? "顧客を編集" : "顧客を追加"} initial={dlg.v} onSave={save} onClose={() => setDlg(null)} />}
