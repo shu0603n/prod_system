@@ -4,7 +4,9 @@ import { deleteObject, viewUrl } from "../../../lib/storage";
 
 const STATUSES = ["NEW", "INVOICE_SENT", "PAID", "IN_PRODUCTION", "PRODUCED", "SHIPPED", "DELIVERED", "CANCELED"] as const;
 
-const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "note"] as const;
+const TEXT_FIELDS = ["designNumber", "media", "printer", "printMethod", "bottleType", "neckLabel", "capLabel", "paymentMethod", "shippingMethod", "postalCode", "address", "storeName", "tel", "personalName", "receiptName", "note", "trackingNo", "cancelReason"] as const;
+const DATE_FIELDS = ["productionStartedAt", "producedAt", "shippedAt", "deliveredAt"] as const;
+const dayOf = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 const BOOL_FIELDS = ["led", "swarovski", "acrylicKeychain", "tablePop", "paidConfirmed"] as const;
 
 type Body = Record<string, unknown> & { id?: number };
@@ -33,6 +35,16 @@ function toData(b: Body) {
     data.paidAt = new Date();
     data.status = "PAID";
   }
+  for (const k of DATE_FIELDS) {
+    if (b[k] === undefined) continue;
+    if (!b[k]) data[k] = null;
+    else {
+      const d = new Date(String(b[k]));
+      if (Number.isNaN(d.getTime())) throw new Error("日付が正しくありません");
+      data[k] = d;
+    }
+  }
+  if (b.status === "CANCELED") data.canceledAt = new Date();
   if (b.orderDate !== undefined) {
     if (!b.orderDate) data.orderDate = null;
     else {
@@ -53,7 +65,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         where: id !== undefined ? { id } : undefined,
         orderBy: { createdAt: "desc" },
         take: 500,
-        include: { designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true } }, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
+        include: { statusLogs: { orderBy: { createdAt: "asc" } }, designs: { orderBy: { createdAt: "desc" }, take: 1 }, customerRef: { select: { name: true } }, invoices: { orderBy: { createdAt: "desc" }, take: 1 } },
       });
       // 発注回数 = 同じアカウント名の注文数
       const all = await prisma.order.groupBy({ by: ["customerName"], _count: { _all: true } });
@@ -93,6 +105,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             note: o.note ?? "",
             customerId: o.customerId,
             customerAccount: o.customerRef?.name ?? "",
+            productionStartedAt: dayOf(o.productionStartedAt),
+            producedAt: dayOf(o.producedAt),
+            shippedAt: dayOf(o.shippedAt),
+            trackingNo: o.trackingNo ?? "",
+            deliveredAt: dayOf(o.deliveredAt),
+            cancelReason: o.cancelReason ?? "",
+            history: id !== undefined ? o.statusLogs.map((l) => ({ from: l.fromState ?? "", to: l.toState, note: l.note ?? "", at: l.createdAt.toISOString().slice(0, 16).replace("T", " ") })) : [],
             paidConfirmed: o.paidConfirmed,
             paidAmount: o.paidAmount,
             invoiceTotal: o.invoices[0]?.total ?? null,
@@ -121,6 +140,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === "PATCH") {
       const b = (req.body ?? {}) as Body;
       const data = toData(b);
+      // 次のステップへ進める操作（制作開始 → 制作完了 → 発送 → 納品完了）。決まった順番だけ許可する
+      const STEPS: Record<string, { from: string; to: string }> = {
+        start: { from: "PAID", to: "IN_PRODUCTION" },
+        produced: { from: "IN_PRODUCTION", to: "PRODUCED" },
+        ship: { from: "PRODUCED", to: "SHIPPED" },
+        deliver: { from: "SHIPPED", to: "DELIVERED" },
+      };
+      const step = typeof b.step === "string" ? STEPS[b.step] : undefined;
+      const cur = await prisma.order.findUnique({ where: { id: Number(b.id) }, select: { status: true } });
+      if (b.step !== undefined && (!step || cur?.status !== step.from)) return res.status(400).json({ error: "この注文は、その操作を行える状態ではありません" });
+      if (step) {
+        data.status = step.to;
+        const stamp = { start: "productionStartedAt", produced: "producedAt", ship: "shippedAt", deliver: "deliveredAt" }[String(b.step)] as string;
+        if (data[stamp] === undefined) data[stamp] = new Date();
+      }
+      if (typeof data.status === "string" && cur && data.status !== cur.status) {
+        await prisma.orderStatusLog.create({ data: { orderId: Number(b.id), fromState: cur.status, toState: data.status, note: String(b.logNote ?? "").slice(0, 200) || null } });
+      }
       if (Array.isArray(data.otherFiles)) {
         const prev = await prisma.order.findUnique({ where: { id: Number(b.id) }, select: { otherFiles: true } });
         const keep = new Set(data.otherFiles as string[]);

@@ -29,7 +29,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(503).json({ error: "PDFを保存できませんでした" });
     }
     await prisma.invoice.update({ where: { id: inv.id }, data: { no, pdfKey } });
-    if (order.status === "NEW" || order.status === "INVOICE_SENT") await prisma.order.update({ where: { id: orderId }, data: { status: "INVOICE_SENT" } }); // 入金待ち
+    if (order.status === "NEW" || order.status === "INVOICE_SENT") {
+      await prisma.order.update({ where: { id: orderId }, data: { status: "INVOICE_SENT" } }); // 入金待ち
+      if (order.status === "NEW") await prisma.orderStatusLog.create({ data: { orderId, fromState: "NEW", toState: "INVOICE_SENT", note: `請求書 ${no}` } });
+    }
     return res.status(201).json({ ok: true, no });
   } catch {
     return res.status(503).json({ error: "データベースに接続できません" });

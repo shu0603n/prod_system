@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import AdminLayout, { IconSvg } from "../../../components/admin/AdminLayout";
 import OrderForm, { toInput, type OrderInput } from "../../../components/admin/OrderForm";
-import { statusOf, type AdminOrder } from "../../../lib/adminOrders";
+import { STATUS_LIST, statusOf, type AdminOrder } from "../../../lib/adminOrders";
 import { makeZip } from "../../../lib/zip";
 
 const IMAGES = [
@@ -117,6 +117,17 @@ export default function OrderDetail() {
               <p style={{ color: "#77878f", fontSize: 13 }}>デザイン画像は登録されていません（手動で追加した注文です）。</p>
             )}
           </div>
+          <section className="adm-card" style={{ padding: 20, marginTop: 24 }} aria-labelledby="hist">
+            <h2 id="hist" className="adm-h2">ステータスの履歴</h2>
+            {o.history.length === 0 ? <p style={{ fontSize: 13, color: "#77878f" }}>まだ履歴はありません</p> : (
+              <ol style={{ margin: "12px 0 0", paddingLeft: 18, display: "grid", gap: 6, fontSize: 13 }}>
+                {o.history.map((h, i) => {
+                  const lab = (k: string) => STATUS_LIST.find((x) => x.key === k)?.label ?? k;
+                  return <li key={i}><span style={{ color: "#77878f" }}>{h.at.replace(/-/g, "/")}</span>　{h.from ? `${lab(h.from)} → ` : ""}<b>{lab(h.to)}</b>{h.note && <span style={{ color: "#77878f" }}>（{h.note}）</span>}</li>;
+                })}
+              </ol>
+            )}
+          </section>
         </>
       )}
     </AdminLayout>

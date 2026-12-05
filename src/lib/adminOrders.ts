@@ -35,6 +35,13 @@ export type AdminOrder = {
   note: string; // 備考
   paidConfirmed: boolean; // 入金確認フラグ
   paidAmount: number | null; // 入金金額（任意）
+  productionStartedAt: string; // 制作開始日（yyyy-mm-dd）
+  producedAt: string; // 制作完了日
+  shippedAt: string; // 発送日
+  trackingNo: string; // 追跡番号
+  deliveredAt: string; // 納品日
+  cancelReason: string; // キャンセル理由
+  history: { from: string; to: string; note: string; at: string }[]; // ステータスの履歴（詳細のみ）
   invoiceTotal: number | null; // 最新の請求書の税込合計
   invoiceNo: string; // 最新の請求書番号
   invoiceUrl: string; // 最新の請求書PDF
@@ -89,6 +96,12 @@ export const ORDER_COLUMNS: { key: keyof AdminOrder | "status"; label: string; k
   { key: "amount", label: "金額", kind: "number" },
   { key: "paidConfirmed", label: "入金確認", kind: "bool" },
   { key: "paidAmount", label: "入金金額", kind: "number" },
+  { key: "productionStartedAt", label: "制作開始日", kind: "date" },
+  { key: "producedAt", label: "制作完了日", kind: "date" },
+  { key: "shippedAt", label: "発送日", kind: "date" },
+  { key: "trackingNo", label: "追跡番号", kind: "text" },
+  { key: "deliveredAt", label: "納品日", kind: "date" },
+  { key: "cancelReason", label: "キャンセル理由", kind: "text" },
   { key: "postalCode", label: "郵便番号", kind: "text" },
   { key: "address", label: "住所", kind: "textarea" },
   { key: "storeName", label: "店名", kind: "text" },
@@ -113,7 +126,7 @@ export async function fetchOrders(): Promise<{ orders: AdminOrder[]; source: "se
     id: d.id,
     no: `L-${String(i + 1).padStart(4, "0")}`,
     createdAt: d.createdAt,
-    customer: "", customerId: null, customerAccount: "", paidConfirmed: false, paidAmount: null, invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
+    customer: "", customerId: null, customerAccount: "", paidConfirmed: false, paidAmount: null, productionStartedAt: "", producedAt: "", shippedAt: "", trackingNo: "", deliveredAt: "", cancelReason: "", history: [], invoiceTotal: null, invoiceNo: "", invoiceUrl: "", files: [],
     designNumber: "", media: "", orderDate: "", orderCount: 1, printer: "", printMethod: "", bottleType: "",
     qty: 1,
     led: false, swarovski: false, neckLabel: "", capLabel: "", acrylicKeychain: false, tablePop: false,

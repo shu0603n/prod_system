@@ -67,45 +67,53 @@ model Customer {
 }
 
 model Order {
-  id              Int           @id @default(autoincrement())
-  productId       Int?
-  quantity        Int?
-  customerName    String? // 注文者（自由入力）
-  customerId      Int? // 紐づけた顧客（アカウント）
-  customerRef     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  otherFiles      String[]      @default([]) // その他ファイル（S3キー|元のファイル名）
-  designNumber    String? // デザイン番号
-  media           String? // 媒体（LINE / Instagram / 個人）
-  orderDate       DateTime? // 注文日（手入力）
-  printer         String? // 印刷機
-  printMethod     String? // 印刷方式
-  bottleType      String? // ボトル種類
-  led             Boolean       @default(false)
-  swarovski       Boolean       @default(false)
-  neckLabel       String? // ネックシール
-  capLabel        String? // キャップシール
-  acrylicKeychain Boolean       @default(false)
-  tablePop        Boolean       @default(false)
-  paymentMethod   String?
-  shippingMethod  String?
-  postalCode      String?
-  address         String?
-  storeName       String?
-  tel             String?
-  personalName    String?
-  receiptName     String?
-  note            String? // 備考
-  paidConfirmed   Boolean  @default(false) // 入金確認フラグ（「入金確認」ボタンで自動でON）
-  paidAmount      Int? // 入金金額（任意）
-  paidAt          DateTime? // 入金確認の日時
-  dataUrl         String?
-  amount          Int? // 金額（円）
-  status          String        @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED
-  createdAt       DateTime      @default(now())
-  product         Product?      @relation(fields: [productId], references: [id])
-  options         OrderOption[]
-  designs         Design[]
-  invoices        Invoice[]
+  id                  Int              @id @default(autoincrement())
+  productId           Int?
+  quantity            Int?
+  customerName        String? // 注文者（自由入力）
+  customerId          Int? // 紐づけた顧客（アカウント）
+  customerRef         Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  otherFiles          String[]         @default([]) // その他ファイル（S3キー|元のファイル名）
+  designNumber        String? // デザイン番号
+  media               String? // 媒体（LINE / Instagram / 個人）
+  orderDate           DateTime? // 注文日（手入力）
+  printer             String? // 印刷機
+  printMethod         String? // 印刷方式
+  bottleType          String? // ボトル種類
+  led                 Boolean          @default(false)
+  swarovski           Boolean          @default(false)
+  neckLabel           String? // ネックシール
+  capLabel            String? // キャップシール
+  acrylicKeychain     Boolean          @default(false)
+  tablePop            Boolean          @default(false)
+  paymentMethod       String?
+  shippingMethod      String?
+  postalCode          String?
+  address             String?
+  storeName           String?
+  tel                 String?
+  personalName        String?
+  receiptName         String?
+  note                String? // 備考
+  paidConfirmed       Boolean          @default(false) // 入金確認フラグ（「入金確認」ボタンで自動でON）
+  paidAmount          Int? // 入金金額（任意）
+  paidAt              DateTime? // 入金確認の日時
+  productionStartedAt DateTime? // 制作開始日
+  producedAt          DateTime? // 制作完了日
+  shippedAt           DateTime? // 発送日
+  trackingNo          String? // 追跡番号
+  deliveredAt         DateTime? // 納品日
+  canceledAt          DateTime? // キャンセル日
+  cancelReason        String? // キャンセル理由
+  dataUrl             String?
+  amount              Int? // 金額（円）
+  status              String           @default("NEW") // NEW(注文) / INVOICE_SENT / PAID / IN_PRODUCTION / PRODUCED / SHIPPED / DELIVERED / CANCELED
+  createdAt           DateTime         @default(now())
+  product             Product?         @relation(fields: [productId], references: [id])
+  options             OrderOption[]
+  designs             Design[]
+  invoices            Invoice[]
+  statusLogs          OrderStatusLog[]
 }
 
 /// /design で「画像を保存」した内容。画像本体は S3（または開発時はローカル）に置き、キーだけ保持する
@@ -219,6 +227,19 @@ model Invoice {
   issuedAt  DateTime
   dueAt     DateTime?
   createdAt DateTime  @default(now())
+
+  @@index([orderId])
+}
+
+/// ステータスの変更履歴
+model OrderStatusLog {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromState String?
+  toState   String
+  note      String?
+  createdAt DateTime @default(now())
 
   @@index([orderId])
 }

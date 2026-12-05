@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import StepDialog, { STEPS, stepFor, type StepKey } from "../../components/admin/StepDialog";
 import PaymentDialog from "../../components/admin/PaymentDialog";
 import InvoiceDialog from "../../components/admin/InvoiceDialog";
 import OrderForm, { emptyOrder, type OrderInput } from "../../components/admin/OrderForm";
@@ -36,6 +37,7 @@ export default function OrdersPage() {
   const [adding, setAdding] = useState(false);
   const [inv, setInv] = useState<AdminOrder | null>(null);
   const [pay, setPay] = useState<AdminOrder | null>(null);
+  const [stepDlg, setStepDlg] = useState<{ order: AdminOrder; step: StepKey } | null>(null);
   const q = String(router.query.q ?? "").toLowerCase();
 
   const load = useCallback(async () => {
@@ -224,6 +226,7 @@ export default function OrdersPage() {
                 </td>
                 <td>
                   <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                    {source === "server" && stepFor(o.status) && <button className="adm-btn sm pri" style={{ whiteSpace: "nowrap" }} onClick={() => setStepDlg({ order: o, step: stepFor(o.status) as StepKey })}>{STEPS[stepFor(o.status) as StepKey].button}</button>}
                     {source === "server" && o.status === "INVOICE_SENT" && <button className="adm-btn sm pri" style={{ whiteSpace: "nowrap" }} onClick={() => setPay(o)}>入金確認</button>}
                     {source === "server" && <button className="adm-btn sm" title={o.invoiceNo ? `請求書 ${o.invoiceNo} を発行済み。再発行できます` : "請求書を自動で作成"} onClick={() => setInv(o)} style={{ whiteSpace: "nowrap" }}>{o.invoiceNo ? "請求書 再発行" : "請求書発行"}</button>}
                     {o.invoiceUrl && <a className="adm-btn sm" href={o.invoiceUrl} target="_blank" rel="noreferrer" title={`${o.invoiceNo} のPDFを開く`}>PDF</a>}
@@ -253,6 +256,7 @@ export default function OrdersPage() {
         </div>
       </div>
 
+      {stepDlg && <StepDialog order={stepDlg.order} step={stepDlg.step} onClose={() => setStepDlg(null)} onDone={async () => { setStepDlg(null); setMsg(""); await load(); }} />}
       {pay && <PaymentDialog order={pay} onClose={() => setPay(null)} onDone={async () => { setPay(null); setMsg(""); await load(); }} />}
       {inv && <InvoiceDialog order={inv} onClose={() => setInv(null)} onDone={async (no) => { setInv(null); setMsg(""); await load(); window.alert(`請求書 ${no} を作成し、PDFを保存しました。注文は「入金待ち」になりました`); }} />}
 
