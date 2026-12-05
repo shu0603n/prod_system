@@ -769,6 +769,7 @@ export default function DesignPage() {
   const [fit, setFit] = useState(true);
   const [extend, setExtend] = useState(true);
   const [photoSrc, setPhotoSrc] = useState<HTMLImageElement | null>(null);
+  const [cutCache, setCutCache] = useState<HTMLImageElement | null>(null); // 背景除去済みの画像（切り替えで再生成しない）
   const [bgStrength, setBgStrength] = useState(0);
   const [aiState, setAiState] = useState<"idle" | "loading">("idle");
   const [photoBackup, setPhotoBackup] = useState<HTMLImageElement | null>(null);
@@ -1080,7 +1081,7 @@ export default function DesignPage() {
     e.target.value = ""; // 同じ写真を選び直しても反応するように
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setPhotoSrc(img); resetFrom("photo"); };
+    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setCutCache(null); setPhotoSrc(img); resetFrom("photo"); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -1104,6 +1105,7 @@ export default function DesignPage() {
       const img = new Image();
       await new Promise<void>((ok, ng) => { img.onload = () => ok(); img.onerror = () => ng(new Error("結果の画像を読み込めませんでした")); img.src = j.image as string; });
       setPhotoBackup((b) => b ?? photoSrc);
+      setCutCache(img);
       setRedoStack([]); setOps([]); setBgStrength(0); setPend([]);
       setPhotoSrc(img);
       resetFrom("photo");
@@ -1821,20 +1823,31 @@ export default function DesignPage() {
                   </button>
                   {photoSrc && (
                     <>
-                      <button
-                        type="button"
-                        onClick={aiRemoveBg}
-                        disabled={aiState === "loading"}
-                        style={{ width: "100%", minHeight: 48, marginTop: 10, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer", opacity: aiState === "loading" ? 0.6 : 1 }}
-                      >
-                        ✦ {aiState === "loading" ? "AIで背景を除去中…（数十秒かかります）" : "AIで写真の背景を除去する（おすすめ）"}
-                      </button>
-                      {photoBackup && (
-                        <button type="button" onClick={() => { setPhotoSrc(photoBackup); setPhotoBackup(null); resetFrom("photo"); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
-                          背景除去をやめて元の写真に戻す
-                        </button>
-                      )}
-                      <button onClick={() => { setPhotoSrc(null); setPhotoBackup(null); resetFrom("photo"); }} style={{ display: "block", background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                      <div role="group" aria-label="写真の表示" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}>
+                        {([
+                          { k: "orig", label: "選んだ画像のまま", on: !photoBackup },
+                          { k: "cut", label: aiState === "loading" ? "背景除去中…" : "背景を除去した画像", on: !!photoBackup },
+                        ] as const).map((o) => (
+                          <button
+                            key={o.k}
+                            type="button"
+                            aria-pressed={o.on}
+                            disabled={aiState === "loading"}
+                            onClick={() => {
+                              if (o.on) return;
+                              if (o.k === "orig") {
+                                if (!photoBackup) return;
+                                setCutCache(photoSrc); setPhotoSrc(photoBackup); setPhotoBackup(null); resetFrom("photo");
+                              } else if (cutCache && photoSrc) {
+                                setPhotoBackup(photoSrc); setPhotoSrc(cutCache); resetFrom("photo");
+                              } else aiRemoveBg();
+                            }}
+                            style={{ minHeight: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: o.on ? GOLD : "none", color: o.on ? "#1a1408" : GOLD, fontWeight: 800, fontSize: 13, cursor: "pointer", opacity: aiState === "loading" ? 0.6 : 1 }}
+                          >{o.label}</button>
+                        ))}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 6 }}>背景除去はAIで行います（数十秒かかります）。</div>
+                      <button onClick={() => { setPhotoSrc(null); setPhotoBackup(null); setCutCache(null); resetFrom("photo"); }} style={{ display: "block", background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                         写真を外す
                       </button>
                     </>
