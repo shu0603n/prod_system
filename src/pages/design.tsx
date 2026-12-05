@@ -1771,6 +1771,8 @@ export default function DesignPage() {
     ? { label: "3Dプレビュー", run: () => { void goTo3D(); }, edit: { label: "編集する", run: () => openPanel("upload") } }
     : textDone
     ? { label: "3Dプレビュー", run: () => { setSheetOpen(false); void goTo3D(); }, edit: { label: "閉じる", run: () => setSheetOpen(false) } }
+    : !ready
+    ? { label: "AIで画像を作成する", run: () => openPanel(!done.upload ? "upload" : !done.ai ? "ai" : "text") } // 未入力のタブを開く（ボタンはグレー表示）
     : { label: "AIで画像を作成する", run: () => { void runGenerate(); } };
 
   const bgPicker = (
@@ -1970,7 +1972,7 @@ export default function DesignPage() {
                   {nextAction.edit && (
                     <button onClick={nextAction.edit.run} style={{ flex: "0 0 32%", height: 48, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 15, cursor: "pointer" }}>{nextAction.edit.label}</button>
                   )}
-                  <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading" || (!textDone && !ready)} style={{ ...btnGold, flex: 1, height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : !textDone && !ready ? 0.4 : 1, filter: !textDone && !ready ? "grayscale(1)" : "none" }}>
+                  <button aria-expanded={sheetOpen} onClick={nextAction.run} disabled={aiBusy !== "" || aiState === "loading" || (!textDone && !ready && sheetOpen)} style={{ ...btnGold, flex: 1, height: 48, fontSize: 16, opacity: aiBusy !== "" || aiState === "loading" ? 0.6 : !textDone && !ready ? 0.4 : 1, filter: !textDone && !ready ? "grayscale(1)" : "none" }}>
                     {nextAction.label}
                   </button>
                 </div>
