@@ -1050,7 +1050,7 @@ export default function DesignPage() {
     const f = e.target.files?.[0];
     if (!f) return;
     const img = new Image();
-    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setPhotoSrc(img); };
+    img.onload = () => { setRedoStack([]); setOps([]); setBgStrength(0); setHidePhoto(false); setPend([]); setPhotoBackup(null); setPhotoSrc(img); resetFrom("photo"); };
     img.src = URL.createObjectURL(f);
   };
 
@@ -1076,6 +1076,7 @@ export default function DesignPage() {
       setPhotoBackup((b) => b ?? photoSrc);
       setRedoStack([]); setOps([]); setBgStrength(0); setPend([]);
       setPhotoSrc(img);
+      resetFrom("photo");
       setToast("AIで背景を除去しました");
     } catch (e) {
       setToast(e instanceof Error ? e.message : "背景除去に失敗しました");
@@ -1282,7 +1283,7 @@ export default function DesignPage() {
       if (!keep) { try { out = await loadImg(renderBase().toDataURL("image/jpeg", 0.9)); } catch { out = null; } }
       say(false, `AI合成に失敗しました: ${e instanceof Error ? e.message : ""}　→ ${keep ? "今の画像のままです" : "写真と背景を重ねた簡易表示にしています"}`);
     }
-    if (out) { setAiScene(out); setAiFinal(null); }
+    if (out) { setAiScene(out); resetFrom("scene"); }
     setAiBusy("");
     return out;
   };
@@ -1325,6 +1326,16 @@ export default function DesignPage() {
     if (scene && infoText.trim()) await runText(scene);
   };
   const clearAi = () => { setAiScene(null); setAiFinal(null); };
+  /** 前のステップを変えたら、その先（背景の合成・文字入れ）をリセットする */
+  const resetFrom = (from: "photo" | "scene") => {
+    const had = !!(aiFinal || (from === "photo" && aiScene) || texts.some((t) => t.text));
+    if (from === "photo") setAiScene(null);
+    setAiFinal(null);
+    setTexts(INITIAL_TEXTS);
+    setHideText(false);
+    if (from === "photo") setAiMsg(null);
+    if (had && from === "photo") flash("写真を変えたので、背景の合成と文字入れをリセットしました");
+  };
   const pickRef = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = "";
@@ -1781,11 +1792,11 @@ export default function DesignPage() {
                         ✦ {aiState === "loading" ? "AIで背景を除去中…（数十秒かかります）" : "AIで写真の背景を除去する（おすすめ）"}
                       </button>
                       {photoBackup && (
-                        <button type="button" onClick={() => { setPhotoSrc(photoBackup); setPhotoBackup(null); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                        <button type="button" onClick={() => { setPhotoSrc(photoBackup); setPhotoBackup(null); resetFrom("photo"); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                           背景除去をやめて元の写真に戻す
                         </button>
                       )}
-                      <button onClick={() => { setPhotoSrc(null); setPhotoBackup(null); clearAi(); }} style={{ display: "block", background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                      <button onClick={() => { setPhotoSrc(null); setPhotoBackup(null); resetFrom("photo"); }} style={{ display: "block", background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
                         写真を外す
                       </button>
                     </>
