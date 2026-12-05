@@ -20,6 +20,9 @@ const LINKS: LinkItem[] = [
   { href: "/api/products", title: "商品API（JSON）", desc: "商品データの取得エンドポイント" },
 ];
 
+/** 運用中のサイト（ドメイン）。押すと新しいタブで開く */
+const DOMAINS = ["prod-oricham.com", "prod-chokoku.com", "liquor-house-sayeya.com", "itofarm-toyohoro.com", "oricham-snap.com", "memoria-bottle.com", "oshicham-koubou.com", "oricham-maker.com", "oricham-hikaku.com", "oricham-enside.com"];
+
 function buildUrl(href: string, params: Param[], values: Record<string, string>) {
   const [path, query = ""] = href.split("?");
   const sp = new URLSearchParams(query);
@@ -62,6 +65,20 @@ export default function LinksPage() {
                   <div style={{ fontSize: 11, color: "#2b71cc", marginTop: 6, wordBreak: "break-all" }}>{l.href}</div>
                 </Link>
               )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section style={{ marginTop: 28 }} aria-labelledby="domains">
+        <h2 id="domains" className="adm-h2" style={{ marginBottom: 12 }}>ドメイン一覧</h2>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>
+          {DOMAINS.map((d) => (
+            <li key={d}>
+              <a href={`https://${d}`} target="_blank" rel="noopener noreferrer" className="adm-card" style={{ display: "block", padding: "14px 16px", color: "inherit", textDecoration: "none" }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{d} ↗</div>
+                <div style={{ fontSize: 11, color: "#2b71cc", marginTop: 6, wordBreak: "break-all" }}>https://{d}</div>
+              </a>
             </li>
           ))}
         </ul>
