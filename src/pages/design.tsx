@@ -1708,11 +1708,7 @@ export default function DesignPage() {
                 ref={labelCanvas}
                 role="img"
                 aria-label="A4横 297mm×210mm のラベル。元画像の上に推奨サイズガイドを重ねた表示"
-                onPointerDown={onDown}
-                onPointerMove={onMove}
-                onPointerUp={onUp}
-                onPointerCancel={onUp}
-                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: sheetOpen ? "none" : "pan-y", cursor: sheetOpen ? "grab" : "default" }}
+                style={{ width: "100%", aspectRatio: `${A4_W}/${A4_H}`, display: "block", borderRadius: 4, touchAction: "pan-y" }}
               />
               <canvas
                 ref={guideCanvas}
@@ -1725,8 +1721,7 @@ export default function DesignPage() {
               全体 A4横 297mm × 210mm ／ 黒枠 横130mm × 縦155mm（必ずこのサイズ）
             </p>
             <p style={{ margin: "2px 0 0", textAlign: "center", fontSize: 11, color: "#a9a39a" }}>
-              下のメニューで「写真／背景／文字1〜3」を選ぶと、選んだものだけをドラッグで移動・2本指ピンチ（PCはホイール）で拡大縮小できます
-            </p>
+              写真・背景・文字は、すべてAIが自動で作成・配置します（下のメニューから順に進めてください）</p>
 
             <div
               role="dialog"
@@ -1764,83 +1759,30 @@ export default function DesignPage() {
               <div data-scroll-ok style={{ boxSizing: "border-box", maxHeight: sheetMax, overflowY: "auto", overscrollBehavior: "contain", padding: "0 16px 16px" }}>
               {panel === "upload" && (
                 <div>
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "#a9a39a" }}>デザインに使う写真・ロゴを選びます。位置や大きさはAIが自動で整えます。</p>
                   <input ref={photoInput} type="file" accept="image/*" onChange={onPhoto} hidden />
                   <button style={{ ...btnGold, width: "100%", height: 48, fontSize: 14 }} onClick={() => photoInput.current?.click()}>
-                    写真・ロゴを選択（黒枠内に配置）
+                    {photoSrc ? "写真・ロゴを選び直す" : "写真・ロゴを選択"}
                   </button>
                   {photoSrc && (
-                    <label htmlFor="hidephoto" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 8, fontSize: 13, color: "#d7d1c6" }}>
-                      <input id="hidephoto" type="checkbox" checked={hidePhoto} onChange={(e) => setHidePhoto(e.target.checked)} style={{ width: 20, height: 20, accentColor: GOLD }} />
-                      写真・ロゴを表示しない
-                    </label>
-                  )}
-                  {photoSrc && (
-                    <div style={{ marginTop: 12 }}>
-                      <label htmlFor="bgstrength" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
-                        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          背景透過の強さ
-                          <button
-                            type="button"
-                            onClick={() => { setPend([]); setPrecise(true); }}
-                            style={{ minHeight: 36, padding: "0 12px", borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 12, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
-                          >
-                            <Icon name="wand" size={16} />精密モード{ops.length > 0 ? `（${ops.length}）` : ""}
-                          </button>
-                        </span>
-                        <span style={{ color: GOLD, fontWeight: 700 }}>{bgStrength === 0 ? "なし" : `${bgStrength}%`}</span>
-                      </label>
-                      <input
-                        id="bgstrength"
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={1}
-                        value={bgStrength}
-                        onChange={(e) => setBgStrength(Number(e.target.value))}
-                        style={{ width: "100%", height: 36, accentColor: GOLD }}
-                      />
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#a9a39a" }}>
-                        <span>0%（そのまま）</span><span>100%（強く透過）</span>
-                      </div>
-                      {photoBackup && (
-                        <button type="button" onClick={() => { setRedoStack([]); setOps([]); setBgStrength(0); setPend([]); setPhotoSrc(photoBackup); setPhotoBackup(null); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
-                          AI除去をやめて元の写真に戻す
-                        </button>
-                      )}
-                      <label htmlFor="zoom" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
-                        <span>画像の拡大・縮小</span>
-                        <span style={{ color: GOLD, fontWeight: 700 }}>{zoom}%</span>
-                      </label>
-                      <input id="zoom" type="range" min={20} max={300} step={1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
-                      <label htmlFor="offx" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
-                        <span>左右の位置</span>
-                        <span style={{ color: GOLD, fontWeight: 700 }}>{offX}</span>
-                      </label>
-                      <input id="offx" type="range" min={-200} max={200} step={1} value={offX} onChange={(e) => setOffX(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
-                      <label htmlFor="offy" style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6", marginTop: 8 }}>
-                        <span>上下の位置</span>
-                        <span style={{ color: GOLD, fontWeight: 700 }}>{offY}</span>
-                      </label>
-                      <input id="offy" type="range" min={-200} max={200} step={1} value={offY} onChange={(e) => setOffY(Number(e.target.value))} style={{ width: "100%", height: 36, accentColor: GOLD }} />
-                      <label htmlFor="overflow" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, fontSize: 13, color: "#d7d1c6" }}>
-                        <input id="overflow" type="checkbox" checked={overflow} onChange={(e) => setOverflow(e.target.checked)} style={{ width: 20, height: 20, accentColor: GOLD }} />
-                        ガイド（黒枠）からはみ出して表示する（A4全面まで）
-                      </label>
+                    <>
                       <button
                         type="button"
                         onClick={aiRemoveBg}
                         disabled={aiState === "loading"}
-                        style={{ width: "100%", minHeight: 48, borderRadius: 999, border: 0, background: "linear-gradient(180deg,#f3d68a,#b8862e)", color: "#1a1205", fontWeight: 800, fontSize: 14, cursor: "pointer", marginTop: 4, opacity: aiState === "loading" ? 0.6 : 1 }}
+                        style={{ width: "100%", minHeight: 48, marginTop: 10, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 800, fontSize: 14, cursor: "pointer", opacity: aiState === "loading" ? 0.6 : 1 }}
                       >
-                        ✦ {aiState === "loading" ? "AIで背景を除去中…（数十秒かかります）" : "AIで背景を除去する"}
+                        ✦ {aiState === "loading" ? "AIで背景を除去中…（数十秒かかります）" : "AIで写真の背景を除去する（おすすめ）"}
                       </button>
-                      <button onClick={() => { setZoom(100); setOffX(0); setOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>拡大・位置をリセット</button>
-                    </div>
-                  )}
-                  {photoSrc && (
-                    <button onClick={() => { setPhotoSrc(null); setHidePhoto(false); setOps([]); setPend([]); setRedoStack([]); }} style={{ marginTop: 8, background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
-                      写真を外す
-                    </button>
+                      {photoBackup && (
+                        <button type="button" onClick={() => { setPhotoSrc(photoBackup); setPhotoBackup(null); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                          背景除去をやめて元の写真に戻す
+                        </button>
+                      )}
+                      <button onClick={() => { setPhotoSrc(null); setPhotoBackup(null); clearAi(); }} style={{ display: "block", background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
+                        写真を外す
+                      </button>
+                    </>
                   )}
                 </div>
               )}
@@ -1875,103 +1817,6 @@ export default function DesignPage() {
                   <button onClick={runScene} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "scene" ? "AIが合成中…（30秒〜1分ほど）" : aiScene || aiFinal ? "もう一度AIで合成する" : "AIで写真と背景を合成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {aiScene && aiMsg?.ok && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 合成できました。気に入らなければ「もう一度」を押してください。<button onClick={clearAi} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>合成をやめる</button></p>}
-                  <details style={{ marginTop: 16, borderTop: "1px solid #2a2a2f", paddingTop: 8 }}>
-                    <summary style={{ minHeight: 40, display: "flex", alignItems: "center", fontSize: 13, color: "#d7d1c6", cursor: "pointer" }}>背景を細かく設定する（背景のみ生成・調整）</summary>
-                  <label htmlFor="prompt" style={{ fontSize: 12, color: "#d7d1c6" }}>プロンプト</label>
-                  <input
-                    id="prompt"
-                    value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
-                    style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "10px 12px", fontSize: 13, color: "#d7d1c6", background: "#151518" }}
-                  />
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "10px 0 4px" }}>テイスト</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 8 }}>
-                    {TASTES.map((t) => (
-                      <button
-                        key={t.id}
-                        aria-pressed={taste === t.id}
-                        onClick={() => setTaste(t.id)}
-                        style={{ padding: 0, borderRadius: 8, overflow: "hidden", background: "#151518", color: "#f4efe4", fontSize: 11, fontWeight: 700, cursor: "pointer", border: `2px solid ${taste === t.id ? GOLD : "transparent"}` }}
-                      >
-                        <div style={{ height: 44, background: `linear-gradient(135deg,${t.c[0]},${t.c[1]} 55%,${t.c[2]})` }} />
-                        <div style={{ padding: "5px 2px" }}>{t.name}</div>
-                      </button>
-                    ))}
-                  </div>
-                  <div style={{ fontSize: 12, color: "#d7d1c6", margin: "10px 0 4px" }}>背景色</div>
-                  <ColorField id="bg-color" value={bgColor ?? "#1a1a2e"} onChange={(c) => setBgColor(c)} />
-                  {bgColor && (
-                    <button onClick={() => setBgColor(null)} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
-                      背景色をやめる（テイストの背景に戻す）
-                    </button>
-                  )}
-                  <Toggle on={fit} set={setFit} label="正面エリアに自動フィット" />
-                  <Toggle on={extend} set={setExtend} label="不要な背景をAIで拡張する" />
-                  <button
-                    onClick={generateBg}
-                    disabled={genState === "loading"}
-                    style={{ ...btnGold, width: "100%", height: 48, fontSize: 14, marginTop: 10, opacity: genState === "loading" ? 0.6 : 1 }}
-                  >
-                    {genState === "loading" ? "生成中…" : "✦ この内容で背景を生成する"}
-                  </button>
-                  <input
-                    ref={bgInput}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      const img = new Image();
-                      img.onload = () => { setBgImage(img); setCandSel(-1); setBgZoom(100); setBgOffX(0); setBgOffY(0); setDragTarget("bg"); };
-                      img.src = URL.createObjectURL(f);
-                      e.target.value = "";
-                    }}
-                  />
-                  <button onClick={() => bgInput.current?.click()} style={{ width: "100%", minHeight: 48, marginTop: 8, borderRadius: 999, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
-                    背景画像を選択（手持ちの画像）
-                  </button>
-                  {cands.length > 0 && (
-                    <div style={{ marginTop: 10 }}>
-                      <div style={{ fontSize: 12, color: "#d7d1c6", marginBottom: 6 }}>
-                        気に入った背景を選択してください
-                        <span style={{ color: "#a9a39a" }}>{genState === "simple" ? "（簡易生成：AI画像生成は未設定）" : ""}</span>
-                      </div>
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
-                        {cands.map((src, i) => (
-                          <button key={i} aria-pressed={candSel === i} onClick={() => selectCand(i)} style={{ padding: 0, borderRadius: 8, overflow: "hidden", cursor: "pointer", background: "none", border: `3px solid ${candSel === i ? GOLD : "transparent"}` }}>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={src} alt={`背景候補${i + 1}`} style={{ display: "block", width: "100%", aspectRatio: "3/2", objectFit: "cover" }} />
-                          </button>
-                        ))}
-                      </div>
-                      {bgImage && (
-                        <button onClick={() => { setBgImage(null); setCandSel(-1); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>
-                          生成した背景を外す（テイストの背景に戻す）
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  {bgImage && (
-                    <div style={{ marginTop: 10, border: "1px solid #2a2a2f", borderRadius: 8, padding: "8px 12px 10px" }}>
-                      <div style={{ fontSize: 13, color: "#d7d1c6", fontWeight: 700 }}>背景画像の調整（移動・拡大縮小）</div>
-                      <p style={{ fontSize: 11, color: "#a9a39a", margin: "0 0 4px" }}>この設定を開いている間は、背景だけをラベル上でドラッグ／ピンチ（PCはホイール）で動かせます。</p>
-                      {[
-                        ["bgz", "背景の拡大・縮小", bgZoom, setBgZoom, 20, 400, "%"],
-                        ["bgx", "背景の左右の位置", bgOffX, setBgOffX, -200, 200, ""],
-                        ["bgy", "背景の上下の位置", bgOffY, setBgOffY, -200, 200, ""],
-                      ].map(([id, label, val, set, mn, mx, unit]) => (
-                        <div key={id as string} style={{ marginTop: 4 }}>
-                          <label htmlFor={id as string} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#d7d1c6" }}>
-                            <span>{label as string}</span><span style={{ color: GOLD, fontWeight: 700 }}>{val as number}{unit as string}</span>
-                          </label>
-                          <input id={id as string} type="range" min={mn as number} max={mx as number} step={1} value={val as number} onChange={(e) => (set as (v: number) => void)(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
-                        </div>
-                      ))}
-                      <button onClick={() => { setBgZoom(100); setBgOffX(0); setBgOffY(0); }} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>背景の拡大・位置をリセット</button>
-                    </div>
-                  )}
-                  </details>
                 </div>
               )}
               {panel === "text" && (
@@ -1990,120 +1835,6 @@ export default function DesignPage() {
                   <button onClick={() => runText()} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "text" ? "AIが文字を入れています…（30秒〜1分ほど）" : aiFinal ? "もう一度テキストを反映してAI生成" : "テキストを反映してAI生成"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {aiFinal && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 完成しました。<button onClick={() => setAiFinal(null)} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>文字を入れる前に戻す</button></p>}
-                  <details onToggle={(e) => setTextAdv((e.currentTarget as HTMLDetailsElement).open)} style={{ marginTop: 16, borderTop: "1px solid #2a2a2f", paddingTop: 8 }}>
-                    <summary style={{ minHeight: 40, display: "flex", alignItems: "center", fontSize: 13, color: "#d7d1c6", cursor: "pointer" }}>文字を細かく調整する（フォント・色・位置）</summary>
-                  {(() => {
-                    const t = texts[textIdx];
-                    const fieldStyle: React.CSSProperties = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 4, border: "1px solid #3a3a40", borderRadius: 8, padding: "0 12px", height: 44, fontSize: 14, color: "#f4efe4", background: "#151518" };
-                    const lab: React.CSSProperties = { fontSize: 12, color: "#d7d1c6", display: "block" };
-                    const Range = ({ id, label, value, min, max, unit, onChange }: { id: string; label: string; value: number; min: number; max: number; unit: string; onChange: (v: number) => void }) => (
-                      <div style={{ marginTop: 6 }}>
-                        <label htmlFor={id} style={{ ...lab, display: "flex", justifyContent: "space-between" }}>
-                          <span>{label}</span><span style={{ color: GOLD, fontWeight: 700 }}>{value}{unit}</span>
-                        </label>
-                        <input id={id} type="range" min={min} max={max} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} style={{ width: "100%", height: 32, accentColor: GOLD }} />
-                      </div>
-                    );
-                    return (
-                      <div>
-                        <label htmlFor="t-text" style={lab}>
-                          文字{textIdx + 1}の内容
-                          <input id="t-text" placeholder="文字を入力してください" value={t.text} onChange={(e) => patchText({ text: e.target.value })} style={fieldStyle} />
-                        </label>
-                        <label htmlFor="t-visible" style={{ ...lab, display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 4 }}>
-                          <input id="t-visible" type="checkbox" checked={t.visible} onChange={(e) => patchText({ visible: e.target.checked })} style={{ width: 20, height: 20, accentColor: GOLD }} />
-                          この文字を表示する
-                        </label>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 4 }}>
-                          <label htmlFor="t-font" style={lab}>
-                            フォント
-<button
-                              id="t-font"
-                              type="button"
-                              onClick={() => { FONTS.forEach((f) => void ensureFont(f.name)); setFontPicker(true); }}
-                              style={{ ...fieldStyle, display: "flex", alignItems: "center", justifyContent: "space-between", textAlign: "left", cursor: "pointer", fontFamily: `"${t.font}", serif` }}
-                            >
-                              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{FONTS.find((f) => f.name === t.font)?.label ?? t.font}</span>
-                              <span aria-hidden style={{ color: GOLD }}>▾</span>
-                            </button>
-                          </label>
-                          <label htmlFor="t-weight" style={lab}>
-                            太さ
-                            <select id="t-weight" value={t.weight} onChange={(e) => patchText({ weight: Number(e.target.value) })} style={fieldStyle}>
-                              <option value={400}>細め</option>
-                              <option value={700}>標準（太字）</option>
-                              <option value={900}>極太</option>
-                            </select>
-                          </label>
-                          <div style={{ ...lab, gridColumn: "1 / -1" }}>
-                            色
-                            <ColorField id="t-color" value={t.color} onChange={(c) => patchText({ color: c })} /></div>
-                        </div>
-                        {Range({ id: "t-size", label: "サイズ", value: t.size, min: 3, max: 50, unit: "mm", onChange: (v) => patchText({ size: v }) })}
-                        {["curve", "angle"].map((k) => {
-                          const key = k as "curve" | "angle";
-                          const label = key === "curve" ? "湾曲" : "角度";
-                          return (
-                            <div key={k} style={{ marginTop: 8 }}>
-                              <label htmlFor={`t-${k}`} style={{ ...lab, display: "flex", justifyContent: "space-between" }}>
-                                <span>{label}</span><span style={{ color: GOLD, fontWeight: 700 }}>{t[key]}°</span>
-                              </label>
-                              <input id={`t-${k}`} type="range" min={key === "curve" ? -360 : -180} max={key === "curve" ? 360 : 180} step={1} value={t[key]} onChange={(e) => patchText({ [key]: Number(e.target.value) })} style={{ width: "100%", height: 32, accentColor: GOLD }} />
-                              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#a9a39a" }}>
-                                <span>{key === "curve" ? -360 : -180}°</span>
-                                <button type="button" onClick={() => patchText({ [key]: 0 })} style={{ background: "none", border: 0, color: t[key] === 0 ? GOLD : "#a9a39a", fontSize: 11, cursor: "pointer", padding: "0 12px", minHeight: 24 }}>0</button>
-                                <span>{key === "curve" ? 360 : 180}°</span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                        {Range({ id: "t-x", label: "位置 左右（A4左端から）", value: Math.round(t.x), min: 0, max: A4_W, unit: "mm", onChange: (v) => patchText({ x: v }) })}
-                        {Range({ id: "t-y", label: "位置 上下（A4上端から）", value: Math.round(t.y), min: 0, max: A4_H, unit: "mm", onChange: (v) => patchText({ y: v }) })}
-                        <button
-                          aria-expanded={detailOpen}
-                          aria-controls="t-detail"
-                          onClick={() => setDetailOpen((v) => !v)}
-                          style={{ width: "100%", minHeight: 44, marginTop: 10, borderRadius: 8, border: `1px solid ${GOLD}`, background: "none", color: GOLD, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
-                        >
-                          詳細設定する {detailOpen ? "▲" : "▼"}
-                        </button>
-                        {detailOpen && (
-                          <div id="t-detail" style={{ border: "1px solid #2a2a2f", borderRadius: 8, padding: "6px 12px 12px", marginTop: 8 }}>
-                            {Range({ id: "t-opacity", label: "透過度（不透明度）", value: t.opacity, min: 0, max: 100, unit: "%", onChange: (v) => patchText({ opacity: v }) })}
-                            {Range({ id: "t-spacing", label: "字間", value: t.spacing, min: -3, max: 15, unit: "mm", onChange: (v) => patchText({ spacing: v }) })}
-                            <label htmlFor="t-grad" style={{ ...lab, display: "flex", alignItems: "center", gap: 8, minHeight: 44, marginTop: 6 }}>
-                              <input id="t-grad" type="checkbox" checked={t.grad} onChange={(e) => patchText({ grad: e.target.checked })} style={{ width: 20, height: 20, accentColor: GOLD }} />
-                              グラデーションにする
-                            </label>
-                            {t.grad && (
-                              <div>
-                                <div style={lab}>
-                                  グラデーションの終わりの色（始まりは「色」）
-                                  <ColorField id="t-color2" value={t.color2} onChange={(c) => patchText({ color2: c })} /></div>
-                                {Range({ id: "t-gangle", label: "角度（0°=左→右 / 90°=上→下）", value: t.gradAngle, min: 0, max: 360, unit: "°", onChange: (v) => patchText({ gradAngle: v }) })}
-                              </div>
-                            )}
-                            {Range({ id: "t-strokew", label: "縁取りの太さ", value: t.strokeW, min: 0, max: 5, unit: "mm", onChange: (v) => patchText({ strokeW: v }) })}
-                            {t.strokeW > 0 && (
-                              <div style={lab}>
-                                縁取りの色
-                                <ColorField id="t-strokec" value={t.strokeColor} onChange={(c) => patchText({ strokeColor: c })} /></div>
-                            )}
-                            {Range({ id: "t-sblur", label: "影のぼかし", value: t.shadowBlur, min: 0, max: 10, unit: "mm", onChange: (v) => patchText({ shadowBlur: v }) })}
-                            {Range({ id: "t-sdist", label: "影の距離", value: t.shadowDist, min: 0, max: 10, unit: "mm", onChange: (v) => patchText({ shadowDist: v }) })}
-                            {(t.shadowBlur > 0 || t.shadowDist > 0) && (
-                              <div style={lab}>
-                                影の色
-                                <ColorField id="t-shadowc" value={t.shadowColor} onChange={(c) => patchText({ shadowColor: c })} /></div>
-                            )}
-                            <button onClick={() => patchText({ ...DETAIL_DEFAULT, visible: true })} style={{ background: "none", border: 0, color: "#a9a39a", fontSize: 12, cursor: "pointer", minHeight: 44 }}>詳細設定をリセット</button>
-                          </div>
-                        )}
-                        <p style={{ fontSize: 11, color: "#a9a39a", margin: "4px 0 0" }}>※ 黒枠（横130×縦155mm）の内側に収めてください。</p>
-                      </div>
-                    );
-                  })()}
-                  </details>
                 </div>
               )}
 
@@ -2129,267 +1860,8 @@ export default function DesignPage() {
                 </div>
               )}
               </div>
-              {panel === "text" && textAdv && (
-                <div ref={sheetFootRef} role="tablist" style={{ display: "flex", gap: 6, padding: "8px 16px", borderTop: "1px solid #2f2f36", background: "#18181c" }}>
-                  {texts.map((t, i) => (
-                      <button
-                        key={i}
-                        role="tab"
-                        aria-selected={textIdx === i}
-                        onClick={() => setTextIdx(i)}
-                        style={{ flex: 1, minHeight: 44, borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer", border: `1px solid ${textIdx === i ? GOLD : "#3a3a40"}`, background: textIdx === i ? GOLD : "#151518", color: textIdx === i ? "#1a1205" : "#d7d1c6" }}
-                      >
-                        文字{i + 1}
-                      </button>
-                    ))}
-                </div>
-              )}
              </div>
             </div>
-
-            {fontPicker && (() => {
-              const cur = texts[textIdx];
-              return (
-                <div role="dialog" aria-modal="true" aria-label="フォントを選ぶ" style={{ position: "fixed", inset: 0, zIndex: 110, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px" }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>フォントを選ぶ（文字{textIdx + 1}）</div>
-                      <div style={{ fontSize: 11, color: "#a9a39a" }}>タップすると上のプレビューにすぐ反映されます</div>
-                    </div>
-                    <button onClick={() => setFontPicker(false)} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>決定</button>
-                  </div>
-                  <div style={{ padding: "0 12px 8px" }}>
-                    <canvas ref={fontPrev} aria-label="プレビュー" style={{ display: "block", width: "100%", aspectRatio: `${A4_W}/${A4_H}`, borderRadius: 6 }} />
-                  </div>
-                  <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", borderTop: "1px solid #2a2a2f", padding: "0 12px calc(12px + env(safe-area-inset-bottom))" }}>
-                    {["日本語", "英字"].map((g) => (
-                      <div key={g}>
-                        <div style={{ position: "sticky", top: 0, background: "#0d0d0f", padding: "10px 0 4px", fontSize: 12, color: GOLD, fontWeight: 700 }}>{g}</div>
-                        {FONTS.filter((f) => f.group === g).map((f) => {
-                          const on = cur.font === f.name;
-                          return (
-                            <button
-                              key={f.name}
-                              aria-pressed={on}
-                              onClick={() => patchText({ font: f.name })}
-                              style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 12px", marginBottom: 6, borderRadius: 10, cursor: "pointer", border: `1px solid ${on ? GOLD : "#2f2f36"}`, background: on ? "#2a2412" : "#151518", color: "#f4efe4" }}
-                            >
-                              <span style={{ display: "block", fontSize: 11, color: on ? GOLD : "#a9a39a" }}>{f.label}</span>
-                              <span style={{ display: "block", fontSize: 24, lineHeight: 1.3, fontFamily: `"${f.name}", serif`, fontWeight: cur.weight, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cur.text || "サンプル Abc 123"}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
-
-            {precise && photoSrc && (() => {
-              const brushMode = selMode === "brush" || selMode === "restore";
-              const colorMode = selMode === "connected" || selMode === "global";
-              const cvPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                const oy = e.pointerType === "mouse" ? 0 : cursorOff; // 指の真下は見にくいので少し上にずらす
-                return { nx: (e.clientX - r.left) / r.width, ny: (e.clientY - oy - r.top) / r.height, r, oy };
-              };
-              const moveRing = (e: React.PointerEvent<HTMLCanvasElement>) => {
-                const ring = ringRef.current;
-                if (!ring) return;
-                const { r, oy } = cvPos(e);
-                const cvw = eraseCanvas.current?.width ?? 1;
-                const d = brushPx;
-                ring.style.display = brushMode ? "block" : "none";
-                ring.style.width = ring.style.height = `${d}px`;
-                ring.style.left = `${e.clientX - r.left - d / 2}px`;
-                ring.style.top = `${e.clientY - oy - r.top - d / 2}px`;
-              };
-              // ペンの軌跡を赤（戻すときは緑）で重ねて表示（削除は「削除する」を押したとき）
-              const paintStroke = (c: HTMLCanvasElement, st: NonNullable<typeof strokeRef.current>) => {
-                const ctx = c.getContext("2d");
-                if (!ctx) return;
-                ctx.drawImage(st.snap, 0, 0);
-                ctx.save();
-                ctx.lineCap = "round";
-                ctx.lineJoin = "round";
-                ctx.lineWidth = brushPx * (c.width / (c.getBoundingClientRect().width || c.width));
-                ctx.strokeStyle = st.erase ? "rgba(255,30,30,.84)" : "rgba(40,220,90,.84)";
-                ctx.beginPath();
-                ctx.moveTo(st.cp[0] * c.width, st.cp[1] * c.height);
-                for (let i = 2; i < st.cp.length; i += 2) ctx.lineTo(st.cp[i] * c.width, st.cp[i + 1] * c.height);
-                if (st.cp.length === 2) ctx.lineTo(st.cp[0] * c.width + 0.01, st.cp[1] * c.height);
-                ctx.stroke();
-                ctx.restore();
-              };
-              const tools = [
-                ["brush", "ペンで消す", "eraser"],
-                ["restore", "ペンで戻す", "brush"],
-                ["connected", "ワンタップ", "wand"],
-                ["global", "同じ色", "drop"],
-                ["pan", "移動", "hand"],
-              ] as const;
-              return (
-                <div role="dialog" aria-modal="true" aria-label="精密モード：透過する箇所を選択" style={{ touchAction: "none", position: "fixed", inset: 0, zIndex: 100, background: "#0d0d0f", display: "flex", flexDirection: "column", height: "100dvh" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "calc(8px + env(safe-area-inset-top)) 12px 8px", borderBottom: "1px solid #2a2a2f" }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: GOLD }}>精密モード</div>
-                      <div style={{ fontSize: 11, color: "#a9a39a" }}>
-                        {brushMode ? (selMode === "brush" ? "なぞった所が赤くなります。「削除する」で透明に" : "なぞった所が緑に。「元に戻す」で復元") : colorMode ? "タップした色の範囲が赤くなります（続けてタップで追加）" : "ドラッグで画像を動かして位置を合わせます"}
-                      </div>
-                    </div>
-                    <button
-                      aria-label="ひとつ戻す"
-                      disabled={ops.length === 0 && pend.length === 0}
-                      onClick={() => {
-                        if (pend.length) {
-                          const op = pend[pend.length - 1];
-                          setPend((a) => a.slice(0, -1));
-                          setRedoStack((r) => [...r, { op, to: "pend" }]);
-                        } else if (ops.length) {
-                          const op = ops[ops.length - 1];
-                          setOps((a) => a.slice(0, -1));
-                          setRedoStack((r) => [...r, { op, to: "ops" }]);
-                        }
-                      }}
-                      style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: ops.length || pend.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}
-                    ><Icon name="undo" /></button>
-                    <button
-                      aria-label="ひとつ進む"
-                      disabled={redoStack.length === 0}
-                      onClick={() => {
-                        const last = redoStack[redoStack.length - 1];
-                        if (!last) return;
-                        setRedoStack((r) => r.slice(0, -1));
-                        if (last.to === "pend") setPend((a) => [...a, last.op]);
-                        else setOps((a) => [...a, last.op]);
-                      }}
-                      style={{ width: 44, height: 44, borderRadius: 10, border: "1px solid #3a3a40", background: "none", color: redoStack.length ? "#d7d1c6" : "#555", display: "flex", alignItems: "center", justifyContent: "center", cursor: redoStack.length ? "pointer" : "default", transform: "scaleX(-1)" }}
-                    ><Icon name="undo" /></button>
-                    <button onClick={() => { setPend([]); setPrecise(false); }} style={{ ...btnGold, height: 44, minWidth: 76, fontSize: 14 }}>完了</button>
-                  </div>
-
-                  <div data-scroll-ok style={{ flex: 1, minHeight: 0, overflow: "auto", overscrollBehavior: "contain", touchAction: selMode === "pan" ? "pan-x pan-y" : "none", background: "#0a0a0c", display: "flex" }}>
-                    <div style={{ position: "relative", width: `${eraseZoom}%`, flexShrink: 0, margin: "auto" }}>
-                      <canvas
-                        ref={eraseCanvas}
-                        role="img"
-                        aria-label="透過編集用の画像"
-                        onPointerDown={(e) => {
-                          if (!brushMode) return;
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                          const { nx, ny } = cvPos(e);
-                          const erase = selMode === "brush";
-                          const v = viewRef.current;
-                          const snap = document.createElement("canvas");
-                          snap.width = e.currentTarget.width;
-                          snap.height = e.currentTarget.height;
-                          snap.getContext("2d")?.drawImage(e.currentTarget, 0, 0);
-                          const cvRect = e.currentTarget.getBoundingClientRect();
-                          // 画面上の太さ → 写真幅に対する半径の割合
-                          const rFrac = ((brushPx / 2) * (e.currentTarget.width / cvRect.width)) / (photo?.width ?? e.currentTarget.width);
-                          strokeRef.current = { pts: [v.vx + nx * v.vw, v.vy + ny * v.vh], cp: [nx, ny], erase, snap, rFrac };
-                          paintStroke(e.currentTarget, strokeRef.current);
-                          moveRing(e);
-                        }}
-                        onPointerMove={(e) => {
-                          moveRing(e);
-                          const st = strokeRef.current;
-                          if (!st) return;
-                          const { nx, ny } = cvPos(e);
-                          const v = viewRef.current;
-                          st.pts.push(v.vx + nx * v.vw, v.vy + ny * v.vh);
-                          st.cp.push(nx, ny);
-                          paintStroke(e.currentTarget, st);
-                        }}
-                        onPointerUp={() => {
-                          const st = strokeRef.current;
-                          strokeRef.current = null;
-                          if (st) { setPend((a) => [...a, { kind: "stroke", pts: st.pts, r: st.rFrac, erase: st.erase }]); setRedoStack([]); }
-                        }}
-                        onPointerCancel={() => { strokeRef.current = null; }}
-                        onPointerLeave={() => { if (ringRef.current && !strokeRef.current) ringRef.current.style.display = "none"; }}
-                        onClick={(e) => {
-                          if (!colorMode) return;
-                          const r = e.currentTarget.getBoundingClientRect();
-                          const v = viewRef.current;
-                          setRedoStack([]);
-                          setPend((a) => [...a, { kind: "color", x: v.vx + ((e.clientX - r.left) / r.width) * v.vw, y: v.vy + ((e.clientY - r.top) / r.height) * v.vh, tol: seedTol, global: selMode === "global" }]);
-                        }}
-                        style={{ display: "block", width: "100%", height: "auto", touchAction: selMode === "pan" ? "pan-x pan-y" : "none", cursor: brushMode ? "none" : colorMode ? "crosshair" : "grab", background: "repeating-conic-gradient(#3a3a40 0 25%,#222226 0 50%) 0 0/16px 16px" }}
-                      />
-                      <div ref={ringRef} aria-hidden style={{ display: "none", position: "absolute", pointerEvents: "none", borderRadius: "50%", border: `2px solid ${selMode === "restore" ? "#3ddc6b" : "#fff"}`, boxShadow: "0 0 0 1px rgba(0,0,0,.6)" }} />
-                    </div>
-                  </div>
-
-                  <div style={{ borderTop: "1px solid #2a2a2f", background: "#141418", padding: "8px 12px calc(10px + env(safe-area-inset-bottom))" }}>
-                    {pend.length > 0 && (() => {
-                      const onlyRestore = pend.every((o) => o.kind === "stroke" && !o.erase);
-                      return (
-                        <div role="alertdialog" aria-label="透過の確認" style={{ padding: "6px 8px", borderRadius: 10, background: "#2a1416", border: "1px solid #ff5a5a", marginBottom: 6 }}>
-                          <div style={{ fontSize: 12, fontWeight: 700 }}>{onlyRestore ? "緑の部分を元に戻しますか？" : "赤い部分を削除しますか？"}（{pend.length}か所）<span style={{ fontWeight: 400, color: "#d7a9a9" }}> 続けて追加できます</span></div>
-                          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-                            <button onClick={() => { setOps((a) => [...a, ...pend]); setPend([]); setRedoStack([]); }} style={{ ...btnGold, flex: 2, minHeight: 42, fontSize: 14 }}>{onlyRestore ? "元に戻す" : "削除する"}</button>
-                            <button onClick={() => { setPend([]); setRedoStack([]); }} style={{ flex: 1, minHeight: 42, borderRadius: 999, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", cursor: "pointer" }}>やめる</button>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                    <>
-                        {colorMode && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>色の近さ</span>
-                            <input aria-label="色の近さ（小さいほど細かく選択）" type="range" min={2} max={150} step={1} value={seedTol} onChange={(e) => setSeedTol(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                            <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{seedTol}</b>
-                          </div>
-                        )}
-                        {brushMode && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 0 4px" }}>
-                            <div aria-hidden title="ペンの太さ" style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 10, background: "#0a0a0c", border: "1px solid #3a3a40", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-                              <div style={{ width: Math.min(40, brushPx), height: Math.min(40, brushPx), borderRadius: "50%", background: selMode === "restore" ? "rgba(40,220,90,.85)" : "rgba(255,30,30,.85)", boxShadow: "0 0 0 1px #fff" }} />
-                            </div>
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                <span style={{ fontSize: 12, color: "#d7d1c6", flex: 1 }}>ペンの太さ <b style={{ color: GOLD }}>{brushPx}px</b></span>
-                                {([["細", 10], ["中", 28], ["太", 60]] as const).map(([l, v]) => (
-                                  <button key={l} onClick={() => setBrushPx(v)} style={{ minWidth: 40, minHeight: 32, borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", border: `1px solid ${brushPx === v ? GOLD : "#3a3a40"}`, background: brushPx === v ? GOLD : "#151518", color: brushPx === v ? "#1a1205" : "#d7d1c6" }}>{l}</button>
-                                ))}
-                              </div>
-                              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                <button aria-label="細く" onClick={() => setBrushPx((v) => Math.max(4, v - 4))} style={{ width: 40, height: 32, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>−</button>
-                                <input aria-label="ペンの太さ" type="range" min={4} max={120} step={2} value={brushPx} onChange={(e) => setBrushPx(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                                <button aria-label="太く" onClick={() => setBrushPx((v) => Math.min(120, v + 4))} style={{ width: 40, height: 32, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>＋</button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                        {brushMode && (
-                          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={{ fontSize: 12, color: "#d7d1c6", width: 74, lineHeight: 1.2 }}>指との距離</span>
-                            <input aria-label="ペンの位置を指からどれだけ離すか（0で指の真下）" type="range" min={0} max={160} step={10} value={cursorOff} onChange={(e) => setCursorOff(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                            <b style={{ color: GOLD, fontSize: 12, width: 38, textAlign: "right" }}>{cursorOff === 0 ? "真下" : cursorOff}</b>
-                          </div>
-                        )}
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <span style={{ fontSize: 12, color: "#d7d1c6", width: 74 }}>拡大</span>
-                          <button aria-label="縮小" onClick={() => setEraseZoom((z) => Math.max(100, z - 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>−</button>
-                          <input aria-label="編集画像の拡大" type="range" min={100} max={600} step={25} value={eraseZoom} onChange={(e) => setEraseZoom(Number(e.target.value))} style={{ flex: 1, height: 32, accentColor: GOLD }} />
-                          <button aria-label="拡大" onClick={() => setEraseZoom((z) => Math.min(600, z + 50))} style={{ width: 40, height: 36, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: "#d7d1c6", fontSize: 18, cursor: "pointer" }}>＋</button>
-                          <b style={{ color: GOLD, fontSize: 12, width: 40, textAlign: "right" }}>{eraseZoom}%</b>
-                        </div>
-                      </>
-                    <div role="radiogroup" aria-label="ツール" style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 6, marginTop: 6 }}>
-                      {tools.map(([m, l, ic]) => (
-                        <button key={m} role="radio" aria-checked={selMode === m} onClick={() => setSelMode(m)} style={{ minHeight: 46, padding: "2px 0", borderRadius: 10, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: 10.5, fontWeight: 700, cursor: "pointer", border: `1px solid ${selMode === m ? GOLD : "#3a3a40"}`, background: selMode === m ? GOLD : "#151518", color: selMode === m ? "#1a1205" : "#d7d1c6" }}>
-                          <Icon name={ic} size={20} />{l}
-                        </button>
-                      ))}
-                    </div>
-                    <button disabled={ops.length === 0} onClick={() => { setOps([]); setPend([]); setRedoStack([]); }} style={{ width: "100%", minHeight: 30, marginTop: 4, borderRadius: 8, border: "1px solid #3a3a40", background: "none", color: ops.length ? "#d7d1c6" : "#666", cursor: "pointer", fontSize: 12 }}>すべてリセット（{ops.length}）</button>
-                  </div>
-                </div>
-              );
-            })()}
 
             <nav
               ref={navRef}
