@@ -79,12 +79,41 @@ export default function OrderDetail() {
       {o && st && (
         <>
           {msg && <div role="status" className="adm-card" style={{ padding: "10px 14px", marginBottom: 16 }}>{msg}</div>}
-          <div className="adm-card" style={{ padding: 20, marginBottom: 16 }}>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14, flexWrap: "wrap" }}>
+          <section className="adm-card" style={{ padding: 20, marginBottom: 16 }} aria-label="進行状況">
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <h2 className="adm-h2" style={{ margin: 0 }}>{o.no}</h2>
               <span className="adm-chip" style={{ color: st.fg, background: st.bg }}>{st.label}</span>
               <span style={{ fontSize: 12, color: "#77878f" }}>注文日: {new Date(o.createdAt).toLocaleString("ja-JP")}</span>
             </div>
+            {o.status !== "CANCELED" ? (
+              <ol aria-label="ステータスの進行" style={{ listStyle: "none", display: "flex", gap: 0, margin: "18px 0 4px", padding: 0, overflowX: "auto" }}>
+                {STATUS_LIST.filter((x) => x.key !== "CANCELED").map((x, i, arr) => {
+                  const cur = arr.findIndex((y) => y.key === o.status);
+                  const done = i < cur, on = i === cur;
+                  return (
+                    <li key={x.key} aria-current={on ? "step" : undefined} style={{ flex: "1 0 88px", textAlign: "center", position: "relative", fontSize: 12, color: on ? "#1c4984" : done ? "#126a3a" : "#9caeb8", fontWeight: on ? 800 : 600 }}>
+                      <div style={{ height: 4, background: i <= cur ? (on ? "#3385f0" : "#12a05c") : "#e5edf1", marginBottom: 8 }} />
+                      <span aria-hidden>{done ? "✓ " : on ? "● " : ""}</span>{x.label}
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <p style={{ margin: "14px 0 0", color: "#c62d33", fontWeight: 700 }}>この注文はキャンセルされました{o.cancelReason ? `（${o.cancelReason}）` : ""}</p>
+            )}
+            <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 14, margin: "18px 0 0" }}>
+              {([
+                ["注文者", o.customer || "-"],
+                ["顧客", o.customerId ? <Link key="c" href={`/admin/customers/${o.customerId}`} style={{ color: "#3385f0", fontWeight: 700 }}>{o.customerAccount}</Link> : "未紐づけ"],
+                ["ボトル", o.bottleType ? `${o.bottleType} × ${o.qty}本` : `${o.qty}本`],
+                ["金額", o.amount === null ? "-" : `¥${o.amount.toLocaleString("ja-JP")}`],
+                ["請求書", o.invoiceUrl ? <a key="i" href={o.invoiceUrl} target="_blank" rel="noreferrer" style={{ color: "#3385f0", fontWeight: 700 }}>{o.invoiceNo}（PDF）</a> : "未発行"],
+                ["入金", o.paidConfirmed ? `確認済${o.paidAmount !== null ? ` ¥${o.paidAmount.toLocaleString("ja-JP")}` : ""}` : "未確認"],
+                ["追跡番号", o.trackingNo || "-"],
+              ] as [string, React.ReactNode][]).map(([k, v]) => <div key={k}><dt style={{ fontSize: 11, color: "#77878f" }}>{k}</dt><dd style={{ margin: "2px 0 0", fontSize: 14, fontWeight: 600 }}>{v}</dd></div>)}
+            </dl>
+          </section>
+          <div className="adm-card" style={{ padding: 20, marginBottom: 16 }}>
             <OrderForm
               key={JSON.stringify(toInput(o))}
               initial={toInput(o)}

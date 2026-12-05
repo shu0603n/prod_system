@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { ORDER_COLUMNS, ORDER_OPTIONS, STATUS_LIST, type AdminOrder } from "../../lib/adminOrders";
 
+/** 入力項目のカテゴリ（注文詳細・手動追加で共通） */
+const FORM_GROUPS: { title: string; icon: string; keys: string[] }[] = [
+  { title: "基本情報", icon: "📋", keys: ["designNumber", "status", "media", "customer", "customerId", "orderDate"] },
+  { title: "商品・仕様", icon: "🍾", keys: ["bottleType", "qty", "printer", "printMethod", "neckLabel", "capLabel", "led", "swarovski", "acrylicKeychain", "tablePop"] },
+  { title: "お客様・お届け先", icon: "👤", keys: ["storeName", "personalName", "receiptName", "tel", "postalCode", "address"] },
+  { title: "お支払い", icon: "💴", keys: ["paymentMethod", "amount", "paidConfirmed", "paidAmount"] },
+  { title: "制作・発送", icon: "📦", keys: ["productionStartedAt", "producedAt", "shippingMethod", "shippedAt", "trackingNo", "deliveredAt"] },
+  { title: "ファイル・備考", icon: "📎", keys: ["files", "note", "cancelReason"] },
+];
+
 export type OrderInput = Record<string, string | boolean | string[]>;
 type CustomerLite = { id: number; name: string; storeName: string; tel: string; postalCode: string; address: string; media: string };
 
@@ -57,17 +67,7 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
   const row: React.CSSProperties = { display: "grid", gap: 4, fontSize: 13, color: "#4d595e" };
   const inp: React.CSSProperties = { width: "100%", boxSizing: "border-box", minHeight: 38, padding: "6px 10px", border: "1px solid #dbe6eb", borderRadius: 6, fontSize: 14, background: "#fff", color: "#1f2a30" };
   const set = (k: string, val: string | boolean) => setV((p) => ({ ...p, [k]: val }));
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        await onSubmit(v);
-        setBusy(false);
-      }}
-    >
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(220px,100%),1fr))", gap: 12 }}>
-        {ORDER_COLUMNS.filter((c) => !SKIP.has(c.key as string)).map((c) => {
+  const renderField = (c: (typeof ORDER_COLUMNS)[number]) => {
           const k = c.key as string;
           if (k === "status")
             return (
@@ -138,9 +138,31 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
               <input style={inp} type={c.kind === "number" ? "number" : c.kind === "date" ? "date" : "text"} min={c.kind === "number" ? 0 : undefined} value={String(v[k])} onChange={(e) => set(k, e.target.value)} />
             </label>
           );
+  };
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        await onSubmit(v);
+        setBusy(false);
+      }}
+    >
+      <div style={{ display: "grid", gap: 16 }}>
+        {FORM_GROUPS.map((g) => {
+          const cols = g.keys.map((k) => ORDER_COLUMNS.find((c) => (c.key as string) === k)).filter((c): c is (typeof ORDER_COLUMNS)[number] => !!c && !SKIP.has(c.key as string));
+          if (!cols.length) return null;
+          return (
+            <section key={g.title} style={{ border: "1px solid #dbe6eb", borderRadius: 12, overflow: "hidden" }} aria-label={g.title}>
+              <h3 style={{ margin: 0, padding: "10px 16px", fontSize: 14, background: "#f7fafc", borderBottom: "1px solid #dbe6eb", display: "flex", alignItems: "center", gap: 8 }}><span aria-hidden>{g.icon}</span>{g.title}</h3>
+              <div style={{ padding: 16, display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(220px,100%),1fr))", gap: 12 }}>
+                {cols.map((c) => renderField(c))}
+              </div>
+            </section>
+          );
         })}
       </div>
-      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14, position: "sticky", bottom: 0, padding: "12px 0", background: "linear-gradient(to top,#fff 70%,rgba(255,255,255,0))" }}>
         {onCancel && <button type="button" className="adm-btn" onClick={onCancel}>キャンセル</button>}
         <button type="submit" className="adm-btn pri" disabled={busy}>{busy ? "保存中…" : submitLabel}</button>
       </div>
