@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import { fillPrompt, loadSimplePrompt } from "../../lib/aiPrompt";
 import { NO_IMAGE_MODEL, pickImageModel } from "../../lib/openaiModel";
 import { clientIp, guardAi } from "../../lib/ipGuard";
+import { lambdaConfigured, makeLambdaToken } from "../../lib/lambdaToken";
 import { logAiUsage, type OpenAiUsage } from "../../lib/aiUsage";
 
 /**
@@ -143,6 +144,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!model) return res.status(503).json({ error: NO_IMAGE_MODEL });
   const started = Date.now();
   const kind = b.mode === "text" ? "text" : "scene";
+  const quality = b.mode === "simple" ? (process.env.AI_QUALITY_SIMPLE || "low") : (process.env.AI_QUALITY || "medium");
+  // Lambda（oricham_product）が設定されていれば、時間のかかる生成はそちらで行う（Amplifyの約30秒の制限を避ける）
+  if (lambdaConfigured()) {
+    const { token } = makeLambdaToken(prompt, { model, quality, size: "1536x1024" });
+    return res.status(200).json({ lambda: { url: process.env.AI_LAMBDA_URL, token, prompt, model, quality, size: "1536x1024", kind } });
+  }
   try {
     const form = new FormData();
     form.append("model", model);

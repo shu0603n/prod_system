@@ -1360,7 +1360,25 @@ export default function DesignPage() {
     } catch {
       throw new Error("サーバーに接続できませんでした（通信エラー）");
     }
-    const j = (await r.json().catch(() => null)) as { image?: string; error?: string } | null;
+    const j = (await r.json().catch(() => null)) as { image?: string; error?: string; lambda?: { url: string; token: string; prompt: string; model: string; quality: string; size: string; kind: string } } | null;
+    if (j?.lambda) {
+      // 時間のかかる生成は、30秒の制限がないLambdaで行う
+      const L = j.lambda;
+      const t0 = Date.now();
+      let lr: Response;
+      try {
+        lr = await fetch(L.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: L.token, prompt: L.prompt, model: L.model, quality: L.quality, size: L.size, images: body.images }) });
+      } catch {
+        throw new Error("AIサーバーに接続できませんでした（通信エラー）");
+      }
+      const lj = (await lr.json().catch(() => null)) as { image?: string; error?: string; usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number } } | null;
+      void fetch("/api/ai-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: L.token, kind: L.kind, ok: !!lj?.image, usage: lj?.usage, ms: Date.now() - t0, error: lj?.error }) }).catch(() => undefined);
+      if (!lj?.image) {
+        if (/safety system|safety_violations|content_policy/i.test(lj?.error ?? "")) throw new Error("AIの安全基準により、この内容では生成できませんでした。写真・プロンプト（言葉づかい）・文字を変えてお試しください");
+        throw new Error(lj?.error ?? `AIから正しい応答がありませんでした（HTTP ${lr.status}）`);
+      }
+      return loadImg(lj.image);
+    }
     if (!j) throw new Error(`サーバーから正しい応答がありませんでした（HTTP ${r.status}）。${r.status === 504 || r.status === 502 || r.status === 500 || r.status === 408 ? "処理に時間がかかりすぎた可能性があります。" : ""}`);
     if (!r.ok || !j.image) {
       // OpenAIの安全基準で拒否されたときは、英語のエラーではなく対処がわかる文にする
