@@ -1433,31 +1433,27 @@ export default function DesignPage() {
     setAiBusy("");
     return out;
   };
-  /** 同じ指示で、ChatGPT / Gemini それぞれ3パターンを作る（違いを比べるため）。選んだ1枚が合成画像になる */
+  /** おまかせと同じ入力（ガイド・写真・背景イメージ・色味・雰囲気・文字）で、ChatGPT / Gemini それぞれ1枚作る（違いを比べるため） */
   const runCompare = async (provider: "openai" | "gemini") => {
     if (!photo) { flash("先に「写真・ロゴ」で写真を選んでください", false); setPanel("upload"); return; }
     setAiMsg(null);
     setCmp((c) => ({ ...c, [provider]: { busy: true, items: [], error: "" } }));
     try {
-      const refine = sceneRefine && !!aiScene;
-      const images = refine ? [dataOf(aiScene as HTMLImageElement, 1280, false), dataOf(photo, 1024, true)] : [layoutOf(photo)];
+      const guide = await loadImg("/design/guide-info.jpg");
       const ref = refImg ?? bgImage;
-      if (!refine && ref) images.push(dataOf(ref, 1024, false));
-      const tasteHint = !refine && !ref ? (() => { const t = TASTES.find((x) => x.id === taste); return t ? `${t.name}（主な色: ${t.c.join("・")}）` : ""; })() : "";
-      const body = { mode: "scene", images, prompt, colors: aiColors, moods: aiMoods, refine, placed: !refine, tasteHint, provider };
-      const rs = await Promise.allSettled([0, 1, 2].map(async () => { const meta: { model?: string } = {}; const img = await callAi(body, meta); return { src: img.src, model: meta.model ?? "" }; }));
-      const items = rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      const err = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
-      setCmp((c) => ({ ...c, [provider]: { busy: false, items, error: items.length === 0 ? (err?.reason instanceof Error ? err.reason.message : "生成に失敗しました") : "" } }));
+      const imgs = [dataOf(guide, 1280, false), dataOf(photo, 1024, true)];
+      if (ref) imgs.push(dataOf(ref, 1024, false));
+      const meta: { model?: string } = {};
+      const img = await callAi({ mode: "simple", images: imgs, prompt, colors: aiColors, moods: aiMoods, text: infoText.trim(), tasteHint: "", provider }, meta);
+      setCmp((c) => ({ ...c, [provider]: { busy: false, items: [{ src: img.src, model: meta.model ?? "" }], error: "" } }));
     } catch (e) {
       setCmp((c) => ({ ...c, [provider]: { busy: false, items: [], error: e instanceof Error ? e.message : "生成に失敗しました" } }));
     }
   };
   const pickCompare = async (src: string) => {
     const img = await loadImg(src);
-    setAiScene(img);
-    resetFrom("scene");
-    say(true, "選んだ画像を合成画像にしました");
+    pickCandidate(img);
+    say(true, "選んだ画像にしました");
   };
   /** ③ 合成画像 + 文字情報 → 文字入りの完成画像 */
   const runText = async (base?: HTMLImageElement | null) => {
@@ -2130,27 +2126,7 @@ export default function DesignPage() {
                       <p style={{ margin: "6px 2px 0", fontSize: 11, color: "#a9a39a" }}>{sceneRefine ? "今の合成画像を元に、プロンプトの内容だけを少し直します（人物・構図は維持）。" : "写真と背景イメージから、新しく合成し直します。"}</p>
                     </div>
                   )}
-                  {(["openai", "gemini"] as const).map((pv) => (
-                    <button key={pv} onClick={() => runCompare(pv)} disabled={cmp.openai.busy || cmp.gemini.busy} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: pv === "openai" ? 14 : 8, opacity: cmp.openai.busy || cmp.gemini.busy ? 0.6 : 1 }}>
-                      {cmp[pv].busy ? "作成中…（1分ほど）" : `3パターン作る（${pv === "openai" ? "ChatGPT" : "Gemini"}）`}
-                    </button>
-                  ))}
-                  {(["openai", "gemini"] as const).map((pv) => (cmp[pv].items.length > 0 || cmp[pv].error) && (
-                    <div key={pv} style={{ marginTop: 12 }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: "#d7d1c6", marginBottom: 6 }}>{pv === "openai" ? "ChatGPT" : "Gemini"}の結果</div>
-                      {cmp[pv].error && <p role="alert" style={{ margin: 0, fontSize: 12, color: "#ffb4b4", wordBreak: "break-all" }}>{cmp[pv].error}</p>}
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8 }}>
-                        {cmp[pv].items.map((it, i) => (
-                          <button key={i} onClick={() => pickCompare(it.src)} style={{ padding: 0, background: "none", border: 0, cursor: "pointer", color: "inherit" }}>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={it.src} alt={`${pv === "openai" ? "ChatGPT" : "Gemini"} 案${i + 1}`} style={{ display: "block", width: "100%", aspectRatio: "3/2", objectFit: "cover", borderRadius: 8, border: "2px solid #3a3a40" }} />
-                            <div style={{ fontSize: 10, color: "#a9a39a", marginTop: 3, wordBreak: "break-all" }}>{it.model || "モデル不明"}</div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  <p style={{ margin: "8px 2px 0", fontSize: 11, color: "#a9a39a" }}>同じ指示で、ChatGPTとGeminiがそれぞれ3パターンを作ります。気に入った1枚を押すと、合成画像になります。</p>
+                  <button onClick={runScene} disabled={aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: aiBusy !== "" ? 0.6 : 1 }}>{aiBusy === "scene" ? "AIが合成中…（30秒〜1分ほど）" : aiScene ? (sceneRefine ? "この画像を微調整する" : "最初から作り直す") : "AIで写真と背景を合成する"}</button>
                   {aiMsg && <p role="status" style={{ margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, fontSize: 12, lineHeight: 1.6, background: aiMsg.ok ? "#12301d" : "#3a1517", color: aiMsg.ok ? "#9fe0b0" : "#ffb4b4", wordBreak: "break-all" }}>{aiMsg.text}</p>}
                   {aiScene && aiMsg?.ok && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#9fe0b0" }}>✔ 合成できました。気に入らなければ「もう一度」を押してください。<button onClick={clearAi} style={{ background: "none", border: 0, color: "#a9a39a", textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>合成をやめる</button></p>}
                 </div>
@@ -2204,7 +2180,27 @@ export default function DesignPage() {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {["可愛い","かっこいい","派手","高級感","シンプル","和風","サイバー"].map((c) => <button key={c} aria-pressed={aiMoods.includes(c)} onClick={() => setAiMoods((a) => toggleIn(a, c, 2))} style={chip(aiMoods.includes(c))}>{c}</button>)}
                   </div>
-                  <button onClick={runCandidates} disabled={candBusy || aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 14, marginTop: 14, opacity: candBusy || aiBusy !== "" ? 0.6 : 1 }}>{candBusy ? "AIが3パターン作成中…（1分ほど）" : pats.length ? "もう一度3パターン作る" : "おまかせで3パターン作成"}</button>
+                  <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr", gap: 8, marginTop: 14 }}>
+                    <button onClick={runCandidates} disabled={candBusy || aiBusy !== ""} style={{ ...btnGold, width: "100%", height: 50, fontSize: 12.5, marginTop: 0, opacity: candBusy || aiBusy !== "" ? 0.6 : 1 }}>{candBusy ? "作成中…" : "おまかせ作成する（旧）"}</button>
+                    {(["openai", "gemini"] as const).map((pv) => (
+                      <button key={pv} onClick={() => runCompare(pv)} disabled={cmp[pv].busy || candBusy || aiBusy !== ""} style={{ ...btnGold, height: 50, fontSize: 12.5, opacity: cmp[pv].busy || candBusy || aiBusy !== "" ? 0.6 : 1 }}>
+                        {cmp[pv].busy ? "作成中…" : pv === "openai" ? "ChatGPT" : "Gemini"}
+                      </button>
+                    ))}
+                  </div>
+                  {(["openai", "gemini"] as const).map((pv) => (cmp[pv].items.length > 0 || cmp[pv].error) && (
+                    <div key={pv} style={{ marginTop: 12 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "#d7d1c6", marginBottom: 6 }}>{pv === "openai" ? "ChatGPT" : "Gemini"}の結果</div>
+                      {cmp[pv].error && <p role="alert" style={{ margin: 0, fontSize: 12, color: "#ffb4b4", wordBreak: "break-all" }}>{cmp[pv].error}</p>}
+                      {cmp[pv].items.map((it, i) => (
+                        <button key={i} onClick={() => pickCompare(it.src)} style={{ display: "block", width: "100%", padding: 0, background: "none", border: 0, cursor: "pointer", color: "inherit", textAlign: "left" }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={it.src} alt={`${pv === "openai" ? "ChatGPT" : "Gemini"}の結果`} style={{ display: "block", width: "100%", aspectRatio: "3/2", objectFit: "cover", borderRadius: 10, border: "2px solid #3a3a40" }} />
+                          <div style={{ fontSize: 11, color: "#a9a39a", marginTop: 4, wordBreak: "break-all" }}>モデル: {it.model || "不明"}　（押すとこの画像にする）</div>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
                   {(candBusy || pats.length > 0) && (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8, marginTop: 12 }}>
                       {[0, 1, 2].map((i) => {
