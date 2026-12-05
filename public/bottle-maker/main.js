@@ -335,23 +335,70 @@ function setupThreeJS() {
   }
 
   function setupLighting() {
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.0);
-    scene.add(ambientLight);
+    // 環境（HDR）の映り込みを主役にして、コントラストのあるスタジオ照明にする
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x20232a, 0.35));
 
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
-    directionalLight.position.set(10, 10, 5);
-    directionalLight.castShadow = true;
-    directionalLight.shadow.mapSize.width = 2048;
-    directionalLight.shadow.mapSize.height = 2048;
-    scene.add(directionalLight);
+    // キーライト（影を落とす）
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.5);
+    keyLight.position.set(6, 12, 8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.radius = 6;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.camera.left = -8;
+    keyLight.shadow.camera.right = 8;
+    keyLight.shadow.camera.top = 8;
+    keyLight.shadow.camera.bottom = -8;
+    scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.6);
-    fillLight.position.set(-10, -10, -5);
-    scene.add(fillLight);
+    // 左右の縁取りライト（ガラスの輪郭・縦のハイライトを出す）
+    const rimL = new THREE.DirectionalLight(0xcfe3ff, 1.6);
+    rimL.position.set(-9, 4, -6);
+    scene.add(rimL);
+    const rimR = new THREE.DirectionalLight(0xffe2c4, 1.3);
+    rimR.position.set(9, 3, -7);
+    scene.add(rimR);
 
-    const pointLight = new THREE.PointLight(0xffffff, 0.8, 100);
-    pointLight.position.set(0, 5, 5);
-    scene.add(pointLight);
+    // 足元の接地影（ボトルの下に落ちるやわらかい影）
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0, "rgba(0,0,0,0.75)");
+    grad.addColorStop(0.45, "rgba(0,0,0,0.35)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 256);
+    const shadowTex = new THREE.CanvasTexture(c);
+    const contact = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.6, 4.6),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+    );
+    contact.rotation.x = -Math.PI / 2;
+    contact.position.y = -3.02;
+    contact.name = "contactShadow";
+    contact.renderOrder = 2;
+    scene.add(contact);
+
+    // 足元にスポットライトが当たったような淡い光だまり（暗い背景で床の存在感を出す。明るい背景では目立たない）
+    const c2 = document.createElement("canvas");
+    c2.width = c2.height = 256;
+    const g2 = c2.getContext("2d");
+    const gr2 = g2.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr2.addColorStop(0, "rgba(255,255,255,0.32)");
+    gr2.addColorStop(0.5, "rgba(255,255,255,0.12)");
+    gr2.addColorStop(1, "rgba(255,255,255,0)");
+    g2.fillStyle = gr2;
+    g2.fillRect(0, 0, 256, 256);
+    const pool = new THREE.Mesh(
+      new THREE.PlaneGeometry(11, 11),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = -3.03;
+    pool.name = "floorGlow";
+    scene.add(pool);
   }
 }
 
@@ -393,6 +440,21 @@ function createBottle() {
               });
               applyMaterialSettings(m);
             });
+            // 光沢（クリアコート）を足して、ガラス・ラベルの質感を上げる
+            if (!Array.isArray(o.material) && o.material.isMeshStandardMaterial && THREE.MeshPhysicalMaterial) {
+              const sm = o.material;
+              const pm = new THREE.MeshPhysicalMaterial({
+                name: sm.name, color: sm.color, map: sm.map, metalness: sm.metalness, roughness: sm.roughness,
+                normalMap: sm.normalMap, roughnessMap: sm.roughnessMap, metalnessMap: sm.metalnessMap, aoMap: sm.aoMap,
+                emissive: sm.emissive, emissiveMap: sm.emissiveMap, emissiveIntensity: sm.emissiveIntensity,
+                side: sm.side, transparent: sm.transparent, opacity: sm.opacity,
+              });
+              pm.clearcoat = 1;
+              pm.clearcoatRoughness = o.name.indexOf("cap") === 0 ? 0.25 : 0.04;
+              pm.envMapIntensity = 1.6;
+              pm.needsUpdate = true;
+              o.material = pm;
+            }
           }
 
           console.log("mesh:", o.name, o.material);
