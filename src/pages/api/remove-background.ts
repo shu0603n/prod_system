@@ -32,7 +32,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     form.append("output_format", "png");
     form.append("quality", "high");
     form.append("input_fidelity", "high");
-    const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+    let r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+    if (r.status === 400) {
+      // モデルによっては一部の指定（透過・入力忠実度）に対応していないので、最小限の指定でもう一度試す
+      const f2 = new FormData();
+      f2.append("model", model);
+      f2.append("image", new Blob([buf], { type: m[1] }), m[1] === "image/png" ? "photo.png" : "photo.jpg");
+      f2.append("prompt", String(form.get("prompt")) + " The background must be a plain pure white (#ffffff) fill with no shadows.");
+      f2.append("quality", "high");
+      f2.append("output_format", "png");
+      r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: f2 });
+    }
     const data = (await r.json()) as { data?: { b64_json?: string }[]; usage?: OpenAiUsage; error?: { message?: string } };
     const b64 = data.data?.[0]?.b64_json;
     await logAiUsage({ model, kind: "removebg", ok: r.ok && !!b64, usage: data.usage, images: b64 ? 1 : 0, started, error: r.ok ? undefined : data.error?.message });
