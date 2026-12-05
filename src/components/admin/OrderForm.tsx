@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import CustomerPicker, { type CustomerLite } from "./CustomerPicker";
+import { Portal } from "./AdminLayout";
 import { emptyItem, type ItemInput } from "../../lib/orderItems";
 import { ORDER_COLUMNS, ORDER_OPTIONS, STATUS_LIST, type AdminOrder } from "../../lib/adminOrders";
 
@@ -61,13 +62,21 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
     }
     setUpMsg("");
   };
-  const pickCustomer = (id: string) => {
-    const c = customers.find((x) => String(x.id) === id);
+  const CUSTOMER_FIELDS = [["storeName", "店名"], ["tel", "TEL"], ["postalCode", "郵便番号"], ["address", "住所"], ["media", "媒体"]] as const;
+  const [replaceAsk, setReplaceAsk] = useState<{ id: string; c: CustomerLite; diffs: { k: (typeof CUSTOMER_FIELDS)[number][0]; label: string; from: string; to: string }[] } | null>(null);
+  const applyCustomer = (id: string, c: CustomerLite | undefined, overwrite: boolean) =>
     setV((p) => {
       const n: OrderInput = { ...p, customerId: id };
-      if (c) for (const k of ["storeName", "tel", "postalCode", "address", "media"] as const) if (!p[k]) n[k] = c[k]; // 空の項目だけ顧客の情報で補完
+      if (c) for (const [k] of CUSTOMER_FIELDS) if (c[k] && (overwrite || !p[k])) n[k] = c[k]; // 上書きしない場合は、空の項目だけ補完
       return n;
     });
+  /** 顧客を選んだとき: 注文にすでに入力済みで、顧客の情報と違う項目があれば、置き換えるか確認する */
+  const pickCustomer = (id: string) => {
+    const c = customers.find((x) => String(x.id) === id);
+    if (!c) return applyCustomer(id, undefined, false);
+    const diffs = CUSTOMER_FIELDS.map(([k, label]) => ({ k, label, from: String(v[k] ?? ""), to: c[k] ?? "" })).filter((d) => d.from.trim() && d.to.trim() && d.from.trim() !== d.to.trim());
+    if (diffs.length) return setReplaceAsk({ id, c, diffs });
+    applyCustomer(id, c, false);
   };
   const row: React.CSSProperties = { display: "grid", gap: 4, fontSize: 13, color: "#4d595e" };
   const inp: React.CSSProperties = { width: "100%", boxSizing: "border-box", minHeight: 38, padding: "6px 10px", border: "1px solid #dbe6eb", borderRadius: 6, fontSize: 14, background: "#fff", color: "#1f2a30" };
@@ -194,6 +203,34 @@ export default function OrderForm({ initial, submitLabel, onSubmit, onCancel }: 
         setBusy(false);
       }}
     >
+      {replaceAsk && (
+        <Portal>
+          <div style={{ position: "fixed", inset: 0, background: "rgba(17,20,23,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 110 }} onClick={() => setReplaceAsk(null)}>
+            <div className="adm-card" role="alertdialog" aria-modal="true" aria-label="顧客の情報で置き換えますか" onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560, maxHeight: "90vh", overflowY: "auto", padding: 22 }}>
+              <h2 className="adm-h2" style={{ margin: 0 }}>顧客の情報に置き換えますか？</h2>
+              <p style={{ fontSize: 13, color: "#c62d33", fontWeight: 700, margin: "10px 0 4px" }}>置き換えると、今入力されているこの項目のデータは消えてしまいます。</p>
+              <p style={{ fontSize: 12, color: "#77878f", margin: "0 0 12px" }}>顧客「{replaceAsk.c.name}」の情報と異なる項目:</p>
+              <div style={{ display: "grid", gap: 8 }}>
+                {replaceAsk.diffs.map((d) => (
+                  <div key={d.k} style={{ border: "1px solid #e6edf1", borderRadius: 10, padding: "8px 12px", fontSize: 13 }}>
+                    <div style={{ fontSize: 11, color: "#77878f", fontWeight: 700, marginBottom: 4 }}>{d.label}</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 8, alignItems: "center" }}>
+                      <span style={{ color: "#c62d33", textDecoration: "line-through", wordBreak: "break-all" }}>{d.from}</span>
+                      <span aria-hidden style={{ color: "#77878f" }}>→</span>
+                      <b style={{ color: "#126a3a", wordBreak: "break-all" }}>{d.to}</b>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 18 }}>
+                <button type="button" className="adm-btn" onClick={() => setReplaceAsk(null)}>キャンセル</button>
+                <button type="button" className="adm-btn" onClick={() => { applyCustomer(replaceAsk.id, replaceAsk.c, false); setReplaceAsk(null); }}>今の入力を残す（空の項目だけ補完）</button>
+                <button type="button" className="adm-btn pri" onClick={() => { applyCustomer(replaceAsk.id, replaceAsk.c, true); setReplaceAsk(null); }}>置き換える</button>
+              </div>
+            </div>
+          </div>
+        </Portal>
+      )}
       {picker && <CustomerPicker customers={customers} currentId={String(v.customerId ?? "")} onPick={pickCustomer} onClose={() => setPicker(false)} />}
       <div style={{ display: "grid", gap: 16 }}>
         {FORM_GROUPS.map((g) => {
